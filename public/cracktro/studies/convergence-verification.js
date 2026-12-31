@@ -1,4 +1,6 @@
 import town from "../../engine/modules/index.js";
+import { reviewReadiness } from "../../engine/modules/convergence-workload.js";
+import { group } from "../../engine/modules/experiment-statistics.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
 import { observeTownStudyCommon, secondsToHours } from "../../engine/modules/playbooks/study-observations.js";
 import { advanceTrust, aiTrustTown, arrivals, authors, trustObservation } from "./ai-trust-town.js";
@@ -19,7 +21,7 @@ function inputs(seed, { data, game, playbooks }) {
   }));
   const demand = Array.from({ length: days }, (_, day) => (day ? arrivals(seed, day, 1) : data.issues)
     .map(({ id, work }) => [id, work.assigneeId, work.domain, work.priority, ...work.regions]));
-  return { seed, demand, profiles, repairerIds: reviewers, weeklyCoins, flakePercent, repair, testing, meetings,
+  return { seed, demand, profiles, domains: aiTrust.domains, repairerIds: reviewers, weeklyCoins, flakePercent, repair, testing, meetings,
     quality: game.quality, workflows: data.runs, verificationMinutes: aiTrust.verificationMinutes };
 }
 
@@ -43,15 +45,21 @@ function observe(world, demand) {
   const supervisors = common.employedActors.filter(a => authors.includes(a.id));
   const repairers = assigned("town.repair");
   const extraPeers = reviewers.filter(id => !repairers.includes(id) && !authors.includes(id));
-  const ready = new Map(reviewLedger.requests.filter(r => r.lifecycle.revisionReadyAt != null)
-    .map(r => [r.key, r.lifecycle.revisionReadyAt]));
-  const unready = reviewLedger.requests.filter(r => !ready.has(r.key));
   const arrivals = demand.flat().length;
   if (stats.issuesDelivered + common.unfinishedDemand !== arrivals) throw new Error("Unreconciled verification intake");
   if (reviewLedger.archived?.terminalRequests || reviewLedger.archived?.events) throw new Error("Incomplete review evidence");
+  const byRequest = group(reviewLedger.obligations, seat => seat.requestKey,
+    seats => seats.map(({ seatIndex, status, terminatedAt }) => ({ seatIndex, status, terminatedAt })));
+  const revisions = reviewLedger.requests.map(r => ({
+    repo: r.repo, key: r.key, readyAt: r.lifecycle.revisionReadyAt, status: r.status,
+    obligations: byRequest[r.key],
+  }));
+  const readiness = reviewReadiness(revisions);
+  const strategies = new Set(authors.map(id => state.config.developers[id].interactionStrategy));
+  if (strategies.size !== 1) throw new Error("Mixed Study H author strategies");
   const effective = {
     authors: assigned("town.code"), adopters: delegates.length, delegateIds: delegates,
-    interactionStrategy: state.config.developers[authors[0]].interactionStrategy,
+    interactionStrategy: [...strategies][0],
     reviewers: reviewers.filter(id => !authors.includes(id)).length, reviewerIds: reviewers,
     repairerIds: repairers, runnerSlots: state.config.runnerSlots,
     reviewEffort: state.config.aiTrust.reviewEffort ?? "verification",
@@ -76,12 +84,9 @@ function observe(world, demand) {
     supervisionHours: hr.supervisionHours, repairHours: hr.repairHours,
     implementationHoursPerSubmission: ratio(hr.implementationHours, stats.submissions),
     reviewRequests: common.reviewRequests, reviewEvents: common.reviewEvents,
-    readyRevisions: ready.size,
-    readyObligations: reviewLedger.obligations.filter(o => ready.has(o.requestKey) &&
-      (o.terminatedAt == null || o.terminatedAt >= ready.get(o.requestKey))).length,
-    unreadySuperseded: unready.filter(r => r.status === "superseded").length,
-    unreadyWithdrawn: unready.filter(r => r.status === "withdrawn").length,
-    unreadyCensored: unready.filter(r => r.status === "open").length,
+    readyRevisions: readiness.readyRevisions, readyObligations: readiness.readyObligations,
+    unreadySuperseded: readiness.unreadySuperseded, unreadyWithdrawn: readiness.unreadyWithdrawn,
+    unreadyCensored: readiness.unreadyCensored,
     authorReviewEvents: reviewLedger.events.filter(e => authors.includes(e.reviewer)).length,
     obligationStart: obligations.start, obligationArrived: obligations.arrived, obligationCompleted: obligations.completed,
     obligationSuperseded: obligations.superseded, obligationWithdrawn: obligations.withdrawn,
@@ -111,13 +116,14 @@ function observe(world, demand) {
     inferenceCost: common.inferenceCost, totalExpenditureUsd: expenditure,
     expenditurePerCleanMergeUsd: ratio(expenditure, common.cleanMerges),
   };
-  return { effective, values };
+  return { effective, values, revisions };
 }
 
 function run(seed, requested) {
   const scenario = aiTrustTown(seed, requested);
   const matchedInputs = structuredClone(inputs(seed, scenario));
   const { data, game, playbooks } = scenario;
+  const intendedReviewers = [...playbooks.find(p => p.manifest === "town.review").developers];
   game.simulation.runnerSlots = requested.runnerSlots;
   if (requested.specialist) {
     const person = game.simulation.developers.eli;
@@ -134,7 +140,7 @@ function run(seed, requested) {
     world.playbooks.enable(town.playbooks.find(book => book.id === manifest), assigned);
   }
   for (let day = 0; day < days; day++) advanceTrust(town, world, seed, requested, day);
-  return { matchedInputs, requested, ...observe(world, matchedInputs.demand) };
+  return { matchedInputs, requested, intendedReviewers, ...observe(world, matchedInputs.demand) };
 }
 
 export function verificationTrial(seed, arm) {

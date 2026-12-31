@@ -47,6 +47,50 @@ export function verifyReviewInputs(expected, received) {
   return fingerprint(received);
 }
 
+export function completionCounts(native, twin, portfolio, admissions) {
+  const counts = [native, twin, portfolio];
+  if (!counts.every(n => Number.isSafeInteger(n) && n >= 0 && n <= admissions)) fail("Invalid review completion count");
+  return { native, twin, portfolio, spread: Math.max(...counts) - Math.min(...counts) };
+}
+
+// A seat withdrawn before readiness was enrolled, but never ready for service.
+export function reviewReadiness(revisions) {
+  if (!Array.isArray(revisions)) fail("Missing Study H revision receipts");
+  if (revisions.length > MAX_REVIEWS) fail("Study H revision receipt overflow");
+  const seen = new Set();
+  let readyRevisions = 0, readyObligations = 0, unreadySuperseded = 0, unreadyWithdrawn = 0, unreadyCensored = 0;
+  const seats = { open: 0, completed: 0, superseded: 0, withdrawn: 0 };
+  for (const { repo, key, readyAt, status, obligations } of revisions) {
+    const identity = canonical([repo, key]);
+    if (typeof repo !== "string" || !repo || typeof key !== "string" || !key || seen.has(identity) ||
+        !Object.hasOwn(seats, status) || !Array.isArray(obligations) || !obligations.length ||
+        !(readyAt === null || Number.isFinite(readyAt) && readyAt >= 0)) fail("Invalid Study H revision receipt");
+    if (obligations.length > MAX_REVIEWS) fail("Study H obligation receipt overflow");
+    seen.add(identity);
+    if (readyAt !== null) readyRevisions++;
+    else if (status === "superseded") unreadySuperseded++;
+    else if (status === "withdrawn") unreadyWithdrawn++;
+    else if (status === "open") unreadyCensored++;
+    else fail("Completed Study H revision without readiness");
+    const indices = new Set();
+    for (const seat of obligations) {
+      const terminated = seat.status === "withdrawn" || seat.status === "superseded";
+      if (!Number.isInteger(seat.seatIndex) || seat.seatIndex < 1 || seat.seatIndex > obligations.length ||
+          indices.has(seat.seatIndex) || !Object.hasOwn(seats, seat.status) ||
+          (terminated ? !Number.isFinite(seat.terminatedAt) || seat.terminatedAt < 0 : seat.terminatedAt !== null))
+        fail("Invalid Study H obligation receipt");
+      indices.add(seat.seatIndex);
+      seats[seat.status]++;
+      if (readyAt !== null && (seat.terminatedAt === null || seat.terminatedAt >= readyAt)) readyObligations++;
+      else if (seat.status === "completed") fail("Completed Study H obligation without readiness");
+    }
+  }
+  return { reviewRequests: seen.size, readyRevisions, readyObligations, unreadySuperseded, unreadyWithdrawn, unreadyCensored,
+    obligationArrived: seats.open + seats.completed + seats.superseded + seats.withdrawn,
+    obligationCompleted: seats.completed, obligationEnd: seats.open, obligationSuperseded: seats.superseded,
+    obligationWithdrawn: seats.withdrawn };
+}
+
 // Reconstruct the same totals at collection and reduction. First assignment
 // ends queue residence; only charged inspection consumes the quote.
 export function measureReviews(panel, received, records, eligibleHours, occupiedHours, timed = true) {

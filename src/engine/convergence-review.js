@@ -4,7 +4,7 @@ import { centralization } from "./centralization.js";
 import { enterpriseTrial, twinReviewService } from "./enterprise-twin.js";
 import { HOUR, simulationStep, TICKS_PER_SECOND } from "./playbooks/calendar.js";
 import { sizeOf } from "./playbooks/settings.js";
-import { measureReviews, reviewKey, reviewPanel, workingHours } from "./convergence-workload.js";
+import { completionCounts, measureReviews, reviewKey, reviewPanel, workingHours } from "./convergence-workload.js";
 import { fail } from "./util.js";
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
@@ -132,10 +132,8 @@ function alignment(panel, models) {
   const { rows, requested: { reviewers } } = panel;
   const longer = { ...panel, calendar: { shifts: [{ day: 0, start: 540, end: 1020 }] } };
   const uniform = (p, verificationHours) => ({ ...p, rows: p.rows.map(r => ({ ...r, verificationHours })) });
-  const counts = (town, enterprise, campaign) => {
-    const [native, twin, portfolio] = [town, enterprise, campaign].map(m => m.values.completed);
-    return { native, twin, portfolio, spread: Math.max(native, twin, portfolio) - Math.min(native, twin, portfolio) };
-  };
+  const counts = (town, enterprise, campaign) =>
+    completionCounts(town.values.completed, enterprise.values.completed, campaign.values.completed, rows.length);
   const defaults = nativeRun(longer, false), calendar = nativeRun(panel, false);
   const raw = (p, n) => counts(p === panel ? calendar : defaults, twin(uniform(panel, 1), n), portfolio(uniform(p, 2), n));
   const matched = counts(models.native, models.twin, models.portfolio);

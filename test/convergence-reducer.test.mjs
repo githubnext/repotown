@@ -32,6 +32,11 @@ test("paired policy rankings can reverse B vs C even with the same best arm", ()
   const neutral = compareConvergence(rows, { cost: { ...metrics.cost, direction: "neutral" } });
   assert.deepEqual(neutral.metrics.cost.byModel.first.ranking, []);
   assert.deepEqual(neutral.reversals, []);
+  for (const row of rows) if (row.arm === "A") row.values.cost = null;
+  const partial = compareConvergence(rows, metrics);
+  assert.deepEqual(partial.reversals, report.reversals);
+  assert.equal(partial.metrics.cost.comparisons[0].classification, "policy-reversal");
+  assert.equal(partial.metrics.cost.comparisons[0].effects["B-A"].nPairs, 0);
 });
 
 test("equivalence requires contained uncertainty, not equality of means or an underpowered exact match", () => {

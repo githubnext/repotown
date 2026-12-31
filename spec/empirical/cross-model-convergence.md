@@ -92,6 +92,12 @@ Track assigned and active adopters, not just requested access. Agent
 verification has a 15-minute base quote; manual service is sampled. No total
 ex ante quote for unassigned endogenous work is observed. A revision may
 need multiple obligations. Only the native model has this feedback loop.
+Check author and delegate identities against issue assignees, reviewer
+identities against the intended playbook roster and repairers against the
+two baseline peers. For each arm and probe, reconcile enrollment, readiness
+and terminal seat counts from repository-qualified revision receipts. Reject
+archived evidence, duplicate revisions or seats, and more than 64 revisions
+per run or 64 obligations per revision.
 
 Test whether implementation hours per submission fall, production and
 obligation arrivals rise, idle author time coexists with competing-assignment
@@ -159,6 +165,9 @@ pairwise completion differences and factorial contrasts, not on an arm's
 change in spread or native throughput alone. Cross the calendar and
 service-law bundles under qualified staffing, reporting both − calendar −
 demand + neither for spread. Sequential changes alone do not identify causes.
+Reconstruct each spread from the three completion counts. A missing count,
+factorial cell or campaign partition makes its contrast unsupported across
+the block; never impute zero or omit the affected seed from the mean.
 
 Bootstrap whole seed differences (1,000 deterministic percentile draws,
 95%, minimum four complete seeds). Share resampling keys across resolutions

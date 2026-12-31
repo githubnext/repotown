@@ -71,9 +71,9 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   }
   assert.throws(() => boundPayloadSize({ results: summary }, 512), /response limit/);
   assert.equal(convergenceReport(trials.slice(1), design.seeds).status, "inconclusive");
-  const alter = edit => {
+  const alter = (edit, arm = "A") => {
     const copy = structuredClone(trials);
-    const state = copy[0].state;
+    const { state } = copy.find(t => t.arm === arm);
     const evidence = JSON.parse(state.evidence);
     edit(evidence);
     state.evidence = JSON.stringify(evidence);
@@ -84,7 +84,30 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   assert.throws(() => alter(r => r.fixed.models.portfolio.values.waitingHours = 0), /Unmatched/);
   assert.throws(() => alter(r => r.endogenous.values.accountingResidualHours = 1), /Unreconciled/);
   assert.throws(() => alter(r => r.endogenous.effective.runnerSlots = 1), /Unmatched/);
+  assert.throws(() => alter(r => r.endogenous.effective.reviewerIds = []), /roster/);
+  assert.throws(() => alter(r => r.endogenous.effective.reviewerIds[3] = "gus", "D"), /roster/);
+  assert.throws(() => alter(r => r.endogenous.effective.repairerIds = []), /roster/);
+  assert.throws(() => alter(r => r.endogenous.probes.authorReview.effective.delegateIds.pop(), "B"), /roster/);
+  assert.throws(() => alter(r => r.endogenous.values.readyObligations = 500), /Unreconciled/);
+  assert.throws(() => alter(r => r.endogenous.values.readyObligations--, "B"), /Unreconciled/);
+  assert.throws(() => alter(r => r.endogenous.revisions.push(r.endogenous.revisions[0])), /revision receipt/);
+  assert.throws(() => alter(r => r.endogenous.revisions[0].obligations[0].seatIndex = 0), /obligation receipt/);
+  assert.throws(() => alter(r => r.endogenous.revisions = Array(65).fill(r.endogenous.revisions[0])), /overflow/);
   assert.equal(alter(r => delete r.endogenous.values.readyRevisions).status, "unsupported");
+  const rebuilt = alter(r => r.fixed.alignment.demand.spread = null);
+  assert.equal(rebuilt.alignment.A.meanCompletionSpread.demand, trials.find(t => t.arm === "A").state.completionSpread);
+  assert.throws(() => alter(r => r.fixed.alignment.demand.spread = 999), /ablation/);
+  assert.throws(() => alter(r => r.fixed.alignment.order.native = -1), /completion count/);
+  assert.throws(() => alter(r => r.fixed.alignment.calendarDemand.calendar.native++), /calendar ablation/);
+  const missing = alter(r => {
+    r.fixed.alignment.order.twin = null;
+    delete r.fixed.alignment.calendarDemand.calendar;
+    r.fixed.partitioned.pop();
+  }, "D").alignment.D;
+  assert.equal(missing.meanCompletionSpread.order, null);
+  assert.equal(missing.calendarDemandInteraction, null);
+  assert.equal(missing.partitionMinusShared.portfolio, null);
+  assert.deepEqual(missing.unsupported, ["order", "calendarDemandInteraction", "partitionMinusShared.twin", "partitionMinusShared.portfolio"]);
 });
 
 test("convergence inventory resolves authorities and retains open validation discrepancies", () => {

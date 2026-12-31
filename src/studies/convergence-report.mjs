@@ -1,5 +1,7 @@
 import { compareConvergence, contrasts, pairedDifference } from "./convergence.mjs";
-import { fingerprint, measureReviews, reviewPanel, verifyReviewInputs, workingHours } from "../engine/convergence-workload.js";
+import {
+  completionCounts, fingerprint, measureReviews, reviewPanel, reviewReadiness, verifyReviewInputs, workingHours,
+} from "../engine/convergence-workload.js";
 import { mean } from "../engine/experiment-statistics.js";
 import { canonical } from "../engine/util.js";
 
@@ -42,11 +44,28 @@ const verificationMetrics = {
   () => ({ tolerance: 0, direction: "neutral" })),
 };
 
-function auditVerification({ requested, effective, values: v }, arm, probe = null) {
+function sameRoster(actual, expected) {
+  return Array.isArray(actual) && Array.isArray(expected) && actual.length === expected.length &&
+    new Set(expected).size === expected.length && expected.every(id => typeof id === "string" && id && actual.includes(id));
+}
+
+function auditVerification({ requested, intendedReviewers, effective, values: v, revisions }, arm, intake, probe = null) {
   const access = arm === "B" || arm === "D";
   const generated = probe === "strategy" || probe === "independentSpecifications";
-  const authors = effective.authors;
+  const authors = intake.demand[0].map(item => item[1]);
   const crossRole = probe === "authorReview";
+  if (!Array.isArray(intendedReviewers)) throw new Error("Missing Study H reviewer roster");
+  const reviewers = crossRole ? [...intendedReviewers, ...authors] : intendedReviewers;
+  if (!sameRoster(effective.authors, authors) || !sameRoster(effective.delegateIds, access ? authors : []) ||
+      !sameRoster(effective.repairerIds, intake.repairerIds) || intake.repairerIds.length !== 2 ||
+      !sameRoster(intendedReviewers.slice(0, 2), intake.repairerIds) || intendedReviewers.length !== requested.reviewers ||
+      intendedReviewers.some(id => authors.includes(id)) || !sameRoster(effective.reviewerIds, reviewers) ||
+      !sameRoster(Object.keys(effective.reviewerDomains), reviewers) ||
+      reviewers.some(id => !sameRoster(effective.reviewerDomains[id], probe === "specialist" && id === "eli"
+        ? ["api"] : intake.domains)) ||
+      !sameRoster(Object.keys(intake.profiles), [...authors, ...intake.repairerIds]) ||
+      intake.demand.some(day => !sameRoster(day.map(item => item[1]), authors)))
+    throw new Error("Unmatched Study H roster");
   if (requested.adopters !== (access ? 4 : 0) || requested.reviewers !== (arm === "C" || arm === "D" ? 4 : 2) ||
       requested.interactionStrategy !== (access ? "delegator" : "manual") ||
       requested.adopters !== effective.adopters || requested.reviewers !== effective.reviewers ||
@@ -55,17 +74,20 @@ function auditVerification({ requested, effective, values: v }, arm, probe = nul
       requested.reviewEffort !== (probe === "reviewEffort" ? "baseline" : "verification") ||
       requested.reviewEffort !== effective.reviewEffort || requested.minutes !== 15 || effective.verificationMinutes !== 15 ||
       requested.authorReview !== crossRole || authors.length !== 4 ||
-      authors.some(id => effective.reviewerIds.includes(id) !== crossRole || effective.delegateIds.includes(id) !== access) ||
+      requested.horizonDays !== 4 || requested.horizonDays !== intake.demand.length ||
+      Boolean(requested.specialist) !== (probe === "specialist") ||
+      Boolean(requested.independentSpecifications) !== (probe === "independentSpecifications") ||
+      (requested.strategy ?? intake.testing.defaultStrategy) !== effective.strategy ||
       effective.strategy !== (generated ? "ai-generated" : "traditional-ci") ||
-      effective.independentSpecifications !== (probe === "independentSpecifications") ||
-      probe === "specialist" && canonical(effective.reviewerDomains.eli) !== canonical(["api"]))
+      effective.independentSpecifications !== (probe === "independentSpecifications"))
     throw new Error("Unmatched Study H assignment");
-  if (v.accountingResidualHours !== 0 || v.obligationResidual !== 0 ||
-      v.obligationStart + v.obligationArrived - v.obligationCompleted - v.obligationSuperseded - v.obligationWithdrawn !== v.obligationEnd ||
+  const readiness = reviewReadiness(revisions);
+  if (Object.entries(readiness).some(([key, count]) => v[key] !== count) ||
+      v.accountingResidualHours !== 0 || v.obligationResidual !== 0 || v.obligationStart !== 0 ||
       !(Math.abs(v.scheduledHours - v.occupiedHours - v.blockedHours - v.idleHours) < 1e-8) ||
-      v.arrivals !== 16 || v.observedDays !== 4 || v.merges + v.unfinishedDemand !== v.arrivals ||
-      v.cleanMerges + v.defectiveMerges !== v.merges ||
-      v.readyRevisions != null && v.readyRevisions + v.unreadySuperseded + v.unreadyWithdrawn + v.unreadyCensored !== v.reviewRequests)
+      v.arrivals !== intake.demand.flat().length || v.observedDays !== requested.horizonDays ||
+      v.merges + v.unfinishedDemand !== v.arrivals || v.cleanMerges + v.defectiveMerges !== v.merges ||
+      !Number.isInteger(v.activeAdopters) || v.activeAdopters < 0 || v.activeAdopters > effective.adopters)
     throw new Error("Unreconciled Study H evidence");
 }
 
@@ -78,11 +100,16 @@ function audit({ seed, arm, config, state }, evidence, inputs) {
       fixed.cutoff !== expected.cutoff || canonical(fixed.calendar) !== canonical(expected.calendar) ||
       canonical(fixed.requested) !== canonical(expected.requested)) throw new Error("Unmatched convergence treatment");
   const workload = canonical(endogenous.matchedInputs);
-  if (endogenous.matchedInputs.seed !== seed || inputs.has(seed) && inputs.get(seed) !== workload)
+  const staffing = endogenous.requested.reviewers;
+  const block = inputs.get(seed) ?? { workload, rosters: new Map() };
+  if (endogenous.matchedInputs.seed !== seed || block.workload !== workload ||
+      block.rosters.has(staffing) && !sameRoster(endogenous.intendedReviewers, block.rosters.get(staffing)))
     throw new Error("Unmatched Study H intake");
-  inputs.set(seed, workload);
-  auditVerification(endogenous, arm);
-  for (const [name, probe] of Object.entries(endogenous.probes)) auditVerification(probe, arm, name);
+  block.rosters.set(staffing, endogenous.intendedReviewers);
+  inputs.set(seed, block);
+  auditVerification(endogenous, arm, endogenous.matchedInputs);
+  for (const [name, probe] of Object.entries(endogenous.probes ?? {}))
+    auditVerification(probe, arm, endogenous.matchedInputs, name);
   const hours = workingHours(fixed.calendar, 0, fixed.cutoff) * fixed.requested.reviewers;
   const demand = fixed.rows.reduce((n, r) => n + r.verificationHours, 0);
   const counts = Object.values(fixed.models).map(m => m.values.completed);
@@ -102,17 +129,59 @@ function audit({ seed, arm, config, state }, evidence, inputs) {
   return evidence;
 }
 
+function spreadOf(cell, fixed, matched = false) {
+  if (completionEstimand.models.some(name => cell?.[name] == null)) return null;
+  const { spread } = completionCounts(cell.native, cell.twin, cell.portfolio, fixed.rows.length);
+  if (cell.spread != null && cell.spread !== spread ||
+      matched && completionEstimand.models.some(name => cell[name] !== fixed.models[name].values.completed))
+    throw new Error("Unmatched ablation counts");
+  return spread;
+}
+
+function partitionEffect(fixed, model) {
+  const campaigns = new Set(fixed.rows.map(r => r.campaign));
+  if (fixed.requested.reviewers !== campaigns.size || !Array.isArray(fixed.partitioned) ||
+      fixed.partitioned.length !== campaigns.size) return null;
+  let completed = 0;
+  for (const pool of fixed.partitioned) {
+    const values = pool[model];
+    if (values?.completed == null) return null;
+    const cohort = fixed.rows.filter(r => r.campaign === pool.campaign);
+    const count = cohort.length;
+    if (!campaigns.delete(pool.campaign) || values.requested !== count ||
+        values.requestedHours !== cohort.reduce((n, r) => n + r.verificationHours, 0) || !Number.isSafeInteger(values.completed) ||
+        values.completed < 0 || values.completed > count || values.outstanding !== count - values.completed ||
+        values.eligibleHours !== fixed.models[model].values.eligibleHours / fixed.requested.reviewers)
+      throw new Error("Unmatched campaign partition");
+    completed += values.completed;
+  }
+  return completed - fixed.models[model].values.completed;
+}
+
 function ablations(rows) {
   const stages = ["workload", "calendars", "eligibility", "demand", "order"];
-  const spread = byKey(stages, stage => mean(rows.map(r => r.fixed.alignment[stage].spread)));
-  const interaction = rows.map(({ fixed: { alignment: { calendarDemand: c } } }) =>
-    c.both.spread - c.demand.spread - c.calendar.spread + c.neither.spread);
-  const partition = rows.filter(r => r.fixed.partitioned);
+  const unsupported = [];
+  const pairedMean = (name, read) => {
+    const values = rows.map(({ fixed }) => read(fixed));
+    if (values.every(Number.isFinite)) return mean(values);
+    unsupported.push(name);
+    return null;
+  };
+  const spread = byKey(stages, stage => pairedMean(stage, fixed =>
+    spreadOf(fixed.alignment?.[stage], fixed, stage === "demand")));
+  const interaction = pairedMean("calendarDemandInteraction", fixed => {
+    const c = fixed.alignment?.calendarDemand;
+    if (completionEstimand.models.some(name => c?.calendar?.[name] != null && fixed.alignment.eligibility?.[name] != null &&
+        c.calendar[name] !== fixed.alignment.eligibility[name])) throw new Error("Unmatched calendar ablation counts");
+    const cells = ["both", "demand", "calendar", "neither"].map(key => spreadOf(c?.[key], fixed, key === "both"));
+    return cells.every(Number.isFinite) ? cells[0] - cells[1] - cells[2] + cells[3] : null;
+  });
   return {
     meanCompletionSpread: spread,
-    calendarDemandInteraction: mean(interaction),
-    partitionMinusShared: byKey(["twin", "portfolio"], name => mean(partition.map(({ fixed }) =>
-      fixed.partitioned.reduce((n, p) => n + p[name].completed, 0) - fixed.models[name].values.completed))),
+    calendarDemandInteraction: interaction,
+    partitionMinusShared: byKey(["twin", "portfolio"], name =>
+      pairedMean(`partitionMinusShared.${name}`, fixed => partitionEffect(fixed, name))),
+    unsupported,
     nativeNonInspectionHours: mean(rows.map(({ fixed }) =>
       fixed.models.native.values.occupiedHours - fixed.models.native.values.deliveredHours)),
   };
@@ -122,8 +191,9 @@ export function convergenceReport(trials, seeds) {
   if (trials.length !== seeds.length * 4 || !seeds.length)
     return { status: "inconclusive", headline: "A complete A-D block per seed is required." };
   const evidence = trials.map(t => t.state?.evidence ? JSON.parse(t.state.evidence) : null);
-  if (evidence.some(r => !r?.fixed || !r?.endogenous?.effective?.strategy || r.endogenous.values?.readyRevisions == null))
-    return { status: "unsupported", headline: "Missing matched review, testing strategy or readiness evidence. Rerun the complete panel." };
+  if (evidence.some(r => !r?.fixed || !r?.endogenous?.effective?.strategy || r.endogenous.values?.readyRevisions == null ||
+      !r.endogenous.revisions || !r.endogenous.intendedReviewers))
+    return { status: "unsupported", headline: "Missing matched review, roster, testing strategy or readiness evidence. Rerun the complete panel." };
   const inputs = new Map();
   const rows = trials.map((trial, i) => audit(trial, evidence[i], inputs));
   if (inputs.size !== seeds.length || seeds.some(seed => !inputs.has(seed))) throw new Error("Unmatched convergence seeds");
@@ -136,8 +206,8 @@ export function convergenceReport(trials, seeds) {
   const access = rows.filter(r => r.arm === "B").sort((a, b) => a.seed - b.seed);
   const probes = byKey(["authorReview", "reviewEffort", "runnerSlots", "specialist", "strategy", "independentSpecifications"], name => {
     const reference = name === "independentSpecifications" ? "strategy" : "B";
-    const treatment = access.map(r => r.endogenous.probes[name]);
-    const baseline = access.map(r => reference === "B" ? r.endogenous : r.endogenous.probes[reference]);
+    const treatment = access.map(r => r.endogenous.probes?.[name]);
+    const baseline = access.map(r => reference === "B" ? r.endogenous : r.endogenous.probes?.[reference]);
     if (treatment.some(r => !r) || baseline.some(r => !r)) return { reference, status: "unsupported" };
     const generation = treatment.map(r => r.values.generatedCandidates);
     return { reference, generatedCandidates: generation.every(Number.isFinite) ? mean(generation) : null,

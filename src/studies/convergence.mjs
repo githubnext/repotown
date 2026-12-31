@@ -150,8 +150,8 @@ export function compareConvergence(rows, metrics) {
       const ranking = model => byModel[model].ranking;
       const rankingAgreement = ranking(reference).length && ranking(candidate).length ?
         JSON.stringify(ranking(reference)) === JSON.stringify(ranking(candidate)) : null;
-      const classification = all.some(x => !x.nPairs) ? "unsupported"
-        : reversal ? "policy-reversal"
+      const classification = reversal ? "policy-reversal"
+        : all.some(x => !x.nPairs) ? "unsupported"
         : seeds.length < minPairedSeeds || all.some(x => x.missing) ? "inconclusive"
         : all.every(x => x.exact) ? "exact-agreement"
         : all.every(x => x.decision === "practically-equivalent") ? "practically-equivalent"
