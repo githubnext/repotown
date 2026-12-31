@@ -7,6 +7,11 @@
 [Worker](../../public/cracktro/studies/going-viral.js) ·
 [Authoring](../../skills/repotown/references/design.md#author-an-enterprise-game)
 
+See [automation gameplay calibration](automation-gameplay.md) for the
+original #589 reproduction, investment model, additional games and matched
+Studies families. The annual launch remains the default; **Viral growth →
+Play Launch** in Studies starts the delayed demand shock.
+
 ## Overview
 
 **Purpose and patterns.** Automated PR tests are assumed to catch more defects
@@ -485,7 +490,8 @@ Use `./repotown studies workshop TRACE.json --json` locally. Decisions are
 replayed, not trusted outputs. Set `runId` to show matching checkpoint rows
 separately by game, settings, seed and cutoff. The synthetic run is not modified.
 `elapsedSeconds` is wall time, including breaks; over-budget sessions are flagged
-against 20 minutes, not discarded or treated as synthetic turns. LLM operators
+against the configured target (15 minutes for Going Viral and Automation
+Overload, 30 for From Zero), not discarded or treated as synthetic turns. LLM operators
 use `policy: "llm"` and the same explicit command interface, not simulated humans.
 
 For `policy: "human"` only, optionally include `evidence` with a `cohort` code,
@@ -493,7 +499,9 @@ For `policy: "human"` only, optionally include `evidence` with a `cohort` code,
 counts for `causalUnderstanding`, `counterfactualPrediction` (commit before
 reveal), `pre`, `post`, `transfer`, `riskUnderstanding` and `[unnecessary,total]`
 for `hintsBefore` and `hintsAfter`. Use equivalent tests and unseen transfer
-tasks. Missing probes stay missing.
+tasks. Optional `voluntaryReplay` and `unaidedCompletion` are observed
+booleans on `evidence`, not probes inferred from clicks. Missing observations
+stay missing. Follow the [counterbalanced protocol](automation-gameplay.md#human-evaluation-protocol).
 
 Administer the published [GUESS-18](https://commons.erau.edu/publication/1508/)
 and [PENS](https://game-evaluation.github.io/questionnaires/repository/pens.html)

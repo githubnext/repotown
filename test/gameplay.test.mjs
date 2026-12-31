@@ -109,6 +109,10 @@ test("named Studies resolve to the same frozen game contributions in the browser
   assert.deepEqual(Object.keys(variant.spec.arms), arms);
   assert.equal((await resolveStudy(variant.spec)).entry.primary, "savings");
   assert.equal((await service.describe(variant.spec)).metrics.estimands[0].metric, "savings");
+  const { properties } = await service.schema("strategic-diversity");
+  const defaults = Object.fromEntries(["family", "steps", "seeds", "arms"].map(k => [k, properties[k].default]));
+  const derived = await service.describe({ id: "test-diversity", template: "going-viral", ...defaults });
+  assert.deepEqual(derived.design, (await service.describe("strategic-diversity")).design);
 });
 
 function qualityGame(quality, decisions = [], week = 10) {

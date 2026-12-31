@@ -59,7 +59,9 @@ export function gameplayEntry(spec, base) {
 }
 
 export function expandGameplaySpec(spec, gameDefinition) {
-  const family = spec.template ?? spec.id;
+  const family = spec.family ?? spec.template ?? spec.id;
+  if (spec.template && spec.template !== family && spec.template !== "going-viral")
+    throw new Error("Gameplay families require the Going Viral worker.");
   const preset = gameplaySpec(family, gameDefinition);
   const result = { ...preset, ...spec, template: preset.template, family };
   if (Array.isArray(spec.arms)) {
@@ -103,7 +105,7 @@ export function convergenceArmError(recipe, name, config) {
 // Shared entries can select trials, never supply a worker URL or executable code.
 export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials = MAX_HOST_TRIALS } = {}) {
   let spec = typeof input === "string" ? { id: input } : input;
-  if (gameplayFamilies.has(spec?.template ?? spec?.id)) {
+  if (gameplayFamilies.has(spec?.family ?? spec?.template ?? spec?.id)) {
     const { gameDefinition } = await import("./engine/modules/gameplay-definition.js");
     spec = expandGameplaySpec(spec, gameDefinition);
   }

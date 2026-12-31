@@ -119,7 +119,7 @@
       "scoring": { "features": 10, "outstanding": -2, "profit": 0.001 },
       "ui": { "inspectors": ["city", "queues", "assets", "capabilities"], "mentor": "Start with Git. Ship changes to unlock team practices, infrastructure, Actions and agents." },
       "policies": ["human", "llm", "manual", "random", "heuristic", "agentic", "optimize", "tests", "conservative", "growth", "enthusiast", "disciplined", "reliability", "flow", "adaptive", "adversarial", "hybrid"],
-      "graders": { "reachability": { "min": 1 }, "waitingWeeks": { "max": 8 }, "accountingViolations": { "max": 0 }, "exploitSignals": { "max": 0 } }
+      "graders": { "reachability": { "min": 1 }, "financialSurvival": { "min": 1 }, "waitingWeeks": { "max": 8 }, "accountingViolations": { "max": 0 }, "exploitSignals": { "max": 0 } }
     }
   }, {
     "point": "campaign.games",

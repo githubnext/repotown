@@ -629,7 +629,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   if (spec.from && !spec.template) {
     spec.template = spec.from;
   }
-  if (gameplayFamilies.has(spec.template ?? spec.id)) {
+  if (gameplayFamilies.has(spec.family ?? spec.template ?? spec.id)) {
     const { gameDefinition } = await import("../engine/gameplay-definition.js");
     try {
       spec = expandGameplaySpec(spec, gameDefinition);
@@ -766,8 +766,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     });
   }
 
-  const family = gameplay && spec.arms && !Array.isArray(spec.arms);
-  const rawArms = family && Array.isArray(overrides.arms)
+  const family = spec.family;
+  const rawArms = gameplay && spec.arms && !Array.isArray(spec.arms) && Array.isArray(overrides.arms)
     ? Object.fromEntries(overrides.arms.map(name => [name, spec.arms[name]]))
     : overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
   const paramOverrides = {
@@ -908,8 +908,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     ...(spec.family && { family: spec.family }),
     ...(templateId === "testing-automation-roi" ? { measurementVersion: entry.measurementVersion } : {}),
     ...(id !== templateId || spec.template ? { template: templateId } : {}),
-    ...(JSON.stringify(effectiveSeeds) !== JSON.stringify(recipe.seeds) ? { seeds: [...effectiveSeeds] } : {}),
-    ...(effectiveSteps !== recipe.steps ? { steps: effectiveSteps } : {}),
+    ...(family || JSON.stringify(effectiveSeeds) !== JSON.stringify(recipe.seeds) ? { seeds: [...effectiveSeeds] } : {}),
+    ...(family || effectiveSteps !== recipe.steps ? { steps: effectiveSteps } : {}),
     ...(isPortableArms && JSON.stringify(rawArms) !== JSON.stringify(Object.keys(recipe.arms))
       ? { arms: [...rawArms] }
       : !isPortableArms
@@ -1157,16 +1157,20 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
     if (param.required) requiredParams.push(param.name);
   }
 
-  const templateArmNames = Object.keys(recipe.arms);
+  const family = definition.gameplay?.family;
+  const templateArms = family ? definition.arms.definitions : recipe.arms;
+  const templateArmNames = Object.keys(templateArms);
 
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
-    $id: `https://githubnext.github.io/repotown/schemas/studies/${definition.template}.schema.json`,
+    $id: `https://githubnext.github.io/repotown/schemas/studies/${family ?? definition.template}.schema.json`,
     title: `${definition.title} — Study Configuration Schema`,
     description: `${definition.question} (Template: ${definition.template}, ODD: ${definition.odd.path})`,
     type: "object",
     additionalProperties: false,
     properties: {
+      ...(definition.gameplay && { family: { type: "string", enum: [...gameplayFamilies.keys()],
+        ...(family && { default: family }), description: "Matched gameplay preset and primary measure." } }),
       ...(definition.template === "testing-automation-roi" ? {
         measurementVersion: {
           type: "integer",
@@ -1207,14 +1211,14 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
         minItems: 1,
         maxItems: HARD_MAX_SEEDS,
         uniqueItems: true,
-        default: recipe.seeds,
+        default: definition.population.defaultSeeds,
       },
       steps: {
         type: "integer",
         description: `Simulation observation horizon in worker steps (dt=${definition.model.dt}).`,
         minimum: 1,
         maximum: recipe.steps,
-        default: recipe.steps,
+        default: definition.parameters.constraints.defaultSteps,
       },
       arms: {
         description: `Subset of template arm names or custom named arm configuration map (default ceiling ${DEFAULT_MAX_TRIALS} trials unless budget.maxTrials is explicitly set up to ${HARD_MAX_TRIALS}).`,
@@ -1284,7 +1288,7 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
       template: definition.template,
       version: definition.version,
       referenceArm: definition.arms.referenceArm,
-      templateArms: recipe.arms,
+      templateArms,
       defaultMaxSeeds: DEFAULT_MAX_SEEDS,
       maxSeeds: HARD_MAX_SEEDS,
       defaultMaxTrials: DEFAULT_MAX_TRIALS,

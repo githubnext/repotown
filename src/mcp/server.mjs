@@ -154,7 +154,7 @@ export function buildMcpToolDefinitions() {
         type: "object", additionalProperties: false,
         properties: {
           seed: { type: "integer", minimum: 0, maximum: 4294967295, default: 7 },
-          week: { type: "integer", minimum: 0, maximum: 52, default: 2 },
+          week: { type: "integer", minimum: 0, maximum: 52, description: "Cutoff week. Defaults to 0 in From Zero, 2 otherwise." },
           gameId: { type: "string", enum: games.map(g => g.id) },
           gameVersion: { type: "integer", minimum: 1, maximum: 65535 },
           definition: { type: "string", description: "JSON-encoded campaign.games contribution." },
