@@ -2365,6 +2365,25 @@ test("repair diagnostics opt into hidden findings separately from the inspector,
   } finally { D.untrack(id); }
 });
 
+test("city CLI and WebMCP quality queries expose symptoms without turning guesses into evidence", () => {
+  const world = C.createWorld(C.emptyCity("sample/quality"), {
+    seed: "quality", simulation: { testing: { escapeValuationPolicy: "realized-incident" } },
+  });
+  const id = D.track({ world });
+  try {
+    world.playbooks.testingIntervene("report-incident", { incidentId: "outage", componentIds: ["api"], defectIds: ["guess"] });
+    const before = world.playbooks.save();
+    const query = (kind, ref) => D.query(id, { what: "quality", kind, ref }).quality;
+    const report = query("incident", "outage");
+    assert.equal(report.attributionStatus, "suspected");
+    assert.deepEqual(report.defectRefs, []);
+    assert.equal(report.sharedBaseCost, query("summary", undefined).economicReconciliation.incidentValuationsUsd["realized-incident"]);
+    assert.equal(query("defect", "guess"), null);
+    assert.throws(() => D.query(id, { what: "quality", hidden: true }), /hidden requires/);
+    assert.deepEqual(world.playbooks.save(), before);
+  } finally { D.untrack(id); }
+});
+
 test("simulated towns draw seeded weather that an operator can override", () => {
   const sky = world => Array.from({ length: 40 }, () => { run(world, 5); return world.weather; });
   const a = run(C.createWorld(state(), { seed: 4 }), 2.5), b = run(C.createWorld(state(), { seed: 4 }), 2.5);

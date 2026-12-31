@@ -126,7 +126,7 @@ function prepare(defect, observation) {
   return { row: previous ?? candidate, previous, key };
 }
 
-function checkCapacity(defect, additions) {
+export function checkEvidenceCapacity(defect, additions) {
   const archived = defect.archivedEvidenceCount ?? 0;
   if (archived && !defect.evidenceReceipts) fail("Unsupported historical testing evidence: missing archived receipts");
   if (archived + (defect.evidence?.length ?? 0) + additions > MAX_EVIDENCE_RECEIPTS) {
@@ -142,7 +142,7 @@ export function assertEvidenceCapacity(defect, observations) {
     if (pending.has(row.evidenceId) && pending.get(row.evidenceId) !== key) fail("Conflicting testing evidence identity");
     pending.set(row.evidenceId, key);
   }
-  checkCapacity(defect, pending.size);
+  checkEvidenceCapacity(defect, pending.size);
 }
 
 function compact(defect, newest) {
@@ -172,10 +172,24 @@ function compact(defect, newest) {
   if (row.confirmedAt != null) defect.archivedConfirmedEvidenceCount = (defect.archivedConfirmedEvidenceCount ?? 0) + 1;
 }
 
+// Native bug rows mirror confirmed findings, but do not own learning or detector counters.
+export function recordNativeEvidence(bug, defectId, observation) {
+  const row = { ...observation, defectId };
+  row.evidenceId = JSON.stringify(identity(row));
+  validateIdentity(row);
+  const previous = findEvidence(bug, row.evidenceId) ??
+    bug.evidence?.find(old => JSON.stringify(identity(old)) === row.evidenceId);
+  if (previous) return previous;
+  checkEvidenceCapacity(bug, 1);
+  (bug.evidence ??= []).push(row);
+  compact(bug, row);
+  return row;
+}
+
 // One observation per detector, channel and attempt. Confirmation is a transition, not a new observation.
 export function recordTestingEvidence(defect, observation) {
   const { row, previous } = prepare(defect, observation);
-  checkCapacity(defect, previous ? 0 : 1);
+  checkEvidenceCapacity(defect, previous ? 0 : 1);
   const { observedAt = previous?.observedAt, confirmedAt = null, confidence, investigationId } = observation;
   if (!time(observedAt) || confirmedAt != null && !time(confirmedAt)) fail("Invalid testing evidence time");
   if (previous && row.confirmedAt != null) return false;
@@ -229,7 +243,7 @@ export function restoreEvidenceReceipts(defect) {
     fail("Invalid saved testing evidence");
   }
   const archived = Object.keys(evidenceReceipts);
-  checkCapacity(defect, 0);
+  checkEvidenceCapacity(defect, 0);
   if (archived.length !== (defect.archivedEvidenceCount ?? 0)) fail("Invalid saved testing evidence receipt count");
   const seen = new Set();
   function verify(row) {

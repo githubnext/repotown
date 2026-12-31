@@ -51,7 +51,7 @@ import { architectureGate, architectureReport, architectureSummary, architecture
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 import { applyMergeToTesting, evaluateExploratoryReviewTesting, evaluateTestingOnPRCheck, initializeTesting,
-  inspectActorQualityBeliefs, inspectTestingCheck, inspectTestingDefect, inspectTestingIncident, interveneTesting, notifyTestingIncident,
+  inspectActorQualityBeliefs, inspectTestingCheck, inspectTestingDefect, inspectTestingEvidence, inspectTestingIncident, interveneTesting, notifyTestingIncident,
   produceTestingDefects, qualitySummary, recordTestingInvestigation, recordTestingTriageAndRepair,
   saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
 import {
@@ -2327,6 +2327,7 @@ export function createPlaybooks(host, saved) {
     inspectDefect: (defectId, truth = false) => inspectTestingDefect(ctx, defectId, truth === true),
     inspectTestingCheck: (checkId, truth = false) => inspectTestingCheck(ctx, checkId, truth === true),
     inspectTestingIncident: id => inspectTestingIncident(ctx, id),
+    inspectTestingEvidence: (id, evidenceId) => inspectTestingEvidence(ctx, id, evidenceId),
     inspectQualityBeliefs: actorId => inspectActorQualityBeliefs(ctx, actorId),
     qualitySummary: (truth = false) => qualitySummary(ctx, truth === true),
     testingIntervene: (action, options = {}) => {
@@ -2385,7 +2386,8 @@ export function createPlaybooks(host, saved) {
       }
       if (ctx?.org && incident?.resolved && !incident.unverified && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
         ctx.org.resolution = incident.id;
-        const p = { repo: ctx.model.name, domain: "ops", regions: [incident.suspect] };
+        // Recovery establishes operations experience, not knowledge of a suspected cause.
+        const p = { repo: ctx.model.name, domain: "ops", regions: [] };
         const effortSeconds = Math.round(incident.engineeringHours * HOUR);
         participate(ctx, incident.owner, "response", effortSeconds);
         practice(ctx, incident.owner, p, 1, "resident", `incident:${incident.id}:${incident.owner}`);
@@ -2405,7 +2407,7 @@ export function createPlaybooks(host, saved) {
               context: {
                 target: String(incident.id),
                 domain: "ops",
-                components: incident.suspect ? [incident.suspect] : [],
+                components: [],
                 revision: 0,
               },
               evidence: {

@@ -19,7 +19,7 @@ import {
   indexTestingDefect, initializeTestingState, lookupTestingDefect, recordActorBelief, retainSettledDefect,
 } from "./testing-state.js";
 import { notifyTestingIncident } from "./testing-incidents.js";
-import { assertEvidenceCapacity, evidenceForCheck, linkEvidenceInvestigation } from "../testing-evidence.js";
+import { assertEvidenceCapacity, checkEvidenceCapacity, evidenceForCheck, linkEvidenceInvestigation } from "../testing-evidence.js";
 export { notifyTestingIncident, inspectTestingIncident } from "./testing-incidents.js";
 export { saveTesting } from "./testing-state.js";
 import {
@@ -404,10 +404,11 @@ function publishFinding(ctx, p, defect, bug, source, actor, provenance = {}) {
   bug.found = source;
   bug.detectedBy = actor;
   if (source === "review") {
-    recordActorBelief(ctx, actor, "independent-discovery", `discovery:${p.id}:${defect.id}:${actor}`, 0.6);
+    const key = defectKey(defect.identity);
+    recordActorBelief(ctx, actor, "independent-discovery", `discovery:${p.id}:${key}:${actor}`, 0.6);
     if (p?.identity?.engine) {
       for (const participant of new Set([actor, p.sponsor].filter(Boolean))) {
-        recordActorBelief(ctx, participant, "confirmed-agent-defect", `agent-defect:${p.id}:${defect.id}:${participant}`, 0.65);
+        recordActorBelief(ctx, participant, "confirmed-agent-defect", `agent-defect:${p.id}:${key}:${participant}`, 0.65);
       }
     }
   }
@@ -624,8 +625,6 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
   const receipt = JSON.stringify([p.repositoryId ?? p.repo ?? "default", p.id, p.revision ?? 0, reviewerId, ctx.now ?? 0]);
   if (t.evaluatedReviewSessionSet.has(receipt) || t.evaluatedReviewSessionSet.has(sessionId)) return false;
   if (t.evaluatedReviewSessionSet.size >= MAX_ACTIVITY_RECEIPTS) fail("Testing review receipt capacity exceeded");
-  t.evaluatedReviewSessions.push(receipt);
-  t.evaluatedReviewSessionSet.add(receipt);
   produceTestingDefects(ctx, p);
   const cfg = ctx.config.testing;
   const dev = developer(ctx.config, reviewerId);
@@ -640,6 +639,16 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
   const expHours = hours * share;
   const manualHours = hours - expHours;
 
+  const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
+  const defects = t.defects.get(p.key) ?? [];
+  const channels = Number(manualHours > 0 && Boolean(manual)) + Number(expHours > 0);
+  for (const d of defects) {
+    const bug = resolveNativeDefect(d, nativeBugs);
+    checkEvidenceCapacity(d, channels + Number(Boolean(bug.found) && d.confirmedAt == null));
+    checkEvidenceCapacity(bug, channels);
+  }
+  t.evaluatedReviewSessions.push(receipt);
+  t.evaluatedReviewSessionSet.add(receipt);
   t.stats.engineeringHours += hours;
   t.stats.exploratoryHours += expHours;
   t.stats.manualHours += manualHours;
@@ -657,8 +666,6 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     },
   );
 
-  const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
-  const defects = t.defects.get(p.key) ?? [];
   for (const d of defects) {
     const bug = resolveNativeDefect(d, nativeBugs);
     if (bug.found && d.confirmedAt == null) recordTestingEvidence(d, {
@@ -790,7 +797,7 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
           prId: p.id,
           assetId: regAsset.id,
           actorId: reviewerId,
-          defectIds: session.discoveredDefects,
+          defectIds: defects.filter(d => session.discoveredDefects.includes(d.id)).map(d => defectKey(d.identity)),
           costKind: "asset-implementation",
         },
       );
@@ -904,9 +911,11 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
   ensureTestingPopulationState(t);
   const check = checkId ? t.checkById.get(checkId) : null;
   const attempt = options.attempt ?? 0;
+  if (!Number.isSafeInteger(attempt) || attempt < 0) fail("Invalid investigation attempt");
   const triageKey = `${ownerId}:a${attempt}`;
   if (investigation) {
-    if (!check || check.target !== _p.id || check.revision !== (_p.revision ?? 0) || !(seconds > 0)) return;
+    if (!check || check.target !== _p.id || check.revision !== (_p.revision ?? 0) ||
+        check.repositoryId && check.repositoryId !== (_p.repositoryId ?? _p.repo ?? "default") || !(seconds > 0)) return;
     check.triagedAttempts ??= [];
     if (check.triagedAttempts.includes(triageKey)) return;
     if (check.triagedBy && check.triagedBy !== ownerId && !options.concurrent && !options.supersede) return;
@@ -916,11 +925,12 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
   t.stats.engineeringHours += hours;
   const triageHours = investigation ? hours : hours * 0.5;
   const matchingDefects = Array.isArray(check?.evidenceDefectIds)
-    ? [...check.evidenceDefectIds]
+    ? check.evidenceDefectIds.map(id => check.repositoryId
+        ? defectKey({ repositoryId: check.repositoryId, changeId: String(check.target), defectId: id }) : id)
     : checkId
       ? [...(t.defects?.values() ?? []), t.resolvedDefects ?? []].flat()
-          .filter(d => (d?.evidence ?? []).some(e => e.checkId === checkId))
-          .map(d => d.id)
+          .filter(d => evidenceForCheck(d, checkId).length)
+          .map(d => defectKey(d.identity))
       : [];
   t.ledger.chargeEngineeringHours(`triage:${ownerId}:${t.chargeSeq++}`, "triage", triageHours, ctx.now, true, {
     prId: _p?.id,
@@ -938,6 +948,7 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
     check.triagedActors ??= [];
     if (!check.triagedActors.includes(ownerId)) check.triagedActors.push(ownerId);
     check.triagedAttempts.push(triageKey);
+    (check.triageEffort ??= {})[triageKey] = triageHours;
     return;
   }
 
@@ -1009,16 +1020,19 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefi
   const hasPrior = check.investigationIds.length > 0;
   const allowAdditional = Boolean(
     options.supersede ||
-    (options.attempt != null && options.attempt >= check.investigationHistory.length) ||
+    options.attempt != null ||
     (options.concurrent && !check.investigatedBy.includes(ownerId)),
   );
   if (hasPrior && !allowAdditional) return false;
 
-  const attempt = options.attempt ?? check.investigationHistory.length;
-  const investigationId = attempt === 0 && !check.investigationIds.includes(`${check.checkId}:investigate:${ownerId}`)
-    ? `${check.checkId}:investigate:${ownerId}`
-    : `${check.checkId}:investigate:${ownerId}:a${attempt}`;
+  const attempt = options.attempt ?? 0;
+  if (!Number.isSafeInteger(attempt) || attempt < 0) fail("Invalid investigation attempt");
+  const triageKey = `${ownerId}:a${attempt}`;
+  if (check.triagedAttempts?.length && !check.triagedAttempts.includes(triageKey)) return false;
+  if (check.investigationHistory.some(row => row.actorId === ownerId && row.attempt === attempt)) return false;
+  const investigationId = JSON.stringify([check.checkId, "investigate", ownerId, attempt]);
   if (check.investigationIds.includes(investigationId)) return false;
+  const effortHours = check.triageEffort?.[triageKey] ?? check.investigationHours ?? 0;
 
   if (diagnosis === "inconclusive") {
     const inconclusiveRecord = {
@@ -1032,7 +1046,7 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefi
       checkAt: check.at ?? check.triagedAt ?? ctx.now ?? 0,
       startedAt: check.triagedAt ?? ctx.now ?? 0,
       completedAt: ctx.now ?? 0,
-      effortHours: check.investigationHours ?? 0,
+      effortHours,
       diagnosis: "inconclusive",
       cause: "inconclusive",
       confidence: clamp01(Number.isFinite(confidence) ? confidence : 0),
@@ -1098,7 +1112,7 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefi
     checkAt: check.at ?? check.triagedAt ?? ctx.now ?? 0,
     startedAt: check.triagedAt ?? ctx.now ?? 0,
     completedAt: ctx.now ?? 0,
-    effortHours: check.investigationHours ?? 0,
+    effortHours,
     diagnosis,
     cause,
     confidence: clamp01(confidence),
@@ -1371,6 +1385,9 @@ export function interveneTesting(ctx, action, options = {}) {
     const component = typeof options.component === "string" && options.component ? options.component : "core";
     const hours = positive(options.hours, 1.5, 40, "hours");
     const allOpen = [...t.defects.values()].flat();
+    for (const d of allOpen) {
+      if (d.discoverability.affectedComponents.includes(component)) checkEvidenceCapacity(d, 1);
+    }
     const firstActor = ctx.roster()[0];
     const belief = (firstActor && t.beliefs.get(firstActor)) ?? createTestingBeliefState();
     const playerSessionId = `player-exp:${t.chargeSeq++}`;
@@ -1380,6 +1397,7 @@ export function interveneTesting(ctx, action, options = {}) {
       actor: firstActor ?? "player",
       tick: ctx.now,
       defects: allOpen,
+      resultKey: d => defectKey(d.identity),
       beliefs: belief,
       component,
       hours,
@@ -1404,7 +1422,7 @@ export function interveneTesting(ctx, action, options = {}) {
       if (!defects.length) continue;
       const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
       for (const d of defects) {
-        if (found.has(d.id)) {
+        if (found.has(defectKey(d.identity))) {
           publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", firstActor ?? "player", {
             channel: "exploratory",
             strategy: "exploratory",

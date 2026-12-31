@@ -42,7 +42,9 @@ export function syncTestingRepairAttempts(t, p) {
 function hasCoverage(t, p, targets, exercised) {
   const components = new Set();
   for (const id of targets) {
-    for (const c of lookupTestingDefect(t, id)?.discoverability?.affectedComponents ?? []) components.add(c);
+    const repositoryId = p.repositoryId ?? p.repo;
+    const ref = repositoryId ? { repositoryId, changeId: String(p.id ?? p.key), defectId: id } : id;
+    for (const c of lookupTestingDefect(t, ref)?.discoverability?.affectedComponents ?? []) components.add(c);
   }
   for (const bug of [...(p.bugs ?? []), ...(p.resolved ?? [])]) {
     if (!targets.has(bug.identity?.defectId ?? bug.id)) continue;
@@ -107,6 +109,7 @@ export function verifyTestingRepairs(ctx, p, actorId, checkId, options = {}) {
       }
     }
     for (const d of t.resolvedDefects) {
+      if (d.identity && d.identity.repositoryId !== (p.repositoryId ?? p.repo ?? "default")) continue;
       if (d.verificationStatus !== "pending" || d.status !== "fixed") continue;
       const linked = d.resolvedByRepairId != null
         ? d.resolvedByRepairId === attempt.repairId

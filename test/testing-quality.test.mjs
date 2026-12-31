@@ -30,6 +30,8 @@ import {
   inspectActorQualityBeliefs,
   inspectTestingCheck,
   inspectTestingDefect,
+  inspectTestingEvidence,
+  inspectTestingIncident,
   interveneTesting,
   notifyTestingIncident,
   produceTestingDefects,
@@ -135,6 +137,7 @@ test("a shared commit, change number and local bug ID do not join repositories o
   initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
   assert.equal(inspectTestingDefect(ctx, defectReference(b)), null);
   assert.equal(inspectTestingDefect(ctx, defectReference(a)).incidents.length, 1);
+  assert.deepEqual(inspectTestingDefect(ctx, a.defectId), inspectTestingDefect(ctx, defectReference(a)));
   assert.equal(testingSnapshot(ctx, true).groundTruth.population.repository.introduced, 2);
   assert.equal(testingSnapshot(ctx).confirmedDefects.length, 1);
 });
@@ -544,6 +547,16 @@ test("investigation attribution tracks inconclusive attempts, revised diagnoses,
   const pub = testingSnapshot(ctx, false);
   assert.equal(pub.investigations.length, 4);
   assert.equal(pub.investigations.at(-1).actorId, "bob");
+
+  for (const attempt of [3, 4]) recordTestingTriageAndRepair(ctx, p, "alice", attempt * 60, run.testingCheckId, true, { attempt });
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  for (const attempt of [4, 3]) {
+    assert.equal(recordTestingInvestigation(ctx, "alice", run, "inconclusive", 0.2, { attempt }), true);
+    assert.equal(ctx.testing.investigations.at(-1).effortHours, attempt / 60);
+    const before = saveTesting(ctx.testing);
+    assert.equal(recordTestingInvestigation(ctx, "alice", run, "inconclusive", 0.2, { attempt }), false);
+    assert.deepEqual(saveTesting(ctx.testing), before);
+  }
 });
 
 test("repair push records causal regression lineage and requires independent check/review verification", () => {
@@ -988,6 +1001,16 @@ test("paired-world epistemic purity: unobserved latent defects cannot affect bel
     assert.deepEqual(organizationSnapshot(worldLatent.ctx), organizationSnapshot(worldClean.ctx));
     assert.deepEqual(testingSnapshot(worldLatent.ctx), testingSnapshot(worldClean.ctx));
     assert.deepEqual(inspectActorQualityBeliefs(worldLatent.ctx, "alice"), inspectActorQualityBeliefs(worldClean.ctx, "alice"));
+    const replies = ({ ctx }) => {
+      const world = { playbooks: {
+        inspectTestingIncident: id => inspectTestingIncident(ctx, id),
+        qualitySummary: () => qualitySummary(ctx),
+      } };
+      const query = `incident ${report.incidentId}`;
+      return [testingCommandReply({ world }, query), testingCommandReply({ world }, "quality"),
+        explainTownQualityState(world).incident(report.incidentId)];
+    };
+    assert.deepEqual(replies(worldLatent), replies(worldClean));
   }
 
   // Only a supported diagnosis changes trust and reveals the linked escape.
@@ -1362,6 +1385,7 @@ test("quality measurements, metric semantics, right-censoring, and Section 14 / 
     playbooks: {
       testingSnapshot: (truth = false) => testingSnapshot(ctx, truth),
       inspectDefect: (id, truth = false) => inspectTestingDefect(ctx, id, truth),
+      inspectTestingEvidence: (id, receipt) => inspectTestingEvidence(ctx, id, receipt),
       inspectTestingCheck: (id, truth = false) => inspectTestingCheck(ctx, id, truth),
       inspectQualityBeliefs: actorId => inspectActorQualityBeliefs(ctx, actorId),
       qualitySummary: (truth = false) => qualitySummary(ctx, truth),
@@ -1382,6 +1406,10 @@ test("quality measurements, metric semantics, right-censoring, and Section 14 / 
   const replyCaught = testingCommandReply(mockViewer, `inspect ${dCaught.id}`);
   assert.equal(replyCaught.includes(`**Defect ${dCaught.id}**`), true);
   assert.equal(replyCaught.includes("independentlyVerified: yes"), true);
+  assert.match(replyCaught, /not statistical independence/);
+  const receiptId = inspectTestingDefect(ctx, dCaught.id).firstDiscovery.evidenceId;
+  assert.match(testingCommandReply(mockViewer, `evidence ${dCaught.id} ${receiptId}`), /Confirmed evidence processed/);
+  assert.match(testingCommandReply(mockViewer, `evidence ${dHidden.id} ${receiptId}`), /No confirmed receipt/);
 
   const replyCheck = testingCommandReply(mockViewer, `check ${checkId}`);
   assert.equal(replyCheck.includes(`**Check ${checkId}**`), true);

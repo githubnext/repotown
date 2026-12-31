@@ -26,8 +26,18 @@ function observableInvestigation(inv) {
   };
 }
 
+function observableDefect(t, id) {
+  const keys = typeof id === "string" && t.localDefectKeys?.get(id);
+  if (keys?.size > 1) {
+    const matches = [...keys].map(key => t.defectById.get(key)).filter(isPlayerObservableDefect);
+    return matches.length === 1 ? matches[0] : null;
+  }
+  const defect = lookupTestingDefect(t, id);
+  return isPlayerObservableDefect(defect) ? defect : null;
+}
+
 function visibleId(t, id) {
-  return isPlayerObservableDefect(lookupTestingDefect(t, id));
+  return Boolean(observableDefect(t, id));
 }
 
 function observableRepair(t, attempt, includeRegressions = false) {
@@ -57,10 +67,14 @@ function projectEconomics(ctx, defects, truth) {
     humanAccounting: humanSnap,
     repairHoursFromScheduler,
   });
+  const valuations = t.ledger.incidentValuations();
+  if (!truth) {
+    valuations["modeled-expected"] = Math.max(0, valuations["modeled-expected"] - (t.hiddenEscapeStats?.costUsd ?? 0));
+  }
+  reconciliation.incidentValuationsUsd = Object.fromEntries(Object.entries(valuations).map(([k, v]) => [k, Number(v.toFixed(2))]));
   if (!truth) {
     const { costUsd = 0, entries = 0, deduplicatedEntries = 0 } = t.hiddenEscapeStats ?? {};
-    const shared = (t.incidents ?? []).filter(inc => inc.sharedBaseDeduplicated === true).length;
-    if (entries > 0 || shared !== reconciliation.sharedIncidentsCount) {
+    if (entries > 0) {
       // Both ledger methods return fresh projections; never redact the underlying ledger.
       const visibleCost = amount => Math.max(0, amount - costUsd);
       ledgerSummary.categories.incidentRemediation = visibleCost(ledgerSummary.categories.incidentRemediation);
@@ -76,7 +90,6 @@ function projectEconomics(ctx, defects, truth) {
         Math.abs(reconciliation.residualUsd) <= 0.02;
       reconciliation.netOwnershipCostUsd = Number((reconciliation.totalExpenditureUsd - reconciliation.avoidedIncidentCostUsd).toFixed(2));
       reconciliation.entriesCharged = Math.max(0, reconciliation.entriesCharged - entries);
-      reconciliation.sharedIncidentsCount = shared;
       reconciliation.deduplicatedIncidentEntries = Math.max(0, reconciliation.deduplicatedIncidentEntries - deduplicatedEntries);
     }
   }
@@ -292,9 +305,8 @@ function economicAttribution(t, query, truth) {
 export function inspectTestingDefect(ctx, defectId, truth = false) {
   const t = ctx?.testing;
   if (!t || !defectId) return null;
-  const defect = lookupTestingDefect(t, defectId);
+  const defect = truth === true ? lookupTestingDefect(t, defectId) : observableDefect(t, defectId);
   if (!defect) return null;
-  if (truth !== true && !isPlayerObservableDefect(defect)) return null;
 
   const affectedComponents = defect.discoverability?.affectedComponents ?? [];
   const exercisingAssets = (t.assets ?? [])
@@ -365,6 +377,7 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     .map(inv => truth === true ? inv : observableInvestigation(inv));
 
   const repairs = (t.repairs ?? [])
+    .filter(rep => !rep.repositoryId || rep.repositoryId === defect.identity.repositoryId)
     .filter(rep => {
       const touched = new Set([
         ...(rep.defectIds ?? []),
@@ -420,8 +433,8 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     if (seenIds.has(e.entryId)) duplicateEntryIds.push(e.entryId);
     seenIds.add(e.entryId);
   }
-  const linkedIncidents = (t.incidents ?? []).filter(inc => inc.defectRefs
-    ? inc.defectRefs.some(ref => defectKey(ref) === key)
+  const linkedIncidents = (t.incidents ?? []).filter(inc => inc.attributionHistory
+    ? inc.attributionHistory.some(row => row.defectRefs.some(ref => defectKey(ref) === key))
     : (inc.defectIds ?? []).includes(defect.id));
 
   const invIds = new Set(investigations.map(i => i.investigationId));
@@ -488,8 +501,8 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
 
 export function inspectTestingEvidence(ctx, defectId, evidenceId) {
   if (!ctx?.testing || !evidenceId) return null;
-  const defect = lookupTestingDefect(ctx.testing, defectId);
-  if (!isPlayerObservableDefect(defect)) return null;
+  const defect = observableDefect(ctx.testing, defectId);
+  if (!defect) return null;
   const receipt = evidenceReceiptStatus(defect, evidenceId);
   return receipt?.confirmed ? receipt : null;
 }

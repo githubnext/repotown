@@ -2007,6 +2007,7 @@ export function runExploratorySession({
   convertDiscoveries = true,
   strategy = "exploratory",
   externalSkillModel = false,
+  resultKey = defect => defect.id,
 }) {
   const resolvedStrategy = resolveTestingStrategy(strategy);
   const familiarity = beliefs.componentFamiliarity[component] ?? 0.55;
@@ -2081,8 +2082,8 @@ export function runExploratorySession({
   });
 
   return {
-    discoveredDefects: discovered.map(d => d.id),
-    corroboratedDefects: corroborated.map(d => d.id),
+    discoveredDefects: discovered.map(resultKey),
+    corroboratedDefects: corroborated.map(resultKey),
     duplicateDiscoveryEffortHours: candidates.length > 0 ? corroborated.length * perDefectHours : 0,
     unexpectedObservations: observations,
     createdRegressionAssets,

@@ -567,6 +567,26 @@ function summarizeTestingItem(sanitized) {
 
 function formatObservableTestingSubcommand(viewer, args) {
   const pb = viewer?.world?.playbooks;
+  const incident = /^incident\s+(.+)$/i.exec(args);
+  if (incident) {
+    const info = pb?.inspectTestingIncident?.(incident[1]);
+    if (!info) return "No retained incident report for this ID.";
+    return [
+      `**Incident ${info.incidentId}** · cause: ${info.attributionStatus ?? "unknown"}`,
+      ...(info.attributionHistory ?? []).map(row =>
+        `- ${row.status} (${row.source}${row.investigationId ? ` ${row.investigationId}` : ""}) · ${[
+          ...row.componentIds, ...row.defectRefs.map(ref => `${ref.repositoryId}/${ref.defectId}`),
+        ].join(", ") || "no linked cause"} · evidence: ${row.evidenceIds.join(", ") || "none"}`),
+      `- Realized incident: $${(info.deduplicatedIncidentCost ?? 0).toFixed(2)} · previously modeled: $${(info.revealedModeledCost ?? 0).toFixed(2)}`,
+    ].join("\n");
+  }
+  const evidence = /^evidence\s+(\S+)\s+(.+)$/i.exec(args);
+  if (evidence) {
+    const receipt = pb?.inspectTestingEvidence?.(evidence[1], evidence[2]);
+    return receipt
+      ? `Confirmed evidence processed at ${receipt.confirmedAt} · check: ${receipt.checkId} · ${receipt.retained ? "detail retained" : "archived receipt"}.`
+      : "No confirmed receipt available. This does not establish that evidence was never submitted.";
+  }
   const inspectMatch = /^(?:inspect|defect)\s+(\S+)$/i.exec(args);
   if (inspectMatch) {
     const id = inspectMatch[1];
@@ -583,6 +603,8 @@ function formatObservableTestingSubcommand(viewer, args) {
     const lines = [
       `**Defect ${info.id}** · status: ${info.status} · category: ${info.category} · origin: ${info.originChangeId} (r${info.originRevision})`,
       `- First discovery: ${disc}${info.independentConfirmers.length ? ` · independent confirmers: ${info.independentConfirmers.join(", ")}` : ""}`,
+      ...info.confirmations.map(c => `- ${c.assetId ?? c.actorId ?? c.detectorKey}: ${c.classification} · shared: ${c.sharedDimensions.join(", ") || "none recorded"} · missing: ${c.unknownDimensions.join(", ") || "none"} · evidence: ${c.evidenceId ?? "historical"}`),
+      "- These comparisons describe recorded dependencies, not statistical independence.",
       `- Exercising suites (${info.exercisingAssets.length}): ${info.exercisingAssets.slice(0, 4).map(a => `${a.id} (${a.strategy})`).join(", ") || "none"}`,
       `- Repairs (${info.repairs.length}): ${info.repairedBy.join(", ") || "none"} · independentlyVerified: ${info.independentlyVerified ? "yes" : "no"}${info.introducedRegressions.length ? ` · confirmed regressions: ${info.introducedRegressions.join(", ")}` : ""}`,
       `- Effort & cost: ${info.economicAttribution.totalEngineeringHours} h · $${info.economicAttribution.totalAmountUsd.toFixed(2)} · duplicate entries: ${info.duplicateAttributionAudit.hasDuplicateEntryIds ? "yes" : "no"}`,
@@ -637,7 +659,8 @@ function formatObservableTestingSubcommand(viewer, args) {
     const ec = sum.economicReconciliation;
     return [
       `**Observable quality summary** (mode: ${sum.epistemicMode})`,
-      `- Confirmed defects: ${q.confirmedDefects} · first discoveries: ${q.firstDiscoveries} · independent confirmations: ${q.independentConfirmations} · incidents: ${q.incidents} · regressions: ${q.regressions} · residual: ${q.residualDefects}`,
+      `- Confirmed defects: ${q.confirmedDefects} · first discoveries: ${q.firstDiscoveries} · incidents: ${q.incidents} · regressions: ${q.regressions} · residual: ${q.residualDefects}`,
+      `- Confirmations: ${q.totalConfirmations} · distinct detectors: ${q.distinctConfirmations} · structurally independent: ${q.independentConfirmations} · correlated: ${q.correlatedConfirmations} · unknown: ${q.unknownIndependence}`,
       `- Effort & efficiency: duplicate discovery ${q.duplicateDiscoveryEffortHours.toFixed(2)} h · discovery efficiency: ${q.discoveryEfficiency != null ? `${q.discoveryEfficiency.toFixed(3)}/h` : "n/a"}`,
       `- Economics: expenditure $${ec.totalExpenditureUsd.toFixed(2)} · avoided incident value $${ec.avoidedIncidentCostUsd.toFixed(2)} · conserved: ${ec.conserved ? "yes" : "no"}`,
     ].join("\n");
