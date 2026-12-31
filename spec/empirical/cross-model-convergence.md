@@ -425,10 +425,13 @@ testing and organization-wide occupation. An auxiliary arm A cohort per seed
 isolates timed response: one author and issue, equal chances of 0/1 minute
 start delay and 120/121 minutes of coding, local tests, one ten-minute
 emergency at 09:30 and a 10:45–11:00 meeting. One-minute ticks from 09:00
-to 17:00. Every cell submitted; the emergency interrupted one legacy trip.
-Mean submission lead was 3.520 h legacy/physical, 2.537 instant/remote,
-2.870 with 15-minute handoff and five-minute escalation. Mean occupied
-seconds were 12670.5, 9131.5 and 10331.5 respectively at 7815 productive
+to 17:00. This is a nearly deterministic timing fixture: report means, not
+confidence intervals for eight near-copies of the same work. Every cell
+submitted; the emergency interrupted one legacy trip.
+Mean submission lead was 3.520 h legacy, 2.537 instant/remote,
+2.870 with 15-minute handoff and five-minute escalation, and 2.753 with
+physical travel at 120 s/tile. Mean occupied seconds were 12670.5, 9131.5,
+10331.5 and 9911.5 respectively at 7815 productive
 seconds, including 600 response seconds. Meeting time was 900 seconds,
 local test exposure 67.5. This is a board interruption, not a change to
 production incident generation. No quality inference from a single task.
@@ -438,7 +441,9 @@ not zero. Lead time conditional on delivery excludes unfinished demand.
 
 ### C. Geography
 
-In D compare end-of-shift board saves, RNG, observation and entities exactly,
+In D use `idle` residents controlled by the board, not independent scripted
+reviewers or developers whose own gameplay jobs must finish before handoff.
+Compare end-of-shift board saves, RNG, observation and entities exactly,
 excluding actor pose/path and presentation duration. Compact vs dispersed
 (sum of road lengths from Hall 50 vs 251), reversed lot assignment, and a
 separate pair relocating the occupied briefing room gave **0/24** remote
@@ -489,36 +494,38 @@ Fresh Study H worlds use the same keyed intake, four authors, four days,
 two reviewers (B−A) or four (D−C). Adoption changes access **and** strategy.
 Added peers can also participate in automation. Preserve the original
 agent verification policy (15 minutes per unit); do not infer an independent
-review-effort effect. Physical here uses the historical nonempty-trip hour,
-not the distance experiment. Below are **assisted minus manual** paired
+review-effort effect. Physical here uses the same 120 seconds per tile
+as the distance experiment; legacy retains one hour per nonempty trip.
+Below are **assisted minus manual** paired
 means; hours unless counts. Productive implementation excludes transit;
 review waiting is summed request time, not occupied capacity.
 
 | B−A | Legacy | Remote | 15 min | Physical |
 |---|---:|---:|---:|---:|
-| Productive implementation | −68.190 | −71.922 | −71.477 | −68.190 |
-| Supervision | 2.583 | 2.546 | 2.550 | 2.583 |
-| Ready obligations | 19.625 | 20.125 | 21.000 | 19.625 |
-| Author idle | 102.669 | 99.612 | 93.207 | 102.669 |
-| Review preparation | 14.817 | 17.119 | 17.630 | 14.817 |
-| Inspection | −15.297 | −17.747 | −16.089 | −15.297 |
-| Reviewer transit | 7.308 | 0 | 0 | 7.308 |
-| Review waiting | 304.542 | 222.068 | 271.423 | 304.542 |
-| Testing | 1.756 | 2.729 | 2.501 | 1.756 |
-| Introduced defects | 7.750 | 7.500 | 5.750 | 7.750 |
-| First discoveries | 1.750 | 3.000 | 2.625 | 1.750 |
-| Latent escapes | 1.875 | 2.250 | 1.625 | 1.875 |
-| Transitions | 31.000 | 33.750 | 33.500 | 31.000 |
-| Submissions | 5.625 | 4.875 | 5.375 | 5.625 |
-| Clean merges | −0.875 | 0 | 0.125 | −0.875 |
+| Productive implementation | −68.190 | −71.922 | −71.477 | −71.860 |
+| Supervision | 2.583 | 2.546 | 2.550 | 2.563 |
+| Ready obligations | 19.625 | 20.125 | 21.000 | 20.375 |
+| Author idle | 102.669 | 99.612 | 93.207 | 100.711 |
+| Review preparation | 14.817 | 17.119 | 17.630 | 15.113 |
+| Inspection | −15.297 | −17.747 | −16.089 | −17.281 |
+| Reviewer transit | 7.308 | 0 | 0 | 1.449 |
+| Review waiting | 304.542 | 222.068 | 271.423 | 253.411 |
+| Testing | 1.756 | 2.729 | 2.501 | 2.386 |
+| Introduced defects | 7.750 | 7.500 | 5.750 | 7.500 |
+| First discoveries | 1.750 | 3.000 | 2.625 | 2.875 |
+| Latent escapes | 1.875 | 2.250 | 1.625 | 2.625 |
+| Transitions | 31.000 | 33.750 | 33.500 | 32.625 |
+| Submissions | 5.625 | 4.875 | 5.375 | 5.375 |
+| Clean merges | −0.875 | 0 | 0.125 | −0.625 |
 
 With two reviewers, mean clean merges (manual → assisted) were 4.375 →
-3.500, 4.875 → 4.875, 4.625 → 4.750 and 4.375 → 3.500. The apparent
+3.500, 4.875 → 4.875, 4.625 → 4.750 and 4.750 → 4.125. The apparent
 sign change is **inconclusive**. Relative to legacy the interaction is
-+0.875 [−0.250, 1.753] remote and +1.000 [0, 2.250] coordination. Across
++0.875 [−0.250, 1.753] remote, +1.000 [0, 2.250] coordination and
++0.250 [−1.250, 1.375] physical. Across
 the five doses the clean-merge effects are 0/0/+0.125/0/−1.625, all
 inconclusive. With four reviewers the advantage persists (+2.125, +1.875,
-+2.125, +2.125); remote interaction −0.250 [−1.125, 0.625]. No supported
++2.125, +2.000); remote interaction −0.250 [−1.125, 0.625]. No supported
 direction reversal. Assisted work consistently generates more review demand,
 discoveries and escapes despite less active inspection. Extra waiting is
 supported with two reviewers but inconclusive with four. Transit removal
@@ -528,3 +535,13 @@ more transit: total legacy travel fell 20.089 → 18.481 h even as reviewer
 travel rose. These data show sensitivity of resource use and throughput,
 not that transition count mediates clean delivery or that automation
 independently improves detection. No inference about real productivity.
+
+Of the 13 requested endpoints (exclude the two supplemental counts for
+transitions and submissions), seven changed magnitude in at least one
+policy vs legacy at each staffing level. The common five were productive
+implementation, author idle, inspection, reviewer transit and testing.
+With two reviewers add waiting and first discoveries; with four add ready
+obligations and preparation. `changed-magnitude` requires a resolved paired
+interaction and resolved component effects at zero tolerance, not a
+predefined practical minimum. This does not establish materiality in a
+workplace.

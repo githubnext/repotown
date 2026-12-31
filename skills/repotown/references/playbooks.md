@@ -1102,6 +1102,13 @@ one hour; the board does not query presentation to rank offers. Meeting
 attendance uses the calendar, not successful seating. `dinner` as a physical
 action requires cafeteria presence for the social benefit.
 
+These policies govern **playbook** work. An independent gameplay `developer`
+or `reviewer` script finishes its own operation before handing over, even
+in a remote town. Use `idle` scripts for controlled scientific rosters.
+Legacy retains the original emergency preemption and combined interruption
+deadline. Other policies schedule each timed incident separately from an
+already running interruption, pausing it for meetings or unavailable capacity.
+
 | `minutes` key | When charged |
 | --- | --- |
 | `handoff` | Each departure except an objective child, which has its own dependency handoffs. |
