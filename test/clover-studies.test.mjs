@@ -499,6 +499,11 @@ test("/studies slash commands, context tracking, follow-ups, and run disambiguat
     assert.match(preview.href, /going-viral\.html#/);
     assert.equal(JSON.parse(decodeURIComponent(new URL(preview.href).hash.slice(1))).policy, "human");
     const trace = await controller.handleCommand('/studies workshop {"week":2}');
+    const changed = await controller.handleCommand(`/studies workshop ${JSON.stringify({
+      checkpoint: trace.checkpoint, branch: { task: "notes", action: "actions" }, week: 3,
+    })}`);
+    assert.equal(changed.checkpoint.parent, trace.checkpoint.id);
+    assert.equal(changed.checkpoint.clock.position, 3);
     assert.match(trace.text, /% uptime since start · \d+\.\d{2} features\/week/);
     assert.match(trace.text, /\$24,107\.75 cash · \$593\.75 revenue · \$6,486\.00 total spend · -\$5,892\.25 operating profit/);
     const blocked = await controller.handleCommand('/studies workshop {"seed":23,"week":4,"settings":{"developers":4}}');

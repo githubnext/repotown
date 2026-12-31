@@ -1239,7 +1239,7 @@ test("a stalled Watch retains deletions but receives only the newest incarnation
     blocked.close();
     server.watch({ clientId: "slow" }, d => slow.push(d));
     assert.equal(slow[5].full, true);
-    assert.equal(slow[5].ack, 0);
+    assert.equal(slow[5].ack, 3, "a new subscription retains decided command identities");
     assert.equal(slow[5].removed, undefined);
     assert.deepEqual(slow[5].rows.filter(r => r.key.startsWith("issues/")).map(r => r.key), ["issues/i1", "issues/i2"]);
   } finally { server.close(); }
@@ -1272,7 +1272,7 @@ test("a failed watcher releases its id and cannot interrupt delivery to other wa
     server.transact({ clientId: "w", seq: 1, ops: [{ op: "delete", key: "issues/i3" }] });
     assert.throws(() => server.flush(), /offline/);
     assert.deepEqual(sent[1].removed, ["issues/i3"]);
-    server.watch({ clientId: "w" }, d => assert.equal(d.ack, 0));
+    server.watch({ clientId: "w" }, d => assert.equal(d.ack, 1));
   } finally { server.close(); }
 });
 
@@ -1642,7 +1642,7 @@ test("hostRoom binds each room participant to its id, frees it on leave and lets
     const again = join("p1");
     await again.ready;
     assert.equal(server.watchers, 1);
-    assert.deepEqual(await again.transact([{ op: "put", key: "issues/r2", value: {} }]), { seq: 1, revision: 3 });
+    assert.deepEqual(await again.transact([{ op: "put", key: "issues/r2", value: {} }]), { seq: 2, revision: 3 });
     hosted.close();
     assert.equal(server.watchers, 0);
     assert.throws(() => C.hostRoom(server, { room: {} }), { status: "FAILED_PRECONDITION" });

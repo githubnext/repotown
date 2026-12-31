@@ -8,6 +8,7 @@ import { canInvestigate, observationCommand, defineObservability } from "./otel-
 import { alertEvidence, investigationPlan } from "./playbooks/investigation.js";
 
 const dt = .25, week = 168;
+export const MAX_PRODUCTION_COMMANDS = 65536;
 const flightStep = throughput => Math.min(.45, throughput / 4);
 
 // Play back the last measured batch over the next interval, never predicting future requests.
@@ -634,18 +635,19 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     if (!journal) return fn;
     return (...args) => {
       const result = fn(...args);
-      commands.push({ at, name, args: structuredClone(args) });
+      if (commands.length <= MAX_PRODUCTION_COMMANDS) commands.push({ at, name, args: structuredClone(args) });
       return result;
     };
   }
   function save() {
     if (!journal) fail("Production command journal disabled");
-    if (!r && !collector) fail("Enable rollout or observability to journal production commands");
+    if (commands.length > MAX_PRODUCTION_COMMANDS) fail("Production command journal full");
     return structuredClone({ seed, roster, config: c, initial, startHours, commands, at, repository, airport,
       ...(clockOffsetSeconds && { clockOffsetSeconds }),
       ...(Object.keys(calendars).length && { calendars }) });
   }
   return { step, snapshot, save, request: record("request", request), load: record("load", load), setWeather: record("setWeather", setWeather),
+    get commandCount() { return commands.length; },
     hold: record("hold", hold), assign: record("assign", assign), decide: record("decide", decide),
     configureRelease: record("configureRelease", configureRelease), observe: record("observe", observe), ingest: record("ingest", ingest),
     truth: () => structuredClone({ faults, fault, health, metrics, affected: incidents.at(-1)?.affected,
@@ -664,6 +666,8 @@ export function advanceProduction(runtime, steps, copy = true) {
 }
 
 export function restoreProduction(saved) {
+  if (!Array.isArray(saved.commands) || saved.commands.length > MAX_PRODUCTION_COMMANDS)
+    fail("Invalid production command journal");
   const runtime = createProduction(saved);
   let at = 0;
   function until(time) {
@@ -672,9 +676,25 @@ export function restoreProduction(saved) {
   }
   for (const { at, name, args } of saved.commands) {
     until(at);
-    oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease", "load", "observe", "ingest"], "production command");
-    runtime[name](...args);
+    productionCommand(runtime, { name, args });
   }
+
   until(saved.at);
   return runtime;
+}
+
+export function productionCommand(runtime, { name, args }) {
+  if (!Array.isArray(args)) fail("Invalid production command arguments");
+  switch (name) {
+    case "request": return runtime.request(...args);
+    case "hold": return runtime.hold(...args);
+    case "assign": return runtime.assign(...args);
+    case "decide": return runtime.decide(...args);
+    case "setWeather": return runtime.setWeather(...args);
+    case "configureRelease": return runtime.configureRelease(...args);
+    case "load": return runtime.load(...args);
+    case "observe": return runtime.observe(...args);
+    case "ingest": return runtime.ingest(...args);
+    default: fail("Invalid production command");
+  }
 }

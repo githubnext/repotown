@@ -91,5 +91,6 @@ export function executionObserver(seed, cursor = 0) {
     }
     return batches;
   }
+  observe.cursor = () => cursor;
   return observe;
 }

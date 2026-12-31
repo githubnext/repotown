@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld } from "../src/engine/world.js";
-import { emptyCity, saveOf } from "../src/engine/picker.js";
+import { checkpointOf, emptyCity, saveOf } from "../src/engine/picker.js";
 
 const game = { seed: 42, step: .25, defaultScript: "wander",
   production: { baseline: 0, order: ["mona"], monitoring: .5 } };
@@ -77,16 +77,16 @@ test("observations do not affect city saves or paired restored scheduling", () =
   };
   const a = save(quiet), b = save(observed);
   assert.deepEqual(b, a);
-  const restore = s => createWorld(s.data, game, {
-    lots: s.lots, playbookState: s.playbooks, actionState: s.actions,
-  });
+  const restore = s => createWorld(null, game, { checkpoint: checkpointOf(s) });
   const restored = [restore(a), restore(b)];
   assert.ok(quiet.production.at > 0);
-  assert.equal(restored[0].production.at, 0);
+  assert.equal(restored[0].production.at, quiet.production.at);
   for (let i = 0; i < 30; i++) {
     quiet.step(); observed.step();
     restored[0].step(); restored[1].step();
     assert.deepEqual(observed.snapshot(), quiet.snapshot());
+    assert.deepEqual(restored[0].snapshot(), quiet.snapshot());
+    assert.deepEqual(restored[0].production, quiet.production);
     assert.deepEqual(restored[0].snapshot(), restored[1].snapshot());
   }
 });

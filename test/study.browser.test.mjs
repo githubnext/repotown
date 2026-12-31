@@ -501,6 +501,12 @@ cityTest("Going Viral quotes a workflow before investment and reports paid labor
   assert.match(result.actual, /deployment.*-100\.0% labor ROI/s);
   assert.match(result.cash, /cash .* revenue .* total spend .* operating profit/);
   assert.match(result.value, /extra hours used .* labor value after costs \(not cash\)/);
+  const checkpoint = await evaluate(w => w.history.state.workshop.id);
+  const reloaded = waitForNavigation();
+  await send("Page.reload", {});
+  await reloaded;
+  assert.deepEqual(await evaluate(w => [w.history.state.workshop.id, w.document.getElementById("balance").textContent]),
+    [checkpoint, result.cash]);
 });
 
 cityTest("Going Viral distinguishes manual testing, automated checks and production recovery", async ({ evaluate, send, waitForNavigation }) => {

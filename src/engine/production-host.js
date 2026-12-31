@@ -1,5 +1,5 @@
 import { DAY } from "./economy.js";
-import { advanceProduction, createProduction } from "./production.js";
+import { advanceProduction, createProduction, MAX_PRODUCTION_COMMANDS, restoreProduction } from "./production.js";
 import { freeze } from "./playbooks/manifest.js";
 import { fail, oneOf } from "./util.js";
 import { weatherTypes } from "./playbooks/on-call.js";
@@ -21,7 +21,7 @@ export function productionHost(host, game, browser) {
   let worker, runtime, state = null, truth = null, waiting = false, elapsed = 0, size = 0, serial = 0;
   const localGraph = !browser && !!game.simulation?.architecture;
   let published;
-  let commands = [], airport = null, failed = false;
+  let commands = [], journal, airport = null, failed = false;
   let submitted = 0;
   let workload, infrastructure;
   let execution, planned, credits, lastInference = 0;
@@ -81,8 +81,31 @@ export function productionHost(host, game, browser) {
     execution = planned = credits = undefined;
     unbuilt = []; builds = [];
     commands = [];
+    journal = undefined;
     credit.clear();
     artifacts.clear();
+  }
+  function startWorker(init, restoring = false) {
+    journal = restoring ? init : { ...init, commands: [], at: 0 };
+    worker = new Worker(new URL("./production-worker.js", import.meta.url), { type: "module", name: "RepoTown production" });
+    worker.onmessage = event => {
+      journal.at = event.data.state.at;
+      if (restoring) {
+        state = published = freeze(event.data.state);
+        truth = event.data.truth;
+        planned = state.otel?.policy;
+        restoring = waiting = false;
+      } else receive(event.data);
+      host.resume();
+    };
+    worker.onerror = event => {
+      failed = true;
+      waiting = false;
+      host.report(event.message);
+      host.resume();
+    };
+    waiting = true;
+    worker.postMessage({ init, commands: [], steps: 0 });
   }
   function sync(before, model, edges = undefined) {
     if (!game.production || !game.features.deployments) return;
@@ -97,25 +120,13 @@ export function productionHost(host, game, browser) {
       planned = game.production.observability;
       if (planned) execution = startExecutionObserver();
       const init = { seed: host.seed, config: game.production, roster, startHours: host.time * 24 / DAY,
-        airport, repository: model.name, journal: false,
+        airport, repository: model.name,
         initial: capture(model, "initial", 0, host.reliability),
         clockOffsetSeconds: simulationStart(game.simulation) - 9 * HOUR,
         calendars: Object.fromEntries(roster.filter(id => calendarFor(game.simulation, id))
           .map(id => [id, calendarFor(game.simulation, id)])) };
       if (browser) {
-        worker = new Worker(new URL("./production-worker.js", import.meta.url), { type: "module", name: "RepoTown production" });
-        worker.onmessage = event => {
-          receive(event.data);
-          host.resume();
-        };
-        worker.onerror = event => {
-          failed = true;
-          waiting = false;
-          host.report(event.message);
-          host.resume();
-        };
-        waiting = true;
-        worker.postMessage({ init, commands: [], steps: 0 });
+        startWorker(init);
       } else {
         runtime = createProduction(init);
         receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
@@ -150,7 +161,7 @@ export function productionHost(host, game, browser) {
     if (success && host.canDeploy && !host.canDeploy()) success = false;
     const artifact = { ...candidate, size: Math.max(0, candidate.size - submitted) };
     if (success) submitted = Math.max(submitted, candidate.size);
-    if (worker) commands.push({ artifact, success });
+    if (worker) commands.push({ name: "request", args: [artifact, success] });
     else runtime.request(artifact, success);
   }
   function tick() {
@@ -164,18 +175,20 @@ export function productionHost(host, game, browser) {
       const wallet = host.economy.snapshot()?.wallet ?? 1e9;
       if (batches.length || planned.agent && credits !== wallet) {
         credits = wallet;
-        if (worker) commands.push({ ingest: [batches, wallet] });
+        if (worker) commands.push({ name: "ingest", args: [batches, wallet] });
         else runtime.ingest(batches, wallet);
       }
     }
     if (host.workload != null && (workload !== host.workload || infrastructure !== host.capacity)) {
       workload = host.workload;
       infrastructure = host.capacity;
-      if (worker) commands.push({ workload, capacity: infrastructure });
+      if (worker) commands.push({ name: "load", args: [workload, infrastructure] });
       else runtime.load(workload, infrastructure);
     }
     if (worker) {
       waiting = true;
+      for (const command of commands) if (journal.commands.length <= MAX_PRODUCTION_COMMANDS)
+        journal.commands.push({ at: journal.at, ...structuredClone(command) });
       worker.postMessage({ commands, steps });
       commands = [];
     } else receive(advanceProduction(runtime, steps, !localGraph));
@@ -191,6 +204,34 @@ export function productionHost(host, game, browser) {
   }
   return {
     sync, build, submit, tick, dispose, capacity, allocate,
+    get commandCount() { return journal?.commands.length ?? runtime?.commandCount; },
+    get portable() { return !failed && !commands.length; },
+    save() {
+      if (!airport) return null;
+      if (failed || waiting || commands.length) fail("Production not settled");
+      if (journal?.commands.length > MAX_PRODUCTION_COMMANDS) fail("Production command journal full");
+      return { runtime: journal ?? runtime.save(), elapsed, size, serial, submitted, workload, infrastructure,
+        cursor: execution?.cursor(), credits, lastInference, unbuilt, builds, credit: [...credit], artifacts: [...artifacts] };
+    },
+    restore(saved) {
+      if (saved.runtime.seed !== host.seed || !Number.isFinite(saved.elapsed) || saved.elapsed < -1e-9 ||
+          saved.elapsed >= 1 || saved.credit.some(([, n]) => !(n >= 0 && n < 1))) fail("Invalid production checkpoint");
+      airport = saved.runtime.airport;
+      ({ elapsed, size, serial, submitted, workload, infrastructure, credits, lastInference, unbuilt, builds } = saved);
+      for (const [id, value] of saved.credit) credit.set(id, value);
+      for (const [id, value] of saved.artifacts) artifacts.set(id, value);
+      // Replaying the private runtime must not charge the city or file follow-ups again.
+      if (browser) {
+        if (saved.cursor != null) execution = executionObserver(host.seed, saved.cursor);
+        startWorker(saved.runtime, true);
+        return;
+      }
+      runtime = restoreProduction(saved.runtime);
+      state = runtime.snapshot(true, true);
+      truth = runtime.truth();
+      planned = state.otel?.policy;
+      if (planned) execution = executionObserver(host.seed, saved.cursor);
+    },
     get waiting() { return waiting; },
     get state() { return state; },
     snapshot: () => published ??= freeze(structuredClone(state)),
@@ -199,7 +240,7 @@ export function productionHost(host, game, browser) {
       if (!state || failed || waiting) return false;
       const command = observationCommand(input, planned);
       if (worker && !command.policy) {
-        if (!state.otel || state.investigating || commands.some(c => c.observe && !["configure", "install"].includes(c.observe.action)) ||
+        if (!state.otel || state.investigating || commands.some(c => c.name === "observe" && !["configure", "install"].includes(c.args[0].action)) ||
             !canInvestigate(command, state.otel, state.incident, state.history)) return false;
       }
       if (command.policy) {
@@ -208,7 +249,7 @@ export function productionHost(host, game, browser) {
         if (command.action === "install") execution = startExecutionObserver();
         planned = command.policy;
       }
-      if (worker) commands.push({ observe: input });
+      if (worker) commands.push({ name: "observe", args: [input] });
       else {
         if (!runtime.observe(input)) return false;
         receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
@@ -220,7 +261,7 @@ export function productionHost(host, game, browser) {
       if (!state?.config.rollout || failed || by !== state.owner) return false;
       oneOf(action, ["hold", "abort", "advance", "rollback"], "rollout decision");
       if (worker) {
-        commands.push({ decision: [action, id, index, by] });
+        commands.push({ name: "decide", args: [action, id, index, by] });
         return true;
       }
       const accepted = runtime.decide(action, id, index, by);
@@ -230,7 +271,7 @@ export function productionHost(host, game, browser) {
     hold(on) {
       if (!airport || failed) fail("No active production simulation");
       if (typeof on !== "boolean") fail("Expected a deploy freeze switch");
-      if (worker) commands.push({ hold: on });
+      if (worker) commands.push({ name: "hold", args: [on] });
       else {
         runtime.hold(on);
         receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
@@ -240,7 +281,7 @@ export function productionHost(host, game, browser) {
     assign(id) {
       if (!airport || failed) fail("No active production simulation");
       if (!state?.engineers.some(e => e.id === id)) fail(`${id} is not an eligible on-call developer`);
-      if (worker) commands.push({ owner: id });
+      if (worker) commands.push({ name: "assign", args: [id] });
       else {
         runtime.assign(id);
         receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
@@ -250,7 +291,7 @@ export function productionHost(host, game, browser) {
     setWeather(weather) {
       if (!airport || failed) fail("No active production simulation");
       if (weather !== null) oneOf(weather, weatherTypes, "weather");
-      if (worker) commands.push({ weather });
+      if (worker) commands.push({ name: "setWeather", args: [weather] });
       else runtime.setWeather(weather);
       return true;
     },

@@ -5743,13 +5743,16 @@ about every 1.5 seconds while it changes, when the viewer is destroyed and when 
 page is hidden. Playbook-only changes also trigger saves. Pinned declarations,
 bindings, jobs, walks, clocks, payroll, observations and pending PR adoption
 decisions resume before work selection. Query sets, personal lists and
-table locations are rebuilt. Drafts, arbitrary NPC coroutines and the full AI Credits economy are
-not saved. A public repository saves only its lots, plus its last
+table locations are rebuilt. The host also resumes built-in NPC script
+phases, random positions, queued events, safe-output deliveries, sessions,
+wallet and settled production. An in-flight worker batch, portal transfer
+or transient player defers autosave. A public repository saves only its lots, plus its last
 snapshot from GitHub under `github`, so it reopens at once and asks GitHub
 again only when that snapshot is older than the poll interval. Without IndexedDB, nothing is saved.
 
-Only `repotown-city-save/2` is supported. Older towns start fresh, including
-lot positions; there is no migration. If a current save is invalid, the picker
+`repotown-city-save/3` stores a private frame checkpoint. `/2` imports the
+board and repository as a restart only. It cannot supply missing random
+positions or past production. Older formats start fresh. If a current save is invalid, the picker
 shows an error. Forget that town with `×` to start again.
 
 A public repository is followed like [`--city-read`](#for-real-mode): the

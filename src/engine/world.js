@@ -1,7 +1,8 @@
 // The simulation world: a fixed-timestep game loop over the repository model, with scriptable NPCs, ordered systems
 // and a deterministic event queue. It is the proven sim-game shape (accumulator loop with interpolation, a seeded
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
-import { fail, text, isObject, oneOf, random } from "./util.js";
+import { canonical, fail, text, isObject, oneOf, random } from "./util.js";
+import { checkpoint, openCheckpoint } from "./checkpoint.js";
 import { HALL, MEETING_ROOM, CAFETERIA, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
 import { filterModel, normalize, planetariumOf, pullStatus, withFeatures, withPlanetariums, withPullCI } from "./model.js";
 import { defineFeatures } from "./features.js";
@@ -11,7 +12,7 @@ import { GAMES, SCRIPTS } from "./games.js";
 import { replay } from "./scripts.js";
 import { resolveRef } from "./refs.js";
 import { gitRepository } from "./git.js";
-import { createRunner } from "./workflow.js";
+import { createRunner, toState } from "./workflow.js";
 import { becameReady, workflowCI } from "./actions.js";
 import { createEcosystem } from "./ecosystem/simulation.js";
 import { DAY, defineEconomy, createEconomy } from "./economy.js";
@@ -89,14 +90,15 @@ function defineGame(def = {}) {
     weather: defineWeather(def.weather),
     id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, playerActions, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
-    cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
+    cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id), entries: () => [...cast] }),
   });
   games.add(game);
   return game;
 }
 
 // A signal is what a coroutine yields to wait: the world resumes it once done() is true, passing value().
-const signal = (done, value = () => undefined) => Object.freeze({ done, value });
+const signal = (done, value = () => undefined, state = null) => Object.freeze({ done, value, state });
+const walkSignal = job => signal(() => job.result !== undefined, () => job.result, { walk: job });
 const isSignal = v => !!v && typeof v === "object" && typeof v.done === "function" && typeof v.value === "function";
 const isIterator = v => !!v && typeof v === "object" && typeof v.next === "function";
 const messageOf = err => String(err?.message || err).slice(0, 200);
@@ -104,7 +106,7 @@ const messageOf = err => String(err?.message || err).slice(0, 200);
 function randomSources({ repo, name }, configured, saved = null) {
   const id = repo.toLowerCase() || name;
   const seed = repo && configured != null ? JSON.stringify([id, configured]) : configured ?? id;
-  return { seed, npc: random(seed), economy: random(saved?.economy ?? `${seed}:aic`),
+  return { seed, npc: random(saved?.npc ?? seed), economy: random(saved?.economy ?? `${seed}:aic`),
     quality: random(saved?.quality ?? `${seed}:quality`), actions: random(saved?.actions ?? `${seed}:actions`) };
 }
 
@@ -118,6 +120,32 @@ function randomSources({ repo, name }, configured, saved = null) {
  */
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
+  // The same town can be opened on map pages with different numbers of neighbors.
+  const configuration = () => ({ ...game, maxRepos: undefined, scripts: undefined, cast: game.cast.entries(),
+    replicated: !!options.replicated, scientific: !!options.scientific, leased: !!options.portfolioLease,
+    board: options.replicated ? options.playbooks === true : options.playbooks !== false });
+  const cut = options.checkpoint == null ? null : openCheckpoint(options.checkpoint, "town/1", configuration(),
+    ["data", "lots", "execution"]);
+  const execution = cut?.domains.execution;
+  if (cut) {
+    const { data, lots, playbooks, actions, ecosystem, portfolio } = cut.domains;
+    const work = playbooks?.work ?? actions;
+    if (!work?.actions || !work.wallet || !work.streams ||
+      ![execution.streams?.npc, work.streams.economy, work.streams.quality, work.streams.actions].every(n =>
+        Number.isInteger(n) && n >= 0 && n <= 0xffffffff) ||
+      cut.clock.unit !== "frame" || !Number.isSafeInteger(work.timeline) || work.timeline < cut.clock.position ||
+      cut.commands !== work.serial || cut.observations !== execution.workflowRunId || typeof cut.clock.stopped !== "boolean" ||
+      !Array.isArray(execution.workflowRuns) || execution.workflowRuns.length > 512 ||
+      !Array.isArray(execution.runner?.sessions) || !Array.isArray(execution.expires) ||
+      !Array.isArray(execution.errors) || execution.errors.length > MAX_ERRORS ||
+      !Number.isFinite(cut.clock.time) || cut.clock.time < 0 || !(cut.clock.acc >= 0 && cut.clock.acc < game.step) ||
+      !Array.isArray(execution.queue) || !Array.isArray(execution.residents) || !Array.isArray(execution.planetariums) ||
+      !!game.portfolio !== !!portfolio || options.live || options.replay || options.history)
+      fail("Invalid town continuation");
+    state = data;
+    options = Object.assign(Object.create(options), { lots, playbookState: playbooks, actionState: actions,
+      ecosystemState: ecosystem, portfolioState: portfolio });
+  }
   const portfolio = game.portfolio && (options.portfolioState ? restorePortfolio(options.portfolioState) : createPortfolio(game.portfolio));
   const observed = options.live || options.replay;
   const simulateChanges = !observed && !options.history;
@@ -127,10 +155,10 @@ function createWorld(state, gameInput, options = {}) {
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
   const ecosystem = !simulateChanges || model.host ? null : options.ecosystem ??
     (simulation.ecosystem || options.ecosystemState ? createEcosystem(simulation.ecosystem, options.ecosystemState) : null);
-  const startMinute = ecosystem?.now ?? 0;
+  const startMinute = execution?.startMinute ?? ecosystem?.now ?? 0;
   let island;
   const work = options.actionState ?? options.playbookState?.work;
-  let sources = randomSources(model, game.seed, work?.streams);
+  let sources = randomSources(model, game.seed, { ...work?.streams, ...execution?.streams });
   if (queued) validateTree(model);
   if (simulateChanges && !pooled) model = withPullCI(model);
   const simulateDebt = simulateChanges && game.features.pulls && game.debt;
@@ -169,7 +197,19 @@ function createWorld(state, gameInput, options = {}) {
     }
     return withPlaybookLots(next, tiles, previous);
   }
-  let plan = furnish(layout(model, null, game.map || undefined, saved, game.features), model, null);
+  // A reserved building occupies a lot before the safe output becomes a repository row.
+  const reserved = new Map();
+  for (const { delivery } of execution?.residents ?? []) if (delivery?.building) {
+    const { id } = delivery.building;
+    if (reserved.has(id) || model.byId.has(id)) fail("Duplicate delivery reservation");
+    reserved.set(id, delivery.building);
+  }
+  function withPending(next) {
+    if (!reserved.size) return next;
+    const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
+    return { ...next, entities: next.entities.concat(pending) };
+  }
+  let plan = furnish(layout(withPending(model), null, game.map || undefined, saved, game.features), model, null);
   const rng = () => sources.npc();
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   const stepListeners = new Set();
@@ -180,6 +220,12 @@ function createWorld(state, gameInput, options = {}) {
   // Weather is ambient decoration in simulated towns; live and replayed repositories show the real sky.
   const ambientWeather = !observed && !!game.weather;
   let weatherOverride = null;
+  if (cut) {
+    ({ time, acc, position: frame } = cut.clock);
+    alpha = acc / game.step;
+    ({ nextResident, workflowRunId, weatherOverride } = execution);
+    workflowRuns = Object.freeze(execution.workflowRuns.map(row => Object.freeze(row)));
+  }
 
   const record = entry => { errors.push(Object.freeze({ ...entry, time })); if (errors.length > MAX_ERRORS) errors.shift(); };
   function emit(type, detail = {}) {
@@ -239,7 +285,7 @@ function createWorld(state, gameInput, options = {}) {
       if (path.length < 2) { n.lot = id; n.seated = sit ? id : null; job.result = true; }
       else { r.walk = { path, length: lengthOf(path), d: 0, target: id, sit, job }; n.walking = true; n.target = id; n.lot = null; }
     }
-    return signal(() => job.result !== undefined, () => job.result);
+    return walkSignal(job);
   }
   function present(n, r, target) {
     const route = go(n, r, target, false);
@@ -248,7 +294,8 @@ function createWorld(state, gameInput, options = {}) {
   }
   function makeApi(n, r) {
     const ambient = independentWalks && ["patrol", "wander", "greeter"].includes(n.script);
-    const draw = ambient ? random(`${sources.seed}:presentation:${n.id}`) : rng;
+    const draw = ambient ? random(r.presentation ?? `${sources.seed}:presentation:${n.id}`) : rng;
+    if (ambient) r.presentationDraw = draw;
     const developer = n.script === "developer" || n.script === "reviewer";
     const focused = (ref, action) => {
       if (!developer) return true;
@@ -305,25 +352,26 @@ function createWorld(state, gameInput, options = {}) {
       wait(seconds) {
         if (typeof seconds !== "number" || !(seconds >= 0)) fail("wait: seconds must be a non-negative number");
         const until = time + seconds;
-        return signal(() => time >= until - 1e-9);
+        return api.untilTime(until - 1e-9);
       },
+      untilTime: deadline => signal(() => time >= deadline, undefined, { deadline }),
       // A reviewer or builder can hand off only between jobs, never in the middle of a scripted action.
       rest(seconds) { delete n.memory.focus; r.resting = true; return api.wait(seconds); },
-      concentrate(ref, action) {
+      concentrate(ref, action, savedFocus) {
         const item = resolve(ref);
         if (!item) return api.wait(0);
         const config = game.simulation, rate = concentrationRate(config, n.id, domainOf(item), item.work?.regions?.length ?? sizeOf(item));
-        const f = n.memory.focus = { target: item.id, head: headOf(item), action, level: 0, state: "concentrating",
+        const f = savedFocus ? n.memory.focus : n.memory.focus = { target: item.id, head: headOf(item), action, level: 0, state: "concentrating",
           threshold: (action === "review" ? config.reviewThreshold : config.codingThreshold) / 100 };
-        let exposure = 0;
+        const progress = savedFocus ?? { ref, action, exposure: 0, rate };
         return signal(() => {
           if (!resolve(ref) || headOf(resolve(ref)) !== f.head) return true;
-          exposure += dt * 24 * HOUR / DAY;
-          f.level = levelAt(0, rate * exposure);
+          progress.exposure += dt * 24 * HOUR / DAY;
+          f.level = levelAt(0, progress.rate * progress.exposure);
           if (f.level < f.threshold) return false;
           f.state = "inFlow";
           return true;
-        });
+        }, undefined, progress);
       },
       until(test) {
         if (typeof test !== "function") fail("until: expects a function");
@@ -354,14 +402,17 @@ function createWorld(state, gameInput, options = {}) {
         if (typeof type !== "string" || !type) fail("waitFor: event type must be a non-empty string");
         const job = { event: undefined };
         r.waiters.push({ type, filter, job });
-        return signal(() => job.event !== undefined, () => job.event);
+        return signal(() => job.event !== undefined, () => job.event, { type, job });
       },
     };
     return Object.freeze(api);
   }
   function toSignal(value) {
     if (value === undefined) return null;
-    if (typeof value === "number") return value > 0 ? (r => signal(() => time >= r - 1e-9))(time + value) : null;
+    if (typeof value === "number") {
+      const deadline = time + value - 1e-9;
+      return value > 0 ? signal(() => time >= deadline, undefined, { deadline }) : null;
+    }
     if (isSignal(value)) return value;
     fail(`a script yielded ${value === null ? "null" : typeof value}; yield nothing, a number of seconds or an api signal (wait, walkTo, waitFor, until)`);
     return null;
@@ -386,7 +437,7 @@ function createWorld(state, gameInput, options = {}) {
   function start(n, r) {
     const s = r.script;
     if (s.init) guard(n, r, () => s.init(n, r.api));
-    if (s.run) guard(n, r, () => { const out = s.run(n, r.api); r.iter = isIterator(out) ? out : null; });
+    if (s.run) guard(n, r, () => { const out = s.run(n, r.api, r.program); r.iter = isIterator(out) ? out : null; });
     resume(n, r);
   }
   function scriptOf(person) {
@@ -396,15 +447,43 @@ function createWorld(state, gameInput, options = {}) {
     if (!script) fail(`person ${person.id} script "${name}" is not defined`);
     return script;
   }
-  function spawn(person, player = false, arriving = false) {
+  function spawn(person, player = false, arriving = false, saved = null) {
     const script = player ? game.scripts.get("idle") : scriptOf(person), name = script.name;
     const home = person.home ?? HALL, hall = standAt(home);
     const n = { id: person.id, person, script: name, x: hall.x, z: hall.z, px: hall.x, pz: hall.z, dx: 1, dz: 0,
       lot: home, seated: null, target: null, walking: false, speech: null, error: null, memory: {} };
     const speed = game.speed ?? (player ? 0.8 : undefined);
-    const r = { player, script, iter: null, wait: null, walk: null, speed, stopped: false, waiters: [] };
+    const r = { player, script, iter: null, wait: null, walk: null, speed, stopped: false, waiters: [],
+      program: saved?.program ?? {}, presentation: saved?.presentation };
     r.api = makeApi(n, r);
     npcs.set(n.id, n); runtime.set(n.id, r);
+    if (saved) {
+      if (saved.actor.script !== name || !isObject(saved.program) || !isObject(saved.actor.memory) ||
+          ![saved.actor.x, saved.actor.z, saved.actor.px, saved.actor.pz].every(Number.isFinite) ||
+          // A greeting pauses motion without dropping the route.
+          typeof saved.running !== "boolean" || typeof saved.actor.walking !== "boolean" ||
+          (!saved.walk && (saved.actor.walking || saved.actor.target !== null)) ||
+          (saved.walk && (!Array.isArray(saved.walk.path) || saved.walk.target !== saved.actor.target ||
+            !(saved.walk.d >= 0 && saved.walk.d <= saved.walk.length)))) fail("Invalid saved NPC script");
+      Object.assign(n, saved.actor);
+      r.walk = saved.walk;
+      r.speed = saved.speed;
+      r.stopped = saved.stopped;
+      r.resting = saved.resting;
+      if (saved.running) r.iter = script.run(n, r.api, r.program);
+      const wait = saved.wait;
+      if (wait?.walk) r.wait = walkSignal(wait.walk.result === undefined ? r.walk.job : wait.walk);
+      else if (wait?.deadline != null) r.wait = r.api.untilTime(wait.deadline);
+      else if (wait?.ref) r.wait = r.api.concentrate(wait.ref, wait.action, wait);
+      else if (wait?.type) {
+        // Only event waits consume the resumed value. Park at the matching
+        // yield again, including a delivered event still held by the board.
+        r.wait = r.iter.next().value;
+        if (r.wait?.state?.type !== wait.type) fail("Invalid saved event waiter");
+        if (wait.job.event) { r.wait.state.job.event = wait.job.event; r.waiters = []; }
+      } else if (wait) fail("Invalid saved script signal");
+      return n;
+    }
     if (arriving) {
       r.api.place(portal.id);
       r.arriving = true;
@@ -421,17 +500,18 @@ function createWorld(state, gameInput, options = {}) {
     emit("npc:despawned", { id });
   }
 
-  function taskAgent(target, resume) {
-    let id;
-    do id = `task-agent:${++courier}`; while (model.byId.has(id) || npcs.has(id));
-    const n = spawn({ id, kind: "person", avatar: "copilot", label: "Copilot task agent", visits: [target] }, true);
+  function taskAgent(target, resume, saved) {
+    let id = saved?.actor.id;
+    if (!saved) do id = `task-agent:${++courier}`; while (model.byId.has(id) || npcs.has(id));
+    const n = spawn({ id, kind: "person", avatar: "copilot", label: "Copilot task agent", visits: [target] }, true, false, saved);
     const r = runtime.get(id);
-    if (resume) r.api.place(target);
-    else {
+    if (resume && !saved) r.api.place(target);
+    else if (!saved) {
       r.api.walkTo(target);
       if (r.walk) r.speed = r.walk.length / COURIER_SECONDS;
     }
     return {
+      id,
       get active() { return npcs.get(id) === n; },
       get arrived() { return n.lot === target; },
       set phase(value) { n.memory.phase = value; },
@@ -439,19 +519,17 @@ function createWorld(state, gameInput, options = {}) {
     };
   }
 
-  // A reserved building occupies its lot but is not a repository row until its courier arrives.
-  const reserved = new Map();
-  let courier = 0;
+  let courier = execution?.courier ?? 0;
   // GitHub has already accepted the task. Keep its authoritative lot through
   // polls, but let the presenter reveal the lab only when the courier arrives.
   function deliverSession(source, target) {
     const from = model.byId.get(source);
     if (!options.live || !["issue", "pull"].includes(from?.kind) || !model.byId.get(target)?.lab) return false;
-    ship({ id: source, engine: "copilot", label: "Copilot" }, { output: "session", target }, 0, () => true);
+    ship({ id: source, engine: "copilot", label: "Copilot" }, { output: "session", target }, 0);
     version++;
     return true;
   }
-  function ship(agent, result, index, deliver) {
+  function ship(agent, result, index, run = null) {
     const { target, output, item } = result;
     let id;
     do id = `courier:${++courier}`; while (model.byId.has(id) || npcs.has(id));
@@ -462,17 +540,18 @@ function createWorld(state, gameInput, options = {}) {
     n.lot = null; n.walking = true; n.target = target;
     n.carrying = Object.freeze({ agent: agent.id, output, target, ...(item && { item: Object.freeze(item) }) });
     const memory = MEMORY_TOOLS.includes(output);
-    r.delivery = { deliver, kind: to.kind, building: memory ? null : reserved.get(target), memory, to, execution: result.execution };
+    r.delivery = { agent: { id: agent.id, label: agent.label }, run, kind: to.kind,
+      building: memory ? null : reserved.get(target), memory, to, execution: result.execution };
     r.speed = length / COURIER_SECONDS;
     r.walk = { path, length, d: 0, target, job: {}, start: time + index * 0.25 };
     emit(memory ? "workflow:memory-dispatched" : "workflow:output", { ...n.carrying, ...result.execution, carrier: id });
   }
   function finishDelivery(n, r, cancelled = false) {
     const { target } = n.carrying;
-    const { deliver, building, memory, execution } = r.delivery;
+    const { agent, run, building, memory, execution } = r.delivery;
     if (building) reserved.delete(target);
     r.delivery = null;
-    const done = !cancelled && deliver(building);
+    const done = !cancelled && (n.carrying.output === "session" || workflows.deliver(agent, n.carrying, run, building));
     if (building && !done) {
       // A comment addressed to this new PR must never land on a replacement with the same id.
       for (const other of npcs.values()) {
@@ -535,7 +614,7 @@ function createWorld(state, gameInput, options = {}) {
   }
   trackClosures(model);
   let queuedSteps = 0;
-  let clockStopped = false;
+  let clockStopped = cut?.clock.stopped ?? false, stepping = false;
   function dispatchQueued() {
     const events = queue; queue = [];
     for (const event of events) dispatch(event);
@@ -543,6 +622,7 @@ function createWorld(state, gameInput, options = {}) {
   function step() {
     if (clockStopped) return world;
     if (production?.waiting) { queuedSteps++; return world; }
+    stepping = true;
     if (npcs.size) for (const n of npcs.values()) { n.px = n.x; n.pz = n.z; }
     if (queue.length) dispatchQueued();
     try { workflows.tick(time, model); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
@@ -580,6 +660,7 @@ function createWorld(state, gameInput, options = {}) {
       try { tick(); } catch (err) { record({ event: "step", message: messageOf(err) }); }
     }
     if (npcs.size) for (const n of npcs.values()) if (n.speech && time >= n.speech.until - 1e-9) n.speech = null;
+    stepping = false;
     return world;
   }
   function advance(seconds) {
@@ -599,6 +680,11 @@ function createWorld(state, gameInput, options = {}) {
   const wanted = new Map();
   // Locally approved tiles survive repository polls without becoming GitHub writes.
   const planetariums = new Map();
+  for (const id of execution?.planetariums ?? []) {
+    const tile = model.byId.get(id);
+    if (tile?.kind !== "planetarium" || planetariums.has(id)) fail("Invalid local Planetarium");
+    planetariums.set(id, tile);
+  }
   function setPlanetarium(tile, lot) {
     if (options.replay) fail("historical replay is read-only");
     const item = planetariumOf(tile);
@@ -661,8 +747,7 @@ function createWorld(state, gameInput, options = {}) {
       if (sources.seed !== nextSources.seed) sources = nextSources;
     }
     model = next;
-    const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
-    plan = furnish(layout(pending.length ? { ...next, entities: next.entities.concat(pending) } : next, plan, undefined, wanted), next, plan);
+    plan = furnish(layout(withPending(next), plan, undefined, wanted), next, plan);
     wanted.clear(); version++;
     for (const e of next.entities) {
       const old = before.byId.get(e.id);
@@ -814,6 +899,38 @@ function createWorld(state, gameInput, options = {}) {
       return null;
     },
     get model() { return model; },
+    saveDomains() {
+      const board = world.playbooks?.save() ?? null;
+      return { data: toState(model), lots: lotsOf(plan), playbooks: board,
+        ...(!board?.work && world.actions && { actions: world.saveActions() }),
+        ...(ecosystem && { ecosystem: ecosystem.save() }), ...(portfolio && { portfolio: portfolio.snapshot() }) };
+    },
+    continuationGap() {
+      if (!simulateChanges || options.cognition || options.intelligence || options.campaign || options[STUDY] ||
+          options.ecosystem || options.experimentalSkills) return "external host";
+      if (stepping || queuedSteps || production?.waiting) return "incomplete tick";
+      if (production && !production.portable) return "asynchronous production";
+      if (away.size || [...runtime.values()].some(r => r.arriving || r.player && !r.delivery && !r.api.self.id.startsWith("task-agent:")))
+        return "portal or player in flight";
+      return null;
+    },
+    checkpoint() {
+      const gap = world.continuationGap();
+      if (gap) fail(`Cannot checkpoint town: ${gap}`);
+      const residents = [...runtime.values()].map(r => {
+        const { person, ...actor } = r.api.self;
+        const delivery = r.delivery && { ...r.delivery, to: undefined, person };
+        return { actor, delivery, program: r.program, presentation: r.presentationDraw?.state(), walk: r.walk, speed: r.speed,
+          running: !!r.iter, stopped: r.stopped, resting: r.resting, wait: r.wait?.state ?? null };
+      });
+      const domains = world.saveDomains();
+      const work = domains.playbooks?.work ?? domains.actions;
+      return checkpoint("town/1", configuration(), { unit: "frame", position: frame, time, acc, stopped: clockStopped },
+        { ...domains, execution: { streams: { npc: sources.npc.state() }, residents, queue: queue.map(workflows.saveEvent),
+          startMinute, nextResident, courier, workflowRunId, workflowRuns,
+          version, weatherOverride, expires: [...expires], planetariums: [...planetariums.keys()], runner: workflows.saveContinuation(), errors,
+          production: production?.save() } }, { commands: work.serial, observations: workflowRunId });
+    },
     get plan() { return plan; },
     get game() { return game; },
     get time() { return time; },
@@ -824,6 +941,11 @@ function createWorld(state, gameInput, options = {}) {
       return () => stepListeners.delete(tick);
     },
     get version() { return version; },
+    // Commands and partial advances can change a paused save without editing any repository row.
+    get saveRevision() {
+      return [version, frame, acc, clockStopped, queue.length, sources.npc.state(), weatherOverride,
+        production?.commandCount, world.actions?.version, world.playbooks?.version, ecosystem?.version].join(":");
+    },
     get alpha() { return alpha; },
     get live() { return !!options?.live; },
     get replay() { return !!options.replay; },
@@ -956,7 +1078,12 @@ function createWorld(state, gameInput, options = {}) {
     game.economy, () => sources.economy());
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
     get frame() { return frame; }, step: dt, update, emit, on, economy, simulation,
-    actionState: work?.actions,
+    actionState: work?.actions, continuation: execution?.runner,
+    resumeSession(id, target) {
+      const saved = execution.residents.find(row => row.actor.id === id);
+      if (!saved || !id.startsWith("task-agent:") || npcs.has(id)) fail("Missing saved task agent");
+      return taskAgent(target, true, saved);
+    },
     streams: () => ({ economy: sources.economy.state(), quality: sources.quality.state(), actions: sources.actions.state() }),
     actionStart: options.playbookState?.now, board: () => !!playbooks?.active && !options.history,
     protected: e => queued && protectedPull(model, e),
@@ -982,7 +1109,28 @@ function createWorld(state, gameInput, options = {}) {
     quality: game.quality, get seed() { return sources.seed; }, random: () => sources.quality(), actionsRandom: () => sources.actions(),
     live: !!options.live, replay: !!options.replay, history: !!options.history });
   if (options.actionState && simulateChanges) workflows.resumeWork(structuredClone(options.actionState));
-  for (const p of model.people) spawn(p);
+  if (execution) {
+    const people = new Map(model.people.map(p => [p.id, p]));
+    for (const saved of execution.residents) {
+      const id = saved.actor.id;
+      if (execution.runner.sessions.some(row => row.id === id)) continue;
+      if (saved.delivery) {
+        const { person, ...delivery } = saved.delivery;
+        const { target, carrying } = saved.actor, to = plan.lots.get(target);
+        if (!id.startsWith("courier:") || person.id !== id || npcs.has(id) || model.byId.has(id) ||
+            !to || !saved.walk || to.kind !== delivery.kind || carrying?.target !== target ||
+            delivery.agent.id !== carrying.agent || delivery.building && delivery.building.id !== target)
+          fail("Invalid workflow delivery");
+        spawn(person, true, false, saved);
+        runtime.get(id).delivery = { ...delivery, to };
+        continue;
+      }
+      if (!people.has(id)) fail("Unknown or duplicate saved resident");
+      spawn(people.get(id), false, false, saved);
+      people.delete(id);
+    }
+    if (people.size) fail("Missing saved resident");
+  } else for (const p of model.people) spawn(p);
   starting = false;
   const resident = id => {
     const n = npcs.get(id), r = runtime.get(id);
@@ -1023,7 +1171,8 @@ function createWorld(state, gameInput, options = {}) {
           (reports ? ` ${reports} user reports linked to this incident.` : "") }, incident.owner);
     },
   }, game, typeof document !== "undefined");
-  production?.sync(null, model);
+  if (execution?.production) production.restore(execution.production);
+  else production?.sync(null, model);
   if (simulated) {
     const campaign = options.campaign && !options.history && !options.replicated && !model.host && simulateChanges;
     playbooks = createPlaybooks({
@@ -1035,7 +1184,7 @@ function createWorld(state, gameInput, options = {}) {
       intelligence: options.replicated ? options.intelligence : null,
       scientific,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
-      game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) + frame; }, get model() { return model; },
+      game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) - (cut?.clock.position ?? 0) + frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
       roster, capacity: id => options.portfolioLease && !options.portfolioLease.available(id) ? 0 : production?.capacity(id) ?? 1,
       finishReview: (token, completed) => island?.finishReview(token, completed, startMinute + Math.floor((time + dt) * 1440 / DAY + 1e-8)),
@@ -1104,6 +1253,11 @@ function createWorld(state, gameInput, options = {}) {
               !walk.path.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.z)) ||
               walk.presentationLeft !== undefined && (!independentWalks || !Number.isSafeInteger(walk.presentationLeft) || walk.presentationLeft <= 0 || walk.presentationLeft > HOUR) ||
               !(walk.length > 0 && walk.d >= 0 && walk.d <= walk.length))) fail("Invalid saved developer position");
+        if (execution) {
+          if (n.x !== x || n.z !== z || n.dx !== dx || n.dz !== dz || n.lot !== lot || n.seated !== seated ||
+              canonical(r.walk) !== canonical(walk)) fail("Inconsistent saved developer route");
+          return;
+        }
         endWalk(n, r, false);
         Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, seated, walking: !!walk, target: walk?.target ?? null });
         r.walk = walk;
@@ -1205,6 +1359,21 @@ function createWorld(state, gameInput, options = {}) {
     });
     if (game.simulation.architecture && !options.playbookState) playbooks?.packageChanges(island.contracts(), true);
     island.resume();
+  }
+  if (execution) {
+    if (execution.residents.length !== npcs.size || execution.expires.length !== expires.size ||
+        execution.expires.some(([id, at]) => !expires.has(id) || !Number.isFinite(at) || at <= time))
+      fail("Inconsistent town checkpoint");
+    expires.clear();
+    for (const [id, at] of execution.expires) expires.set(id, at);
+    for (const { actor: { id } } of execution.residents) {
+      const r = runtime.get(id);
+      runtime.delete(id); runtime.set(id, r);
+      npcs.delete(id); npcs.set(id, r.api.self);
+    }
+    queue = execution.queue.map(workflows.restoreEvent);
+    version = execution.version;
+    errors.push(...execution.errors);
   }
   return world;
 }

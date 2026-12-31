@@ -3,12 +3,27 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { restoreTwin, twinTrial } from "../src/engine/enterprise-twin.js";
 import { campaignEvidence } from "../scripts/empirical/campaign-evidence.mjs";
 import { campaignPrefix, control, projectBatch, resolveControl, selection, twinKeys } from "../scripts/empirical/twin-evidence.mjs";
 import { drift, store, twinCLI } from "../scripts/empirical/twin-cli.mjs";
 import { changes, check, compare, forecastTwin, reveal, seal, snapshot } from "../scripts/empirical/twin.mjs";
 import { fixtureDesign, freezeChange, scoreChange } from "../scripts/empirical/twin-pilot.mjs";
 import { fixtureControl, fixtureOutcomes, fixtureTruth, synthetic } from "../scripts/empirical/twin-reference.mjs";
+
+test("staffing branches preserve the prefix and resume the effective reviewer calendar", () => {
+  const trial = twinTrial(7, { limit: 6 });
+  for (let i = 0; i < 5; i++) trial.step();
+  const parent = trial.checkpoint();
+  const copy = restoreTwin(parent), branch = restoreTwin(parent, { reviewers: 0 });
+  assert.deepEqual(branch.read(), copy.read());
+  for (let i = 0; i < 5; i++) { trial.step(); copy.step(); branch.step(); }
+  assert.deepEqual(copy.inspect(), trial.inspect());
+  assert.ok(branch.read().reviewQueue > trial.read().reviewQueue);
+  const child = branch.checkpoint();
+  assert.equal(child.parent, parent.id);
+  assert.deepEqual(restoreTwin(child).inspect(), branch.inspect());
+});
 
 const secret = "only for the synthetic fixture";
 const pages = options => [...synthetic(options)].map(b => projectBatch(b, secret));

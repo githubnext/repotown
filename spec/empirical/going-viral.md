@@ -14,6 +14,13 @@ Play Launch** in Studies starts the delayed demand shock.
 
 ## Overview
 
+The interactive page keeps the active attempt in its browser history entry.
+Reload resumes the same verified week and decision prefix; Restart clears
+that entry. Elapsed playtime is separate from the simulated calendar.
+Downloads remain command traces. For exact continuation or a prospective
+intervention, use the [continuation protocol](deterministic-continuation.md).
+Never count a simulated branch as an independent human participant.
+
 **Purpose and patterns.** Automated PR tests are assumed to catch more defects
 than paid manual tests (75% vs 45% by default). Does adopting them improve
 (1) deployed service uptime and (2) working feature velocity? Estimate each

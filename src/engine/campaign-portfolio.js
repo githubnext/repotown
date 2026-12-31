@@ -13,6 +13,7 @@ import { estimateObservedCount } from "./latent-estimation.js";
 import { draw, whole } from "./playbooks/manifest.js";
 import { mean, sum } from "./experiment-statistics.js";
 import { fail } from "./util.js";
+import { journalCheckpoint, openJournal, verifyReplay } from "./checkpoint.js";
 
 const ratio = (a, b) => b ? a / b : 0;
 
@@ -35,7 +36,9 @@ export function campaignReviewPool() {
 const technology = (c, learning) => ({ family: c.stack, version: c.stack, engine: c.stack, instructions: c.stack,
   library: c.stack, pool: c.runner, store: c.runner, knowledge: learning, dataset: c.stack, rubric: c.stack });
 
-export function portfolioTrial(seed, { mask = 7, ...input } = {}) {
+/** @param {{ mask?: number, [key: string]: unknown }} [options] */
+export function portfolioTrial(seed, options = {}) {
+  const { mask = 7, ...input } = options;
   whole(mask, 0, 7, "coalition");
   return campaignPortfolio(seed, { version: 1, campaigns: campaignModels.filter((_, i) => mask & 2 ** i), ...input });
 }
@@ -506,5 +509,19 @@ export function campaignPortfolio(seed, input, receipt = undefined) {
     return { events, path, outcomes, campaigns: [...receipts.values()], teams, costs,
       assets: graph.map(a => a.lifecycle), ...(security && { security: security.inspect() }) };
   }
-  return { step, read: () => state, inspect };
+  function checkpoint() {
+    if (receipt || path.length > 12) fail("Portfolio checkpoints require a self-contained trial of at most 12 months");
+    const week = path.length * 4;
+    return journalCheckpoint("campaign/1", { seed, input }, "month", path.length, [],
+      { enterprise: week, workflow: week, demand: week }, inspect());
+  }
+  return { step, read: () => state, inspect, checkpoint };
+}
+
+export function restoreCampaign(saved) {
+  const cut = openJournal(saved, "campaign/1", "month", 12);
+  const { seed, input } = cut.domains.origin;
+  const trial = campaignPortfolio(seed, input);
+  for (let i = 0; i < cut.clock.position; i++) trial.step();
+  return verifyReplay(saved, trial);
 }

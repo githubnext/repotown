@@ -180,8 +180,8 @@ export const studiesCommand = {
     {
       name: "workshop",
       category: "Research",
-      summary: "Inspect enterprise game investments or replay a local automation decision trace with optional human evidence",
-      positionals: [{ name: "trace", required: false, description: "Workshop JSON file (omit for seed 7, week 2)" }],
+      summary: "Inspect investments, replay a trace or continue a Workshop checkpoint with an optional branch",
+      positionals: [{ name: "trace", required: false, description: "Workshop JSON: trace or {checkpoint, week, branch?} (omit for seed 7, week 2)" }],
       examples: ["repotown studies workshop --json", "repotown studies workshop trace.json --json"],
       async run({ positionals: [trace], values, cwd, repoRoot, stdout }) {
         const service = createStudiesService({ cwd, repoRoot });

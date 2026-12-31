@@ -311,6 +311,13 @@ host option `playbooks: false` for a lock: it removes the simulation itself.
 
 ## Author a portable playbook
 
+For a continuation fixture, enable the manifest once and save the **world**
+between frames. The board owns claims, remaining labor, calendar fractions,
+focus, review and testing receipts; the host owns the actor's actual walk,
+wait and random cursor. Do not re-enable the manifest, allocate another
+runner, or charge the same transaction after restoring. A bare
+`playbookState` import is not a full city checkpoint.
+
 With the local Copilot SDK and `/playbook` listed in Clover's `/skills`,
 describe the behavior you want. For example:
 

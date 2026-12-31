@@ -128,7 +128,7 @@ message Npc {
 
 message Delta {
   uint64 revision = 1;
-  uint64 ack = 2;                       // the client's last transaction seq the server has decided
+  uint64 ack = 2;                       // last decided transaction for this client id; survives reconnect and server restore
   double time = 3;
   uint64 frame = 4;
   bool full = 5;                        // replace all rows and NPCs (the first delta)

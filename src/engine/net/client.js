@@ -164,6 +164,7 @@ function connect(endpoint, options = {}) {
     revision = d.revision;
     if (d.ack > ack) {
       ack = d.ack;
+      seq = Math.max(seq, ack);
       const before = pending.length;
       pending = pending.filter(p => p.seq > ack);
       if (pending.length !== before) dirty = true;

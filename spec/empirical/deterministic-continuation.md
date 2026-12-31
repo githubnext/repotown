@@ -1,0 +1,66 @@
+# Deterministic continuation
+
+## ODD
+
+**Purpose and patterns.** H1: inserting a supported checkpoint and JSON
+round trip changes neither the cut nor the terminal evidence. A single
+counterexample rejects the implementation, regardless of statistical power.
+H2 (exploratory): a decision after a common week-four checkpoint changes
+week-12 product or closing cash. Differences here are not replay errors.
+
+**Entities, state and scales.** One worker step executes the following
+bounded paired cases using the production engines, not a new time base.
+`Single` uses the named cut; `Repeated` also cuts after the first and
+penultimate steps; `Random` takes three interior draws with replacement,
+coalescing duplicates. `placement:<seed>:<case>` is diagnostic only.
+
+| Case | Cut / end | State compared |
+| --- | --- | --- |
+| AI Trust town, open delegation | 95 / 240 frames | Entire host including payroll, reviews, route, supervision, work, streams and queues |
+| Authoritative server | 1 / 120 frames | Full server cut; resubmit command 1 on frame 2 |
+| TownByte | 3 / 56 instructions | Program counter, locals and both buffers |
+| Actions | 3 / 14 seconds | One runner, two pushes, failure and dependent handlers, entire runtime |
+| Production | 3 / 24 quarter-hours | Storm, faulty rollout, incident response, public snapshot and latent truth |
+| Automation Overload | 6 / 14 weeks | Interactive no-op policy through crisis, portfolio outcomes and Phase 2E postings |
+| Enterprise twin | 5 / 10 days | Daily observations and inspection, including hourly dispatch |
+| Campaign portfolio | 2 / 4 months | Monthly outcomes and detailed weekly cohort traces |
+
+**Initialization.** Run two fresh instances per case with the same scenario
+and seed. The control never restores. No browser storage or live API inputs.
+
+**Inputs.** Seeds 7, 19 and 41; placement and action as declared in the
+recipe. No fitted distributions or inference calls.
+
+**Processes and scheduling.** Advance both
+through the boundary, serialize only the treatment, replace it before the
+next step, and compare canonical portable values without epsilon. Any
+different pending work, reservation, settlement or evidence in these
+comparisons fails the trial. Check runner invariants, scheduled less
+occupied, blocked and idle seconds, reserved payroll against active jobs,
+and distinct Workshop postings after repeated delivery. Record the largest
+JSON cut in UTF-8 bytes. Keep physical latency and memory out of results.
+
+**Submodels.** Each adapter calls its own step, save and restore. See the
+[host contracts](../modeling-inventory.md#phase-2f-continuation-contract).
+The transport test separately compares a fresh process and actual Chrome
+to Node. Native exponential learning can differ by one floating-point unit
+between engines: require exact transfer there, exact suffix on matched
+engines only. Never round away scientific differences.
+
+**Decisions and emergence.** Independently recreate the Going Viral week-four parent for
+each seed. Single, Repeated and Random leave it alone. Staffing, Automation
+and Policy apply exactly one `notes` decision (`hire`, `actions`, `assist`)
+before continuing to week 12. Evidence identifies the parent, intervention,
+stream policy and all cuts. Pair within seed against Single, not across
+different towns. Keep keyed common shocks and generator positions, not
+post-intervention outcomes. No real participants, external inference or
+calibration. Three synthetic seeds are insufficient evidence for advice.
+
+## Reproduction
+
+Build with `npm run build`, then use `./repotown studies describe
+deterministic-continuation`, `schema`, `validate`, `plan` and `estimate`.
+Run `./repotown studies run deterministic-continuation --jobs 1` and repeat
+with `--jobs 2`. Compare ordered trial payloads, not timestamps or run IDs.
+Use `./repotown studies verify RUN_ID` and `node --test
+test/continuation.browser.test.mjs` for the separate transport checks.

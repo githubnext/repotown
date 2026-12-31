@@ -1492,7 +1492,7 @@ cityTest("picker saves playbook-only changes in IndexedDB and opens old towns fr
         claims:board.snapshot().trace.filter(t => t.type==="claimed").length };
     } finally { app.destroy(); box.remove(); db.close(); }
   }, rows);
-  assert.deepEqual(result, { fresh: true, dormant:"playbook:my.triage", format: "repotown-city-save/2", book: "my.triage", owner: "ducky", claims: 1 });
+  assert.deepEqual(result, { fresh: true, dormant:"playbook:my.triage", format: "repotown-city-save/3", book: "my.triage", owner: "ducky", claims: 1 });
 });
 
 cityTest("?config= seeds playbook assignments and the initial selection", async ({ navigate, evaluate }) => {

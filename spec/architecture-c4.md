@@ -177,6 +177,17 @@ their explicit adapters and never bypass the world or GitHub event rules.
 The [modeling inventory](modeling-inventory.md) records current mechanism
 owners, known overlaps and the incremental consolidation sequence.
 
+**Continuation (2F).** `checkpoint.js` provides a versioned JSON envelope,
+not a state store. The simulation host closes a boundary after a complete
+step. The picker, leased portfolio towns and `net/server.js` consume that
+same world cut. The server adds authoritative row and command watermarks;
+replicas receive projections only. Workshop, twin and campaign adapters
+replay bounded inputs through their existing engines and verify the cut
+before accepting an intervention. The Studies service retains its separate
+durability unit (one verified trial), not a copy of a live enterprise.
+See the [cut matrix](modeling-inventory.md#phase-2f-continuation-contract)
+and [transport and branching ODD](empirical/deterministic-continuation.md).
+
 **Quality evidence (2C.10).** `playbooks/testing.js` remains the native
 entry point and orders PR synchronization, checks, investigation work and NPC
 decisions. The same `ctx.testing` is indexed, compacted and restored by
@@ -226,6 +237,7 @@ C4Component
   Container_Boundary(engine_boundary, "City Engine (src/engine/)") {
     Component(mount_api, "Engine Facade & Lifecycle", "index.js, mount.js, world.js, catalog.js, loader.js", "RepoTown.mount, createWorld, emptyCity, deterministic tick loop, save/restore, and scenario/level mounting.")
     Component(world_sim, "World & Simulation Orchestrator", "world.js, playbooks/simulation.js, ecosystem/simulation.js", "Owns fixed-timestep ordering, deterministic event scheduling, save/restore snapshots, subsystem lifecycle, and cross-system observations.")
+    Component(cut_contract, "Continuation contract", "checkpoint.js", "Portable domain cuts, configuration identity, corruption checks, journal replay verification and branch lineage.")
     Component(gh_domain, "Repository State & GitHub Model", "model.js, github.js, issues.js, checks.js, workflow.js, deployments.js, advisories.js, quality.js, debt.js, defect-identity.js", "Owns repository entities, canonical software defect identities, and GitHub-faithful PR stacks, check/merge state, Actions, releases, advisories, technical debt, and deployments.")
     Component(domain_models, "Long-Running Domain Models", "developer-model.js, testing-model.js, testing-validation.js, production.js, enterprise*.js, software/*, spec/community-model.md", "Contains independent learning, testing/evidence/economic ledger, validation-discrepancy, production, enterprise, portfolio, community, and software-architecture kernels with explicit adapters into world state.")
     Component(architecture_model, "Software Architecture Model", "playbooks/architecture.js, software/graph.js, software/impact.js, software/metrics.js", "Owns software components, structural/behavioral graphs, impact forecasts, debt, change operations and merge-time architecture checks.")
@@ -243,6 +255,8 @@ C4Component
 
   Rel(mount_api, gh_domain, "Advances repository simulation state")
   Rel(mount_api, world_sim, "Creates and steps the fixed-timestep simulation")
+  Rel(world_sim, cut_contract, "Seals or validates a private frame boundary")
+  Rel(domain_models, cut_contract, "Verifies bounded replay and branch provenance")
   Rel(world_sim, gh_domain, "Updates repository projections and consumes GitHub domain state")
   Rel(world_sim, domain_models, "Initializes and snapshots independent domain-model state")
   Rel(domain_models, architecture_model, "Shares software facts with architecture forecasting where an extension opt-in enables it")

@@ -30,24 +30,35 @@ const stopsOf = ({ person }) => {
   return [home, ...person.visits.filter(v => v !== home)];
 };
 
-// The default: walk a loop from home through every lot the person visits, pausing at each stop.
-function* patrol(npc, api) {
-  let i = Math.floor(api.random() * stopsOf(npc).length);
-  api.place(stopsOf(npc)[i]);
+// The world still owns scheduling and signals. A script keeps only the locals
+// live across a yield, and never replays earlier effects to reach that yield.
+function* patrol(npc, api, s = {}) {
+  if (s.index == null) {
+    s.index = Math.floor(api.random() * stopsOf(npc).length);
+    api.place(stopsOf(npc)[s.index]);
+  }
   for (;;) {
-    yield api.wait(0.4 + api.random() * 0.8);
+    if (!s.waiting) {
+      s.waiting = true;
+      yield api.wait(0.4 + api.random() * 0.8);
+    }
     const stops = stopsOf(npc);
-    i = (i + 1) % stops.length;
-    yield api.walkTo(stops[i]);
+    s.index = (s.index + 1) % stops.length;
+    s.waiting = false;
+    yield api.walkTo(stops[s.index]);
   }
 }
 
 // Stroll between random buildings anywhere in the city.
-function* wander(npc, api) {
-  api.place(api.pick(stopsOf(npc)));
+function* wander(npc, api, s = {}) {
+  if (!s.pc) api.place(api.pick(stopsOf(npc)));
   for (;;) {
-    const e = api.pick(api.find());
-    if (e) yield api.walkTo(e.id);
+    if (s.pc !== "walking") {
+      const e = api.pick(api.find());
+      s.pc = "walking";
+      if (e) yield api.walkTo(e.id);
+    }
+    s.pc = "waiting";
     yield 0.5 + api.random() * 1.5;
   }
 }
@@ -57,19 +68,30 @@ const idle = { init(npc, api) { api.place(npc.person.visits[0] || npc.person.hom
 
 // Review open pull requests: walk to one, approve it unless its checks are red, head back to the branch, repeat.
 const reviewer = {
-  *run(_npc, api) {
-    api.place("branch");
+  *run(_npc, api, s = {}) {
+    if (!s.pc) api.place("branch");
     for (;;) {
-      const pr = api.pick(api.find({ kind: "pull", state: "open" }));
-      if (pr) {
-        yield api.walkTo(pr.id);
-        yield api.concentrate(pr.id, "review");
-        const now = api.get(pr.id);
+      if (!s.pc || s.pc === "rest") {
+        s.id = api.pick(api.find({ kind: "pull", state: "open" }))?.id;
+        s.pc = s.id ? "walking" : "return";
+        if (s.id) yield api.walkTo(s.id);
+      }
+      if (s.pc === "walking") {
+        s.pc = "review";
+        yield api.concentrate(s.id, "review");
+      }
+      if (s.pc === "review") {
+        const now = api.get(s.id);
         if (now && blockingFailure(now)) api.say("Checks are red");
         else if (now?.state === "open" && (now.review === "approved" || api.approve(now.id))) api.say("LGTM");
+        s.pc = "return";
         yield 1.5;
       }
-      yield api.walkTo("branch");
+      if (s.pc === "return") {
+        s.pc = "home";
+        yield api.walkTo("branch");
+      }
+      s.pc = "rest";
       yield api.rest(1);
     }
   },
@@ -81,41 +103,65 @@ const reviewer = {
 };
 
 // Recheck public evidence on arrival: another developer may have superseded the update.
-function* dependencyMaintainer(_npc, api) {
+const failedUpdate = ({ event }) => event.type === "failed" && event.name;
+function* dependencyMaintainer(_npc, api, s = {}) {
   if (!api.packageEvidence) return;
   for (;;) {
-    const { event } = yield api.waitFor("ecosystem:event", ({ event }) => event.type === "failed" && event.name);
-    const { pull } = api.packageEvidence(event.name);
-    if (!pull || !api.get(pull)) continue;
-    yield api.walkTo(pull);
-    const current = api.packageEvidence(event.name);
-    if (current.pull === pull && current.check === "failed" && api.maintainPackage("report", event.name))
+    if (!s.pull) {
+      const { event } = yield api.waitFor("ecosystem:event", failedUpdate);
+      const { pull } = api.packageEvidence(event.name);
+      if (!pull || !api.get(pull)) continue;
+      s.pull = pull; s.name = event.name;
+      yield api.walkTo(pull);
+    }
+    const current = api.packageEvidence(s.name);
+    if (current.pull === s.pull && current.check === "failed" && api.maintainPackage("report", s.name))
       api.say("Reporting this failed update upstream");
+    s.pull = null;
     yield api.rest(1);
   }
 }
 
 // Stay at the hall until the lesson starts, then review only the pull the lesson hands us.
-function* guide(_npc, api) {
-  api.place(api.lot(HALL));
-  yield api.waitFor("level:start");
-  yield api.walkTo(HALL);
-  api.emit("level:briefed");
+function* guide(_npc, api, s = {}) {
+  if (!s.pc || s.pc === "start") {
+    if (!s.pc) api.place(api.lot(HALL));
+    s.pc = "start";
+    yield api.waitFor("level:start");
+    s.pc = "brief";
+    yield api.walkTo(HALL);
+  }
+  if (s.pc === "brief") {
+    api.emit("level:briefed");
+    s.pc = "wait";
+  }
   for (;;) {
-    const { id, issue } = yield api.waitFor("level:review");
+    if (s.pc === "wait") {
+      const { id, issue } = yield api.waitFor("level:review");
+      s.id = id; s.issue = issue;
+    }
+    const { id, issue } = s;
     const ready = () => {
       const pr = api.get(id);
       return pr?.kind === "pull" && pr.closes === issue && pr.author === "copilot" &&
         pr.state === "open" && pr.review !== "changes" && !blockingFailure(pr) && api.get(issue)?.state === "open";
     };
-    if (!ready()) continue;
-    api.say("I'll review this one!");
-    yield api.walkTo(id);
-    yield 1;
-    if (!ready() || (api.get(id).review !== "approved" && !api.approve(id))) continue;
-    api.say("Looks good to me!");
-    yield 1;
+    if (s.pc === "wait") {
+      if (!ready()) continue;
+      api.say("I'll review this one!");
+      s.pc = "walk";
+      yield api.walkTo(id);
+    }
+    if (s.pc === "walk") { s.pc = "review"; yield 1; }
+    if (s.pc === "review") {
+      s.pc = "wait";
+      if (!ready() || (api.get(id).review !== "approved" && !api.approve(id))) continue;
+      api.say("Looks good to me!");
+      s.pc = "merge";
+      yield 1;
+    }
     if (ready() && api.merge(id)) api.say("Merged! Great work!");
+    s.pc = "wait";
   }
 }
 
@@ -123,49 +169,84 @@ function* guide(_npc, api) {
 // when its health is below SHODDY), merge a floor that is ready, mark a draft ready for review, and now and then
 // start a new draft floor on a feature. Otherwise rest at the central plaza.
 const floors = (api, test) => api.find(e => e.kind === "pull" && test(e));
-function* developer(npc, api) {
-  api.place(HALL);
+function chooseJob(api) {
+  const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && !blockingFailure(e));
+  const ready = floors(api, e => e.stack?.ready);
+  const inProgress = new Set(api.npcs().map(n => n.memory.editing));
+  const drafts = floors(api, e => e.state === "draft" && !inProgress.has(e.id));
+  const features = api.find({ kind: "feature" });
+  if (blocked.length) return { pr: api.pick(blocked), act: "review" };
+  if (ready.length) return { pr: api.pick(ready), act: "merge" };
+  if (drafts.length && api.chance(0.6)) return { pr: api.pick(drafts), act: "ready" };
+  if (features.length && api.chance(0.35)) return { pr: api.pick(features), act: "build" };
+  return null;
+}
+function* developer(npc, api, s = {}) {
+  if (!s.pc) api.place(HALL);
   for (;;) {
-    const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && !blockingFailure(e));
-    const ready = floors(api, e => e.stack?.ready);
-    const inProgress = new Set(api.npcs().map(n => n.memory.editing));
-    const drafts = floors(api, e => e.state === "draft" && !inProgress.has(e.id));
-    const features = api.find({ kind: "feature" });
-    let job = null;
-    if (blocked.length) job = { pr: api.pick(blocked), act: "review" };
-    else if (ready.length) job = { pr: api.pick(ready), act: "merge" };
-    else if (drafts.length && api.chance(0.6)) job = { pr: api.pick(drafts), act: "ready" };
-    else if (features.length && api.chance(0.35)) job = { pr: api.pick(features), act: "build" };
-    if (!job) { yield api.walkTo(HALL); yield api.rest(1 + api.random()); continue; }
-    yield api.walkTo(job.pr.id);
-    const e = api.get(job.pr.id);
-    if (!e) continue;
-    if (job.act === "review" && e.stack?.blocked && e.review !== "approved") {
-      yield api.concentrate(e.id, "review");
-      if (e.health != null && e.health < SHODDY && api.requestChanges(e.id)) {
-        api.say("Needs work");
-        yield 1.5;
-        yield api.concentrate(e.id, "repair");
-        if (api.repair(e.id)) yield api.concentrate(e.id, "review");
-      }
-      const pr = api.get(e.id);
-      if (pr && (pr.health == null || pr.health >= SHODDY) && api.approve(e.id)) api.say("Approved");
-    } else if (job.act === "merge" && e.stack?.ready) { if (api.merge(e.id)) api.say("Merged!"); }
-    else if (job.act === "ready" && e.state === "draft") { api.markReady(e.id); api.say("Ready for review"); }
-    else if (job.act === "build" && e.kind === "feature") {
-      const pr = api.build(e.id);
-      if (pr) {
-        api.say("New floor");
-        npc.memory.editing = pr;
-        yield api.concentrate(pr, "code");
-        npc.memory.phase = "edit";
-        yield 1;
-        if (api.get(pr)?.state === "draft") api.edit(pr);
-        delete npc.memory.editing;
-        delete npc.memory.phase;
+    if (!s.pc || s.pc === "rest") {
+      const job = chooseJob(api);
+      s.id = job?.pr.id ?? HALL;
+      s.act = job?.act;
+      s.pc = job ? "walk" : "home";
+      yield api.walkTo(s.id);
+    }
+    if (s.pc === "home") {
+      s.pc = "rest";
+      yield api.rest(1 + api.random());
+      continue;
+    }
+    if (s.pc === "walk") {
+      const e = api.get(s.id);
+      s.pc = "rest";
+      if (!e) continue;
+      s.effort = s.act === "ready" ? e.debtEffort ?? 1 : 1;
+      if (s.act === "review" && e.stack?.blocked && e.review !== "approved") {
+        s.shoddy = e.health != null && e.health < SHODDY;
+        s.pc = "review";
+        yield api.concentrate(e.id, "review");
+      } else if (s.act === "merge" && e.stack?.ready) { if (api.merge(e.id)) api.say("Merged!"); }
+      else if (s.act === "ready" && e.state === "draft") { api.markReady(e.id); api.say("Ready for review"); }
+      else if (s.act === "build" && e.kind === "feature") {
+        const pr = api.build(e.id);
+        if (pr) {
+          api.say("New floor");
+          npc.memory.editing = pr;
+          s.pc = "code";
+          yield api.concentrate(pr, "code");
+        }
       }
     }
-    yield api.rest((1 + api.random()) * (job.act === "ready" ? e.debtEffort ?? 1 : 1));
+    if (s.pc === "review") {
+      s.pc = "approve";
+      if (s.shoddy && api.requestChanges(s.id)) {
+        api.say("Needs work");
+        s.pc = "changes";
+        yield 1.5;
+      }
+    }
+    if (s.pc === "changes") { s.pc = "repair"; yield api.concentrate(s.id, "repair"); }
+    if (s.pc === "repair") {
+      s.pc = "approve";
+      if (api.repair(s.id)) yield api.concentrate(s.id, "review");
+    }
+    if (s.pc === "approve") {
+      const pr = api.get(s.id);
+      if (pr && (pr.health == null || pr.health >= SHODDY) && api.approve(s.id)) api.say("Approved");
+    }
+    if (s.pc === "code") {
+      npc.memory.phase = "edit";
+      s.pc = "edit";
+      yield 1;
+    }
+    if (s.pc === "edit") {
+      const pr = npc.memory.editing;
+      if (api.get(pr)?.state === "draft") api.edit(pr);
+      delete npc.memory.editing;
+      delete npc.memory.phase;
+    }
+    s.pc = "rest";
+    yield api.rest((1 + api.random()) * s.effort);
   }
 }
 
@@ -173,76 +254,70 @@ function* developer(npc, api) {
 // from the town hall to the issue's plot and sits on it while it works, as the agent assigned to that task. From
 // there it opens a draft pull request that closes the issue, builds it and marks it ready for review, then stands up
 // and goes home. It gives up and leaves when the issue is closed, removed or reassigned.
-function* coder(npc, api) {
-  const issueId = npc.person.visits[0];
-  if (api.get(issueId)?.kind === "pull") return yield* revise(npc, api, issueId);
-  const mine = () => (e => e?.kind === "issue" && e.state === "open" && e.assignee === npc.person.avatar)(api.get(issueId));
-  api.place(api.lot(HALL));
-  if (mine()) {
-    npc.memory.coding = true;
-    api.say("On it!");
-    yield api.sit(issueId);
-    const durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: 0, test: 1, commitPush: 0.5 };
-    let pr;
-    for (const phase of agentLoop) {
-      npc.memory.phase = phase;
-      if (phase === "edit") {
-        pr = mine() ? api.code(issueId, npc.person.avatar === "copilot" ? copilotPullBody : "", npc.memory.files && api.get(HALL).files) : "";
-        if (!pr) break;
-        npc.memory.editing = pr;
-      }
-      if (phase === "build") api.say("Building...", durations.build);
-      yield durations[phase];
-      if (!mine() || pr && api.get(pr)?.state !== "draft") {
-        pr = "";
-        break;
-      }
-      if (phase === "edit") {
-        if (!api.edit(pr, npc.memory.files)) { pr = ""; break; }
-        durations.build = (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1) - 2;
-      }
-    }
-    delete npc.memory.editing;
-    delete npc.memory.phase;
-    npc.memory.coding = false;
-    if (pr) {
-      if (npc.memory.guidance) api.repair(pr);
-      const issue = api.get(issueId);
-      api.markReady(pr, npc.person.avatar === "copilot" ? copilotReadyBody(issue?.ref || issue?.label || "") : "");
-      api.say("Ready for review");
-      yield 1.5;
+function* coder(npc, api, s = {}) {
+  const id = s.id ??= npc.person.visits[0];
+  const revision = s.revision ??= api.get(id)?.kind === "pull";
+  const mine = () => {
+    const e = api.get(id);
+    return revision ? ["open", "draft"].includes(e?.state) :
+      e?.kind === "issue" && e.state === "open" && e.assignee === npc.person.avatar;
+  };
+  if (!s.pc) {
+    api.place(api.lot(HALL));
+    s.pc = "return";
+    if (mine()) {
+      if (!revision) npc.memory.coding = true;
+      api.say("On it!");
+      s.pc = "arrival";
+      yield revision ? api.walkTo(id) : api.sit(id);
     }
   }
-  yield api.enter(HALL);
-  api.leave();
-}
-
-// Review feedback that mentions the agent brings it back to its own pull request: it walks over, works through the
-// same loop beside the building and pushes the changes, which asks for a fresh review. It leaves early if the pull
-// request is merged or closed meanwhile.
-function* revise(npc, api, pullId) {
-  const open = () => ["open", "draft"].includes(api.get(pullId)?.state);
-  api.place(api.lot(HALL));
-  if (open()) {
-    api.say("On it!");
-    yield api.walkTo(pullId);
-    npc.memory.coding = true;
-    npc.memory.editing = pullId;
-    const durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: 1, test: 1, commitPush: 0.5 };
-    for (const phase of agentLoop) {
-      npc.memory.phase = phase;
-      yield durations[phase] ?? 0.5;
-      if (!open()) break;
+  if (s.pc === "arrival") {
+    if (revision) { npc.memory.coding = true; npc.memory.editing = id; }
+    s.durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: revision ? 1 : 0, test: 1, commitPush: 0.5 };
+    s.index = 0;
+    s.pc = "begin";
+  }
+  if (s.pc === "begin" || s.pc === "working") {
+    for (; s.index < agentLoop.length; s.index++) {
+      const phase = agentLoop[s.index];
+      if (s.pc === "begin") {
+        npc.memory.phase = phase;
+        if (!revision && phase === "edit") {
+          s.pr = mine() ? api.code(id, npc.person.avatar === "copilot" ? copilotPullBody : "", npc.memory.files && api.get(HALL).files) : "";
+          if (!s.pr) break;
+          npc.memory.editing = s.pr;
+        }
+        if (!revision && phase === "build") api.say("Building...", s.durations.build);
+        s.pc = "working";
+        yield s.durations[phase] ?? 0.5;
+      }
+      s.pc = "begin";
+      if (!mine() || s.pr && api.get(s.pr)?.state !== "draft") {
+        s.pr = "";
+        break;
+      }
+      if (!revision && phase === "edit") {
+        if (!api.edit(s.pr, npc.memory.files)) { s.pr = ""; break; }
+        s.durations.build = (3 + api.random() * 2) * (api.get(s.pr)?.debtEffort ?? 1) - 2;
+      }
     }
     delete npc.memory.editing;
     delete npc.memory.phase;
     npc.memory.coding = false;
-    if (open() && api.revise(pullId)) {
+    s.pc = "return";
+    if (s.pr) {
+      if (npc.memory.guidance) api.repair(s.pr);
+      const issue = api.get(id);
+      api.markReady(s.pr, npc.person.avatar === "copilot" ? copilotReadyBody(issue?.ref || issue?.label || "") : "");
+      api.say("Ready for review");
+      yield 1.5;
+    } else if (revision && mine() && api.revise(id)) {
       api.say("Pushed changes");
       yield 1.5;
     }
   }
-  yield api.enter(HALL);
+  if (s.pc === "return") { s.pc = "leave"; yield api.enter(HALL); }
   api.leave();
 }
 
@@ -250,19 +325,18 @@ function* revise(npc, api, pullId) {
 // plot of the first issue it visits, the task it works on, or stands by any other building it visits (the pull
 // request of a task that closes no issue), and waits at the town hall with nothing to visit. It follows its visits as
 // data updates change them.
-function* agent(npc, api) {
-  api.place(HALL);
-  let at = HALL, step = 0;
+function* agent(npc, api, s = {}) {
+  if (!s.at) { api.place(HALL); s.at = HALL; s.step = 0; }
   for (;;) {
     const e = npc.person.visits.map(v => api.get(v)).find(Boolean), id = e?.id ?? HALL;
-    if (id === at) {
-      if (at !== HALL && !api.world.live) npc.memory.phase = agentLoop[step++ % agentLoop.length];
+    if (id === s.at) {
+      if (s.at !== HALL && !api.world.live) npc.memory.phase = agentLoop[s.step++ % agentLoop.length];
       yield 0.5;
       continue;
     }
     delete npc.memory.phase;
-    step = 0;
-    at = id;
+    s.step = 0;
+    s.at = id;
     yield e?.kind === "issue" ? api.sit(id) : api.walkTo(id);
   }
 }
@@ -270,24 +344,37 @@ function* agent(npc, api) {
 // A visitor who lands at the airport once the repository publishes a GitHub Pages site. It plays the deployed
 // main.tb and stars the repository, once, the first time it finds a version that runs without errors. A broken or
 // unchanged site sends it away to wait for the next deployment. Visitors first arrive over the first ten days.
-function* stargazer(npc, api) {
-  api.place(HALL);
-  const arrival = api.random() * 10 * DAY;
-  yield api.until(() => api.time >= arrival);
+function* stargazer(npc, api, s = {}) {
+  if (!s.pc) {
+    api.place(HALL);
+    s.pc = "visit";
+    yield api.untilTime(api.random() * 10 * DAY);
+  }
   for (;;) {
-    const site = api.find(e => e.kind === "deployment" && isPages(e.environment) && e.state === "success" && e.sourceRevision)[0];
-    if (site && site.sourceRevision !== npc.memory.played && !npc.memory.starred) {
-      yield api.walkTo(site.id);
-      const now = api.get(site.id), source = now?.files?.find(file => file.path === "main.tb")?.content;
+    if (s.pc === "visit") {
+      const site = api.find(e => e.kind === "deployment" && isPages(e.environment) && e.state === "success" && e.sourceRevision)[0];
+      s.pc = "wander";
+      if (site && site.sourceRevision !== npc.memory.played && !npc.memory.starred) {
+        s.pc = "play"; s.id = site.id;
+        yield api.walkTo(site.id);
+      }
+    }
+    if (s.pc === "play") {
+      const now = api.get(s.id), source = now?.files?.find(file => file.path === "main.tb")?.content;
       npc.memory.played = now?.sourceRevision;
       if (source != null && playsCleanly(source, now.sourceRevision) && api.star()) {
         npc.memory.starred = true;
         api.say("Starred!");
       } else api.say(source == null ? "Nothing to play" : "It crashed");
+      s.pc = "wander";
       yield 1.5;
     }
-    const e = api.pick(api.find());
-    if (e) yield api.walkTo(e.id);
+    if (s.pc === "wander") {
+      const e = api.pick(api.find());
+      s.pc = "walk";
+      if (e) yield api.walkTo(e.id);
+    }
+    s.pc = "visit";
     yield 1 + api.random() * 2;
   }
 }
