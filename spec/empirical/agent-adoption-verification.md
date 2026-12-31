@@ -173,5 +173,8 @@ With sampled effort, B−A was −0.81 clean merges (95% interval −1.81 to
 +0.13); F−E was +0.94 (−0.25 to +2.19). Short quotations changed the
 two-peer point estimate to +0.88 (−0.56 to +2.25). These intervals do not
 establish a general adoption benefit. Do not pool pilot, replication and
-other panels. Use MCP `study_results` with the `adoption` projection or
-Clover `/studies explain RUN_ID` for the same persisted evidence.
+other panels. MCP `study_results` and `study_compare` compact large reports;
+select `metric` or `metrics` for specific endpoints. For receipts, request
+`includeTrials` with `fields: ["trials", "trialsPagination"]` and advance
+`offset` by the returned count. Use CLI `results --fields adoption --json`
+for the full report or Clover `/studies explain RUN_ID` for interpretation.

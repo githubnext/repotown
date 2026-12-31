@@ -81,6 +81,12 @@ export function projectFields(item, fields) {
   return /** @type {Partial<T>} */ (out);
 }
 
+function projectAdoption(report, metrics) {
+  if (!metrics || !report.metrics) return report;
+  const { patterns, ...summary } = report;
+  return { ...summary, metrics: projectFields(report.metrics, [...metrics]) };
+}
+
 const ALLOWED_BUDGET_KEYS = new Set([
   "budgetSeconds",
   "maxTrials",
@@ -1227,7 +1233,7 @@ export function createStudiesService(config = {}) {
       ...(summary.limitations?.length ? { limitations: summary.limitations } : {}),
       ...(summary.factorialEffects ? { factorialEffects: summary.factorialEffects } : {}),
       ...(summary.convergence && { convergence: summary.convergence }),
-      ...(summary.adoption && { adoption: summary.adoption }),
+      ...(summary.adoption && { adoption: projectAdoption(summary.adoption, metricFilter ? [metricFilter] : null) }),
       ...(summary.templateId === "going-viral" && { gameplay: summary.gameplay }),
       historical: Boolean(loaded.historical),
       ...(loaded.historical ? {
@@ -1455,7 +1461,7 @@ export function createStudiesService(config = {}) {
         referenceArm: refArm,
         candidateArms: targetArms,
         ...(sumA.convergence && { convergence: sumA.convergence }),
-        ...(sumA.adoption && { adoption: sumA.adoption }),
+        ...(sumA.adoption && { adoption: projectAdoption(sumA.adoption, metricSubset) }),
         comparability: { comparable: true, reasons: [] },
         comparisons,
         regressions: fullComparisons.flatMap((/** @type {any} */ c) =>

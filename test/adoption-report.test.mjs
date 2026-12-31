@@ -8,6 +8,7 @@ import { resolveStudy } from "../public/studies.js";
 import { adoptionReport } from "../src/engine/adoption-report.js";
 import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
 import { compareStudyArms } from "../src/engine/study-semantics.js";
+import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
 import { createStudiesService } from "../src/studies/api.mjs";
 import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
 
@@ -34,11 +35,32 @@ test("Clover and the host use the same audited pilot contrasts, including revers
   assert.equal(clean.decision.status, "inconclusive");
   const reverse = await service.compare(runId, "A", { referenceArm: "C", metrics: ["cleanMerges"] });
   assert.deepEqual(reverse.comparisons[0].metrics.cleanMerges.ci95, [-effect.ci95[1], -effect.ci95[0]]);
+  assert.ok("adoption" in reverse);
+  assert.deepEqual(Object.keys(reverse.adoption.metrics), ["cleanMerges"]);
   const partial = trials.filter(r => ["A", "B"].includes(r.arm));
   assert.equal(summarize(study, partial).comparisons[0].metrics.cleanMerges.ci95, null);
   const incomplete = compareStudyArms(study, partial).comparisons[0].metrics[0];
   assert.equal(incomplete.pairedCi95, null);
   assert.equal(incomplete.decision.status, "abstain");
+
+  const filtered = await service.results(runId, { metric: "verdicts", includeTrials: true, limit: 1 });
+  assert.deepEqual(Object.keys(filtered.adoption.metrics), ["verdicts"]);
+  assert.deepEqual(boundPayloadSize(filtered).payload.trials, trials.slice(0, 1));
+  const page = await service.results(runId, { includeTrials: true, offset: 2 });
+  for (const response of [page, { runId, results }, await service.compare(runId)]) {
+    const { payload, text } = boundPayloadSize(response);
+    assert.ok(Buffer.byteLength(text) <= MAX_MCP_RESPONSE_BYTES);
+    const report = (payload.results ?? payload).adoption;
+    assert.equal(report.truncated, true);
+    assert.deepEqual(report.metrics.cleanMerges.effects["C-A"].ci95, effect.ci95);
+    if (response === page) {
+      assert.ok(payload.trials.length > 0);
+      assert.deepEqual(payload.trials, trials.slice(2, 2 + payload.trials.length));
+      assert.equal(payload.trialsPagination.limit, payload.trials.length);
+      assert.equal(payload.trialsPagination.hasMore, true);
+    }
+  }
+  assert.throws(() => boundPayloadSize({ trials: filtered.trials }, 512), /response limit/);
 });
 
 test("review-ready selects observable service outcomes and counts actual verdict pairs", async () => {
