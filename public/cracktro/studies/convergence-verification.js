@@ -14,7 +14,7 @@ const ratio = (n, d) => Number.isFinite(n) && d > 0 ? n / d : null;
 
 // Capture the keyed intake before closed issues can be evicted. The author
 // strategy, additional reviewers and probe settings are treatments, not keys.
-function inputs(seed, { data, game, playbooks }) {
+export function adoptionInputs(seed, { data, game, playbooks }) {
   const { developers, weeklyCoins, flakePercent, repair, testing, meetings, aiTrust } = game.simulation;
   const reviewers = playbooks.find(p => p.manifest === "town.review").developers.slice(0, baseReviewers);
   const profiles = Object.fromEntries([...authors, ...reviewers].map(id => {
@@ -138,9 +138,10 @@ function observe(world, demand) {
   return { effective, values, revisions };
 }
 
-function run(seed, requested, options = null, workTransition = null) {
+export function run(seed, requested, options = null, workTransition = null, prepare = null) {
   const scenario = aiTrustTown(seed, requested);
-  const matchedInputs = structuredClone(inputs(seed, scenario));
+  const matchedInputs = structuredClone(adoptionInputs(seed, scenario));
+  const intervention = prepare?.(seed, scenario, requested);
   const { data, game, playbooks } = scenario;
   const intendedReviewers = [...playbooks.find(p => p.manifest === "town.review").developers];
   game.simulation.runnerSlots = requested.runnerSlots;
@@ -155,7 +156,7 @@ function run(seed, requested, options = null, workTransition = null) {
   for (const { manifest, developers } of playbooks) {
     // aiTrustTown ordinarily gives every reviewer repair work as well.
     // Keep repair fixed. All residents still participate in testing decisions.
-    const assigned = manifest === "town.repair" ? developers.slice(0, baseReviewers) :
+    const assigned = intervention ? developers : manifest === "town.repair" ? developers.slice(0, baseReviewers) :
       requested.authorReview && manifest === "town.review" ? [...developers, ...authors] : developers;
     world.playbooks.enable(town.playbooks.find(book => book.id === manifest), assigned);
   }
@@ -164,10 +165,14 @@ function run(seed, requested, options = null, workTransition = null) {
     return [id, game.simulation.developers[id].team];
   }));
   const finish = options && observeReviewerService(world, intendedReviewers, teams, options);
-  for (let day = 0; day < days; day++) advanceTrust(town, world, seed, requested, day);
-  const observation = observe(world, matchedInputs.demand);
+  for (let day = 0; day < days; day++) {
+    if (intervention) intervention.advance(town, world, day);
+    else advanceTrust(town, world, seed, requested, day);
+  }
+  const observation = observe(world, intervention?.demand ?? matchedInputs.demand);
   const snapshot = finish && world.playbooks.snapshot();
   const service = finish?.(snapshot.humanAccounting, snapshot.reviewLedger);
+  if (intervention) return intervention.finish(world, matchedInputs, observation, service);
   return { matchedInputs, requested, intendedReviewers, ...observation, service };
 }
 

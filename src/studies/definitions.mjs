@@ -10,7 +10,7 @@ import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
 import { gameplayGraders, gateVersion, policyVersion } from "../engine/gameplay-graders.js";
 import {
   catalog, convergenceArmError, expandGameplaySpec, gameplayFamilies, isSnapshotExplore, selectStudyArms,
-  shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink, versionedStudy,
+  shareLink, studyEntryForDesign, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink, versionedStudy,
 } from "../../public/studies.js";
 import { completionEstimand } from "./convergence-report.mjs";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
@@ -695,9 +695,9 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   if (templateId === "ai-trust" || simDef?.types?.Config?.reviewEffort) {
     for (const parameter of parameterSpecs) {
       if (parameter.name === "reviewEffort") {
-        parameter.default ??= REVIEW_EFFORT.default;
+        if (templateId !== "agent-adoption-verification") parameter.default ??= REVIEW_EFFORT.default;
         parameter.enum = [...REVIEW_EFFORT.choices];
-        parameter.description = "simulation.aiTrust.reviewEffort: verification uses minutes for agent submissions; baseline uses the ordinary review playbook distribution. Neither changes perceived delegation cost.";
+        parameter.description = "simulation.aiTrust.reviewEffort: verification/legacy override agent work only; baseline samples all, fixed overrides all, matched keys on task/revision and risk-based uses visible signals. Changing policy alone preserves perceived cost.";
       }
       if (parameter.name === "minutes") {
         parameter.unit = "productive minutes per size unit";
@@ -835,6 +835,25 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     }
   }
 
+  if (templateId === "agent-adoption-verification") {
+    const { options, delegationPolicies, validateDesign } = await import("../engine/adoption-treatment.js");
+    for (const parameter of parameterSpecs) {
+      if (Object.hasOwn(options, parameter.name)) parameter.enum = [...options[parameter.name]];
+      if (parameter.name === "delegation") parameter.enum = [...delegationPolicies];
+      if (parameter.name === "mask") parameter.range.maximum = 7;
+      if (parameter.name === "verificationMinutes") {
+        parameter.range.minimum = VERIFICATION_MINUTES.minimum;
+        parameter.range.maximum = VERIFICATION_MINUTES.maximum;
+        parameter.description = "Fixed productive minutes per size unit and perceived review cost. Hold at 15 across policies.";
+      }
+    }
+    try {
+      validateDesign(resolvedArms);
+      entry = studyEntryForDesign(entry, resolvedArms);
+    } catch (error) {
+      errors.push({ path: "$.arms", message: error.message });
+    }
+  }
   const armCount = Object.keys(resolvedArms).length;
   const seedCount = Array.isArray(effectiveSeeds) ? effectiveSeeds.length : 0;
   if (armCount * seedCount > explicitMaxTrials) {
@@ -926,6 +945,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const hypotheses = endpoints.map((primaryMetric, index) => ({
     id: `H${index + 1}`,
     statement: convergence ? `Paired review completions and factorial effects agree across resolutions within ${completionEstimand.tolerance} reviews.` : spec.hypothesis
+      ?? (entry.primary === "verdicts" ? "Review effort or staffing changes completed verdicts on identical ready revisions." : undefined)
       ?? (spec.family ? `Within a scenario, at least one policy improves ${primaryMetric.name} relative to its first policy on matched seeds without violating the configured gates.` : undefined)
       ?? (candidateArms.length > 0 && primaryMetric
         ? `Across matched synthetic seeds, at least one candidate arm (${candidateArms.slice(0, 4).join(", ")}${candidateArms.length > 4 ? ", …" : ""}) improves ${primaryMetric.name} (${primaryMetric.direction}) relative to "${referenceArm}" without violating guardrail metrics.`

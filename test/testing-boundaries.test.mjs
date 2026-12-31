@@ -18,6 +18,20 @@ function fixture() {
   return { ctx, p, defect: ctx.testing.defects.get(p.key)[0] };
 }
 
+test("a review-only actor preserves native discoveries without creating test sessions or verification", () => {
+  const { ctx, p, defect } = fixture();
+  ctx.config.developers = { bob: { testingParticipation: false } };
+  Object.assign(p.bugs[0], { found: "review", detectedBy: "bob" });
+  p.repair.attempts.push({ repairId: "r", actorId: "alice", resultingRevision: 0,
+    verificationStatus: "pending", resolvedDefectIds: [defect.id] });
+  assert.equal(evaluateExploratoryReviewTesting(ctx, p, "bob", 1800), false);
+  assert.equal(defect.confirmedAt, ctx.now);
+  assert.equal(defect.evidence[0].channel, "review");
+  assert.equal(ctx.testing.evaluatedReviewSessions.length, 0);
+  assert.equal(ctx.testing.stats.engineeringHours, 0);
+  assert.equal(p.repair.attempts[0].verificationStatus, "pending");
+});
+
 test("an ineligible or inconclusive verification cannot bypass the attempt and settle the defect", () => {
   const { ctx, p, defect } = fixture();
   const attempt = {

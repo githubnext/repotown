@@ -1,0 +1,431 @@
+{
+  "version": 1,
+  "protocol": "agent-adoption-verification/v1",
+  "scope": "Shared native town: AI Trust, Study H and the endogenous convergence factorial. Includes conditional playbook paths. Fixed review replay is a service control, not an adoption model. Excludes pooled enterprise models, player sessions and standalone Testing A-G.",
+  "audit": {
+    "baseRevision": "88248ebd436fe5052471c8663e8d6ae4f7572a81",
+    "unit": "One distinct mechanism id, not one source occurrence, configuration field, trial or observed activation. A guard and its consumers count once. Classify the pre-change path, even if a new policy can replace it.",
+    "classes": {
+      "control": "Explicit scenario choice or opt-in intervention; not entailed by an agent submission.",
+      "implicit": "An access binding, delegation, agent job, engine identity or assisted repair selects a different assumption without a second choice. Other prerequisites are in activation.",
+      "shared": "The same rule applies to both producers. Exposure or inputs can change through earlier mechanisms.",
+      "measurement": "Attribution or counting convention, not a behavioral effect."
+    },
+    "counts": { "mechanisms": 47, "control": 5, "implicit": 31, "shared": 8, "measurement": 3 },
+    "parameterScope": "Study inputs, playbook rules and game.simulation paths unless qualified. Empty parameters means no independent knob at this branch. Authority paths are repository-relative; the implementation, not this audit, defines defaults.",
+    "evidenceScope": "Names refer to scenario receipts, board offers, jobs, repository events, save state, ledgers or study projections, not necessarily exported columns. Latent truth and evaluation-only joins are not NPC observations."
+  },
+  "controls": {
+    "authority": ["src/engine/adoption-treatment.js", "public/cracktro/studies/adoption-trial.js", "public/cracktro/studies/convergence-verification.js", "public/cracktro/studies/adoption-staffing.js", "public/cracktro/studies/adoption-workload.js", "src/engine/playbooks/review-quotation.js", "public/cracktro/studies/adoption-quality.js", "public/cracktro/studies/adoption-economics.js", "src/engine/adoption-exposure.js", "src/engine/adoption-report.js", "src/engine/adoption-factorial.js"],
+    "access": "Check requested available and delegation against effective.delegateIds and effective.interactionStrategy, then exercised.delegations. The default factorial still changes access and strategy together.",
+    "policy": "Inspect trust, quality and review-route inputs together. A named AI Trust preset can change more than trust.",
+    "strategy": "traditional-ci or ai-generated. Check exercised.generatedCandidates rather than inferring test generation from author identity.",
+    "reviewEffort": {
+      "verification": "Historical default: override only engine work with verificationMinutes per size unit.",
+      "legacy": "Alias of verification, not an independent intervention.",
+      "baseline": "Use the playbook work distribution for either origin with ordinary assignment keys.",
+      "fixed": "Use verificationMinutes per size unit for either origin.",
+      "matched": "Sample playbook work by seed, repository, issue or pull fallback, episode and revision, not reviewer, producer or Git head.",
+      "risk-based": "For either origin, double verificationMinutes once for security priority, reported conflict or a later revision. No latent defect input."
+    },
+    "staffing": {
+      "review-only": "Added peers inspect but do not repair, take organizational testing decisions or run exploratory testing sessions. Ordinary post-inspection validation still consumes time.",
+      "existing": "Keep the historical extra reviewers' testing participation with repair assigned to the first two peers.",
+      "shared": "All peers can review, repair and participate in testing.",
+      "reallocation": "When adding two review-only peers, shorten each author's shift by four hours to preserve scheduled labor.",
+      "cross-trained": "Also assign authors to review, subject to contributor exclusions."
+    },
+    "panel": {
+      "matched": "Same sixteen issue tuples, not the same submissions.",
+      "endogenous": "At the next daily boundary admit at most one extra keyed issue per author who submitted that day.",
+      "review-ready": "Fixed downstream service replay with no implementation, adoption or upstream quality inference."
+    },
+    "implementation": "native or matched. The latter uses the code rule's base delay and work draws on assignment, not its offer, steering, local phases, attention or completion time.",
+    "defects": "native or matched. Matching uses issue-keyed initial generation, base domain skill and region size, without the engine blend or initial shared-fault draw. It does not match actual PR size, repair draws, test BOM or discoveries.",
+    "movement": "remote or legacy. Compare coordination and transit assumptions separately from review effort."
+  },
+  "mechanisms": [
+    {
+      "id": "issue-intake", "class": "control",
+      "authority": ["public/cracktro/studies/ai-trust-town.js", "public/cracktro/studies/convergence-verification.js"],
+      "activation": "arrivals and advanceTrust inject weekday demand before the first claim of each day.",
+      "parameters": ["workloadSeed", "policy", "arm.load", "horizonDays"],
+      "evidence": ["matchedInputs.demand", "demand", "arrivals", "extraTasks", "unstartedTasks", "unfinishedDemand"],
+      "effects": "Four assigned authors, one unique region per issue, keyed api/test/db domains. Study H has 16 issues in four days. The tape fixes neither submissions nor their order."
+    },
+    {
+      "id": "access-and-strategy", "class": "control",
+      "authority": ["public/cracktro/studies/developer-assistance-productivity.json", "public/cracktro/studies/convergence-verification.js", "public/cracktro/studies/ai-trust-town.js"],
+      "activation": "Historical Study H delegated and verificationTrial B/D select four adopters and delegator together; manual and A/C select zero and manual.",
+      "parameters": ["adopters", "developerModel", "interactionStrategy", "populationSeed"],
+      "evidence": ["requested", "effective.delegateIds", "effective.authors", "effective.interactionStrategy", "activeAdopters"],
+      "effects": "The first N authors gain town.delegate alongside town.code. Access is not forced use. The historical contrast changes two settings, not access alone."
+    },
+    {
+      "id": "staffing", "class": "control",
+      "authority": ["public/cracktro/studies/ai-trust-town.js", "public/cracktro/studies/convergence-verification.js", "src/engine/playbooks/testing.js"],
+      "activation": "aiTrustTown normally assigns every reviewer to repair. Native convergence keeps eli and fay on repair, adds gus and hal in C/D and optionally gives authors review work.",
+      "parameters": ["reviewers", "reviewStaffing", "authorReview", "specialist", "developers.skills"],
+      "evidence": ["effective.reviewerIds", "effective.repairerIds", "effective.reviewerDomains", "staff.testingIds", "staff.scheduledHoursByActor", "authorReviewEvents", "extraPeerAutomationDecisions"],
+      "effects": "Idle authors do not become reviewers automatically. Specializing Eli affects repair too. Additional residents can invest in testing; the extra-peer count is unknown at the decision log bound."
+    },
+    {
+      "id": "delegation-permission", "class": "control",
+      "authority": ["src/engine/playbooks/simulation.js", "src/engine/playbooks/board.js", "src/engine/playbooks/ai-trust.js"],
+      "activation": "decide evaluates enabled rules, feature flags, domain permissions, draft requirements and mandates before ranking.",
+      "parameters": ["game.features.agents", "game.features.sessions", "aiTrust.domains", "aiTrust.draftOnly", "aiTrust.mandatoryDays", "rule.action.draft"],
+      "evidence": ["playbook bindings", "rejection reasons", "choices.eligible", "choices.mandatory"],
+      "effects": "A mandate suppresses code in permitted domains, not a guarantee of delegation. Draft-only work needs a ready action. The open treatment has neither restriction."
+    },
+    {
+      "id": "task-selection", "class": "implicit",
+      "authority": ["public/cracktro/studies/ai-trust-town.js", "src/engine/playbooks/manifest.js", "src/engine/playbooks/board.js"],
+      "activation": "Adding the delegate binding installs priority 12 versus the code starter's 7; both target the same issue seat.",
+      "parameters": ["binding.priority", "rule.priority", "rule.model.preferenceOffset", "developers.minimumScore", "developers.affinity", "developers.switchCost"],
+      "evidence": ["decisions.offers", "parts.base", "parts.preference", "parts.switching", "choices.action"],
+      "effects": "Assignment, qualification and capacity still gate candidates. A new alternative, switch penalty, threshold and arbitration can change which tasks start and in what order."
+    },
+    {
+      "id": "optional-selection-signals", "class": "implicit",
+      "authority": ["src/engine/playbooks/planning.js", "src/engine/playbooks/decision.js", "src/engine/playbooks/skill-priors.js", "src/engine/playbooks/manifest.js", "src/engine/playbooks/townbyte.js"],
+      "activation": "For unassigned work, assigneeFor accepts delegate-only implementers with sessions enabled and a positive limit. With skills enabled, observeDecision exposes agentTrust only on delegation offers. Rules can filter by author kind.",
+      "parameters": ["rule.action.assignment", "developers.sessionLimit", "query.authorKind", "rule.townbyte", "aiTrust.model"],
+      "evidence": ["offers.signals.agentTrust", "offers.features", "rule matches"],
+      "effects": "Optional ranking and targeting can differ by origin or session load without access to private quality. The standard Study H rules do not require author-kind filters."
+    },
+    {
+      "id": "sponsor-quote-and-pay", "class": "implicit",
+      "authority": ["src/engine/playbooks/board.js", "src/engine/playbooks/settings.js", "src/engine/playbooks/resource-claims.js"],
+      "activation": "price quotes an agent job using brief, verification and possible answer time instead of the human implementation budget. Delegate pays zero; code defaults to five coins.",
+      "parameters": ["developers.proficiency", "codeCoins", "weeklyCoins", "setupMinutes", "manualMinutes", "workTransition"],
+      "evidence": ["offer.expectedMinutes", "offer.pay", "parts.rewardRate", "payroll.available", "payroll.paid"],
+      "effects": "Changes utility per minute, affordability and coins remaining for review and repair. The sponsor quote is not agent runtime or an independent review quote."
+    },
+    {
+      "id": "delegation-utility", "class": "implicit",
+      "authority": ["src/engine/playbooks/ai-trust.js", "src/engine/playbooks/board.js"],
+      "activation": "delegationOffers calls aiTerms for an enabled trust observer outside M0.",
+      "parameters": ["aiTrust.model", "aiTrust.weights", "aiTrust.disposition", "aiTrust.control", "aiTrust.verificationMinutes", "developers.riskAversion", "developerModel"],
+      "evidence": ["decisions.offers.parts", "beliefs", "choices", "supervision.instantaneousLoad"],
+      "effects": "Usefulness, trust, control, novelty, risk, distrust, perceived review burden, autonomy, supervision load and personal confidence change ranking. Baseline review service does not remove the perceived minutes charge."
+    },
+    {
+      "id": "review-demand-choice", "class": "implicit",
+      "authority": ["src/engine/playbooks/board.js", "src/engine/playbooks/ai-trust.js", "public/cracktro/studies/ai-trust-design.json"],
+      "activation": "For a scored delegation with additionalReview, enumerate the route minimum and higher goals up to two qualified independent review playbook holders.",
+      "parameters": ["aiTrust.additionalReview", "requiredReviewers", "agentReviewRoute", "rule.action.reviewRoute", "aiTrust.weights"],
+      "evidence": ["decisions.offers.reviews", "offer.reviewRoute", "work.requiredReviewers", "obligationArrived"],
+      "effects": "Open allows zero, one or two human seats on agent work. Protection changes risk and control terms; a higher goal overrides the route to human or mixed. Supply of reviewers can therefore change demand."
+    },
+    {
+      "id": "concurrent-claims", "class": "implicit",
+      "authority": ["src/engine/playbooks/board.js", "src/engine/playbooks/simulation.js", "src/engine/playbooks/resource-claims.js"],
+      "activation": "decide can start a delegate session while personal work is busy or a previous PR awaits CI; the latter blocks code and repair. A personal claim can prompt another selection round.",
+      "parameters": ["developers.sessionLimit", "wipLimit", "game.features.sessions"],
+      "evidence": ["status.sessions", "Session limit reached", "Work in progress limit reached", "Waiting for CI", "activeAgentSessions", "waitingSessions"],
+      "effects": "Study H permits one agent slot per author alongside personal work. Session CI retains a slot; steering blocks new claims. Pending PR CI and session CI are different states."
+    },
+    {
+      "id": "implementation-model", "class": "implicit",
+      "authority": ["src/engine/playbooks/manifest.js", "src/engine/playbooks/attention.js", "src/engine/playbooks/coding.js"],
+      "activation": "profile supplies different default delay and work distributions for delegate and code. assignment samples by seed, person, seat, episode, head, repository and rule.",
+      "parameters": ["rule.model.startDelayMinutes", "rule.model.startDelayHours", "rule.model.workMinutes", "rule.model.workHours", "delegationSpeedPercent"],
+      "evidence": ["job.key", "job.effort", "job.left", "job.productiveSeconds", "tasks.claims", "implementationHours", "agentHours"],
+      "effects": "Delegate delay 0/2 minutes and work 30/60/120 minutes replace 0/2/8 hours and 3/6/18 hours. Non-retry delegated edits scale elapsed time by speed; human edits consume capacity-scaled work units."
+    },
+    {
+      "id": "manual-productivity", "class": "implicit",
+      "authority": ["src/engine/playbooks/attention.js", "src/engine/playbooks/knowledge.js", "src/engine/developer-model.js"],
+      "activation": "assignment adjusts code effort for local knowledge and manual implementation capability; non-assisted correction also uses manual productivity.",
+      "parameters": ["organization.knowledge", "developerModel", "developers.learningRate", "developers.forgettingRateDaily"],
+      "evidence": ["job.effort", "job.speed", "actor.skills", "developerProfile.capabilities"],
+      "effects": "Delegation skips the human knowledge discount and profile multiplier. Changing interaction strategy alone is not a universal speed multiplier."
+    },
+    {
+      "id": "steering-and-clarification", "class": "implicit",
+      "authority": ["src/engine/playbooks/agent-session.sb.json", "src/engine/playbooks/attention.js", "src/engine/playbooks/settings.js"],
+      "activation": "Agent jobs begin with a brief and end with sponsor verification. Delegated implementation, unlike assisted repair, can ask a question during editing.",
+      "parameters": ["developers.proficiency", "setupMinutes"],
+      "evidence": ["job.phase", "job.clarify", "job.steering", "steeringHours", "supervision.verificationBacklog"],
+      "effects": "Proficiency selects minutes and clarification probability. Answering restarts coding with 30 minutes of effort absent architecture. Sponsor verification is neither independent review nor an approval."
+    },
+    {
+      "id": "attention-and-off-shift-work", "class": "implicit",
+      "authority": ["src/engine/playbooks/board.js", "src/engine/playbooks/attention.js", "src/engine/playbooks/flow.js", "src/engine/playbooks/resource-claims.js"],
+      "activation": "suspended releases the owner's attention during agent coding and CI. Non-suspended steering normally takes precedence over personal work.",
+      "parameters": ["developers.calendar", "codingThreshold", "focusMinutes", "contextHalfLife", "checkpointPercent", "reviewStudy.noInterruption"],
+      "evidence": ["status.sessions", "flowBreaks", "agentInterruptions", "questionInterruptions", "competingAssignmentHours"],
+      "effects": "Autonomous coding can progress off shift without human focus acquisition. Brief, question and verify can interrupt work and require human availability; protected review is a separate probe."
+    },
+    {
+      "id": "supervision-saturation", "class": "implicit",
+      "authority": ["src/engine/playbooks/supervision.js", "src/engine/developer-model.js", "src/engine/playbooks/attention.js"],
+      "activation": "With developer profiles, count sessions other than CI, including those waiting for help. Saturation requires demand strictly above capacity times one plus tooling.",
+      "parameters": ["developers.supervisionCapacity", "developers.coordinationTooling", "developers.sessionLimit", "setupMinutes"],
+      "evidence": ["supervision.peakLoad", "supervision.overloadSeconds", "supervision.unattendedSessionHours", "supervision.steeringLatencyP95", "supervision.reconstructionHours"],
+      "effects": "Excess load adds human context reconstruction on answer or verify and feeds delegation utility. The ordinary one-slot, capacity-one town cannot demonstrate overload."
+    },
+    {
+      "id": "work-transitions", "class": "implicit",
+      "authority": ["src/engine/playbooks/work-transition.js", "src/engine/playbooks/attention.js"],
+      "activation": "Agent brief and verify do not route to a physical destination; answering a question can. Explicit transition policies can charge handoffs and agentSync.",
+      "parameters": ["workTransition.mode", "workTransition.minutes", "workTransition.physicalActions"],
+      "evidence": ["humanAccounting.transitions.byAction", "travelHours", "coordinationHours", "presentationHours"],
+      "effects": "The number, cause and price of departures change. Transition costs can alter timing and ranking. Presentation movement is not human service."
+    },
+    {
+      "id": "scope-and-conflicts", "class": "implicit",
+      "authority": ["src/engine/playbooks/attention.js", "src/engine/playbooks/review-path.js"],
+      "activation": "With alternative regions, delegated footprint uses shared reports only after a briefing draw. Pair-mode overlap weights same/different engines, human pairs and mixed pairs differently.",
+      "parameters": ["issue.work.alternatives", "briefPercent", "sharingPercent", "retentionHours", "conflictModel", "pairStrengthPercent", "ageStrengthPercent", "conflictPercent"],
+      "evidence": ["job.regions", "stats.rerouted", "item.conflicts", "item.extra"],
+      "effects": "May change file breadth, overlap and conflict rework. Study H's disjoint singleton regions and no alternatives do not exercise these penalties."
+    },
+    {
+      "id": "architecture-planning", "class": "implicit",
+      "authority": ["src/engine/playbooks/architecture.js", "src/engine/software/planning.js"],
+      "activation": "When architecture is enabled, forecasts and plans for delegated work use the engine actor and agent profile, retaining the sponsor's team.",
+      "parameters": ["architecture.profiles", "architecture.changes", "rule.action.architecture", "organization.memory"],
+      "evidence": ["offer.architecture", "plan.actor", "plan.generated", "plan.cost", "plan.missed"],
+      "effects": "Knowledge, impact prediction, adaptation, generated maintenance and interface findings can change. The default Study H town has no architecture graph."
+    },
+    {
+      "id": "objective-child-accounting", "class": "implicit",
+      "authority": ["src/engine/playbooks/objective.js", "src/engine/playbooks/attention.js"],
+      "activation": "With a configured objective, claimChild replaces the ordinary effort for either producer and identifies delegated child work as Copilot.",
+      "parameters": ["objective.children", "objective.handoff", "objective.validate"],
+      "evidence": ["child.agent", "child.claims", "objective.compute", "objective.aic"],
+      "effects": "Delegated children also incur a model-specific inference draw. This objective budget is not active in Study H and is not its native token charge."
+    },
+    {
+      "id": "local-validation", "class": "implicit",
+      "authority": ["src/engine/playbooks/agent-coding.sb.json", "src/engine/playbooks/developer-coding.sb.json", "src/engine/playbooks/coding.js", "src/engine/playbooks/board.js"],
+      "activation": "agentJob forces test and the writeTests/build/test path rather than the human's use, test or both plan.",
+      "parameters": ["developers.localChecks", "manualMinutes"],
+      "evidence": ["job.localChecks", "job.written", "job.tested", "job.used", "job.retry", "job.files"],
+      "effects": "Different checks can catch different file breaks before push. Both allow one local retry. A writeTests phase is not evidence of an accepted generated test asset."
+    },
+    {
+      "id": "change-size", "class": "shared",
+      "authority": ["src/engine/playbooks/coding.js", "src/engine/playbooks/quality.js", "src/engine/playbooks/settings.js", "src/engine/playbooks/board.js"],
+      "activation": "editFiles counts changed lines on each edit; price uses lastSize when available on re-review.",
+      "parameters": ["issue.work.regions", "issue.work.alternatives"],
+      "evidence": ["job.changedLines", "pull.size", "repair.initialSize", "item.lastSize", "offer.size"],
+      "effects": "One, two to three, or at least four regions yield 40, 180 or 650 lines; retry adds one. Repair uses patch breadth. Review size units are 1/2/4 at thresholds 100 and 500. There is no producer multiplier."
+    },
+    {
+      "id": "submission-identity", "class": "implicit",
+      "authority": ["src/engine/playbooks/simulation.js", "src/engine/playbooks/review-path.js", "src/engine/workflow.js", "src/engine/playbooks/git.js"],
+      "activation": "finish submits a delegated issue as copilot with work.sponsor and a generated body, instead of the human avatar with work.authorId. Commit attribution remains job.owner.",
+      "parameters": ["rule.action.draft", "rule.action.reviewRoute"],
+      "evidence": ["git:commit-push", "pull:built", "pull.author", "work.sponsor", "item.identity.engine", "stats.submissions", "agentSubmissions"],
+      "effects": "Identity selects downstream quality, testing, routing and learning branches. A session start is not a submitted pull. Engine authorship persists across human revisions; a human named copilot is not an engine by name alone."
+    },
+    {
+      "id": "branch-ci", "class": "implicit",
+      "authority": ["src/engine/playbooks/git.js", "src/engine/playbooks/attention.js", "src/engine/playbooks/agent-session.sb.json"],
+      "activation": "When a configured push workflow creates a branch run, agentPhase waits for it before verification; otherwise it skips session CI.",
+      "parameters": ["data.runs[].workflow.on", "runnerSlots", "buildMinutes", "flakePercent"],
+      "evidence": ["job.pushRun", "job.ranCI", "job.ciFinished", "runners.branch", "supervision.waitingSessions"],
+      "effects": "Can hold a session slot and add inference cost. The default pull_request-only workflow does not supply a push run."
+    },
+    {
+      "id": "pull-ci-and-capacity", "class": "shared",
+      "authority": ["src/engine/playbooks/simulation.js", "src/engine/playbooks/runners.js", "src/engine/playbooks/testing.js"],
+      "activation": "Opening, synchronizing or marking ready schedules eligible workflow checks; checkBatch assesses managed heads and invokes testing when enabled.",
+      "parameters": ["data.runs[].workflow", "runnerSlots", "buildMinutes", "flakePercent", "testing.flakinessBase", "testing.defaultStrategy"],
+      "evidence": ["ciRuns", "ciWaitHours", "ciServiceHours", "ciPrerequisiteHours", "testing.checkLog"],
+      "effects": "Submission and repair timing change contention, testing pressure and readiness. A local pass does not replace required remote CI. Runner service and estimated testing turnaround are distinct."
+    },
+    {
+      "id": "producer-quality", "class": "implicit",
+      "authority": ["src/engine/playbooks/quality.js", "src/engine/quality.js"],
+      "activation": "produce uses expertise for a resident, sampled engine health for an unsponsored agent, or their rounded mean for a sponsored agent, before craft noise unless overridden.",
+      "parameters": ["game.quality.copilot.mean", "game.quality.copilot.spread", "agentUpgrade", "developers.skills", "pull.health", "work.initialQuality"],
+      "evidence": ["repair.initialQuality (latent)", "repair.observedQuality", "tasks.assessments (latent)", "introducedDefects (latent)"],
+      "effects": "The historical town samples Copilot with mean 70 and spread 10. Quality changes defect intensity even with fixed density; an upgrade changes capability, not automatically the observer's trust."
+    },
+    {
+      "id": "defect-introduction", "class": "shared",
+      "authority": ["src/engine/playbooks/quality.js", "src/engine/playbooks/defects.json", "src/engine/defect-identity.js"],
+      "activation": "introduce samples initial defects on managed work and regressions on revision, using keyed change, size, quality, history and domain.",
+      "parameters": ["repair.defectDensity", "repair.sizeExponent", "repair.qualityExponent", "repair.dispersion", "repair.categories", "repair.blockingPercent", "burstStrengthPercent"],
+      "evidence": ["defect identity", "ledger.initial", "ledger.regressions", "introducedDefects (latent)", "escapedDefects (latent)"],
+      "effects": "Density 7 in this town is not a constant defect count. Different timing, identity, quality, breadth and revision exposure can change the population at risk. History bursts require a week."
+    },
+    {
+      "id": "testing-provenance", "class": "implicit",
+      "authority": ["src/engine/playbooks/testing.js", "src/engine/testing-model.js"],
+      "activation": "produceTestingDefects assigns newly indexed defects on engine-authored PRs an alpha author BOM with engine model and a keyed 0.42 shared-assumption fault probability.",
+      "parameters": ["testing.agentIndependence", "testing.requirementsQuality"],
+      "evidence": ["authorBom (latent)", "authorAssumptionFault (latent)", "implementationProvenance", "correlatedBlindSpot (latent)"],
+      "effects": "Even a human repair can inherit PR-level provenance. No independent sponsor/session identity follows from the engine tag. Correlation needs a test BOM too; this branch does not itself generate tests or prove shared error."
+    },
+    {
+      "id": "review-route", "class": "implicit",
+      "authority": ["src/engine/playbooks/review-path.js", "src/engine/playbooks/review-requirements.js", "src/engine/playbooks/simulation.js"],
+      "activation": "Absent an explicit route or response plan, path selects agentReviewRoute for engines and human for other authors; human and mixed impose a human minimum of one.",
+      "parameters": ["requiredReviewers", "agentReviewRoute", "work.requiredReviewers", "work.reviewRoute", "botDelayMinutes"],
+      "evidence": ["item.route", "item.humanGoal", "item.botState", "reviewLedger.requests", "reviewLedger.obligations"],
+      "effects": "With open, requiredReviewers is zero and the engine fallback is none. An unchanged repository minimum therefore need not mean equal human review demand. A bot comment is not a vote."
+    },
+    {
+      "id": "review-eligibility", "class": "implicit",
+      "authority": ["src/engine/playbooks/board.js", "src/engine/playbooks/review-requirements.js", "src/engine/playbooks/review-ledger.js"],
+      "activation": "eligible requires a current briefing for a cross-team resident author. A sponsored engine pull has no such person author. Contributors include the sponsor and latest fixer.",
+      "parameters": ["developers.team", "developers.skills", "meetings", "sharingPercent", "retentionHours"],
+      "evidence": ["reviewEligibility", "item.contributors", "team-briefing", "contributor-exclusion", "missing-qualification"],
+      "effects": "Switching author identity can enlarge the qualified pool even with identical staffing. Sponsors cannot approve their own delegated work. Eligibility does not imply availability or assignment."
+    },
+    {
+      "id": "review-quotation", "class": "implicit",
+      "authority": ["src/engine/playbooks/ai-trust.js", "src/engine/playbooks/review-quotation.js", "src/engine/playbooks/board.js", "src/engine/playbooks/attention.js"],
+      "activation": "Historical verification mode with AI trust, including M0, overrides work only for engine-authored reviews. The offer carries the selected minutes to assignment, including re-review.",
+      "parameters": ["aiTrust.reviewEffort", "aiTrust.verificationMinutes", "rule.model.workHours", "rule.model.workMinutes", "reviewCoins", "bonusCoins", "bonusAfterHours"],
+      "evidence": ["offer.expectedMinutes", "offer.verificationMinutes", "offer.size", "job.effort", "parts.rewardRate", "attempts[].quotation", "requestedInspectionHours"],
+      "effects": "Study H uses 15 productive minutes per size unit versus ordinary expected work at quotation and a 120/180/420-minute draw at assignment. Changing the policy affects ranking, willingness and dispatch as well as scrutiny."
+    },
+    {
+      "id": "review-service", "class": "shared",
+      "authority": ["src/engine/playbooks/attention.js", "src/engine/playbooks/reviewer-occupation.js", "src/engine/playbooks/reviewer-lifecycle.js", "src/engine/playbooks/review-ledger.js"],
+      "activation": "An assigned reviewer accumulates on-duty service until a verdict, interruption, supersession, withdrawal or cutoff.",
+      "parameters": ["rule.model.startDelayHours", "setupMinutes", "manualMinutes", "reviewThreshold", "workTransition", "developers.calendar"],
+      "evidence": ["reviewServiceOccupationHours", "reviewInspectionHours", "reviewHours", "reviewWaitingHours", "service.attempts", "reviewEvents"],
+      "effects": "Preparation, transit, recovery, validation and inspection consume different portions of a shift. A shorter quote does not fix elapsed service. Partial inspections need not yield verdicts; request waiting is not person time."
+    },
+    {
+      "id": "review-detection", "class": "shared",
+      "authority": ["src/engine/playbooks/simulation.js", "src/engine/playbooks/quality.js", "src/engine/playbooks/testing.js", "src/engine/testing-model.js", "public/cracktro/studies/adoption-quality.js"],
+      "activation": "At verdict, findDefects uses reviewer expertise, familiarity, revision size and effort. Testing can also evaluate manual and exploratory inspection on that work.",
+      "parameters": ["repair.thoroughness", "repair.toolingPercent", "coverage", "developers.familiarity", "testing.secondaryStrategies", "testing.exploratoryAllocation"],
+      "evidence": ["reviewLedger.events", "reviewDiscoveries", "inspectionDiscoveries", "confirmedDefects", "independentConfirmations", "exploratoryHours"],
+      "effects": "A time change can alter exposure, recognition, findings and requests for changes. Channels share defects and inspection time. A confirmation need not be a new discovery; approval does not establish correctness."
+    },
+    {
+      "id": "test-generation", "class": "control",
+      "authority": ["src/engine/playbooks/testing.js", "src/engine/testing-model.js"],
+      "activation": "stepTestingOrganization needs an investment or regression-protection decision and an eligible automated strategy for the agent pipeline.",
+      "parameters": ["testing.defaultStrategy", "testing.secondaryStrategies", "testing.agentIndependence", "testing.environmentFidelity", "testing.requirementsQuality"],
+      "evidence": ["testing.decisionsLog", "generatedCandidates", "testing.agenticLog", "automationHours", "testing.assets"],
+      "effects": "Historical traditional CI plus exploratory review does not imply generation. Compare independent specifications against the same generation strategy. Candidate creation, rejection, installation and useful coverage are different outcomes."
+    },
+    {
+      "id": "trust-learning", "class": "implicit",
+      "authority": ["src/engine/playbooks/ai-metrics.js", "src/engine/playbooks/ai-trust.js"],
+      "activation": "observeHead requires AI trust, an engine and a sponsor. Attributed original findings reach sponsor and detector; a clean verdict can credit the original head or assisted remediation. Scripted observations enter separately.",
+      "parameters": ["aiTrust.model", "aiTrust.visibility", "aiTrust.rates", "aiTrust.disposition", "aiTrust.halfLifeDays", "aiTrust.transfer", "aiTrust.sharing", "aiTrust.observations"],
+      "evidence": ["residents.events", "residents.beliefs", "residents.history", "trust", "distrust", "decisions.offers"],
+      "effects": "M0 skips learning, M1 freezes distrust and verification, M2 pools domains, M3 scopes by domain, M4 can relay one hop. Deduplicated evidence affects future choices, not actual quality. A benchmark updates reliability separately."
+    },
+    {
+      "id": "developer-feedback", "class": "implicit",
+      "authority": ["src/engine/playbooks/simulation.js", "src/engine/playbooks/organization.js", "src/engine/developer-model.js"],
+      "activation": "For profiled developers, release handles requested changes and accepted handles delivery. Resident authors receive independent confidence evidence; sponsors receive policy feedback instead.",
+      "parameters": ["developerModel", "aiTrust.weights.independentConfidence"],
+      "evidence": ["developerProfile.beliefs.personalConfidence", "developerProfile.beliefs.beliefEvidence", "parts.independentConfidence"],
+      "effects": "A rejection can reduce a manual author's confidence, and independent delivery can raise it. Sponsored acceptance has weaker policy evidence and no independent success credit. Personal confidence can feed later delegation bids."
+    },
+    {
+      "id": "agent-reliability-evidence", "class": "implicit",
+      "authority": ["src/engine/playbooks/testing.js", "src/engine/playbooks/testing-incidents.js", "src/engine/developer-model.js"],
+      "activation": "A newly published testing review finding or confirmed investigation on engine work can notify the observer and sponsor. Attributed incidents with an author BOM can notify recipients.",
+      "parameters": ["developerModel", "testing.defaultStrategy", "testing.secondaryStrategies"],
+      "evidence": ["confirmed-agent-defect", "developerProfile.beliefs.agentReliability", "incident.notifiedActors"],
+      "effects": "Updates a distinct developer belief, not the AI trust prior. Unobserved escapes do not by themselves provide individual evidence."
+    },
+    {
+      "id": "relationships-and-reputation", "class": "implicit",
+      "authority": ["src/engine/playbooks/board.js", "src/engine/playbooks/relationships.js", "src/engine/playbooks/organization.js", "src/engine/playbooks/reputation.js"],
+      "activation": "Review pricing uses the engine rather than a human buddy/team author. Verdicts connect reviewer to producer and author or sponsor to reviewer. Delivery and reliability evidence credits the producer.",
+      "parameters": ["developers.buddies", "developers.team", "organization.social", "organization.relationshipDays", "organization.reputation", "rule.stewardship.prefer"],
+      "evidence": ["parts.relationship", "actor.edges", "actor.evidence", "parts.stewardship"],
+      "effects": "Changes rapport, public standing and potential future selection. Agent-edge trust reads the observer's AI belief rather than learning it again. Engine actors are not employed reviewers."
+    },
+    {
+      "id": "activity-and-learning", "class": "implicit",
+      "authority": ["src/engine/playbooks/simulation.js", "src/engine/developer-model.js", "src/engine/playbooks/study-observations.js"],
+      "activation": "Valid completed agent jobs use the owner's strategy or delegator and steering phases. Other completed tasks use manual, even for an adopter.",
+      "parameters": ["developerModel", "developers.interactionStrategy", "developers.learningAlternative", "developers.learningRate", "developers.forgettingRateDaily"],
+      "evidence": ["developerProfile.history", "developerProfile.activityHours", "developerProfile.roleActivityHours", "cognitiveParticipation"],
+      "effects": "Machine edits get zero human participation even under a manual label. Human briefing, clarification and verification supply practice with strategy-specific engagement. This can change capability and later manual productivity. Cancelled effort is not completion learning."
+    },
+    {
+      "id": "component-knowledge", "class": "implicit",
+      "authority": ["src/engine/playbooks/knowledge.js", "src/engine/playbooks/organization.js", "src/engine/playbooks/simulation.js", "src/engine/playbooks/attention.js"],
+      "activation": "With knowledge enabled, opening and landing credit the author or sponsor; landing also credits the engine. Shared reports skip the human author, not necessarily a sponsor.",
+      "parameters": ["organization.knowledge", "organization.memory", "organization.aiRetrieval", "organization.humanRetrieval", "organization.learningPercent", "organization.halfLifeDays", "organization.obsoletePercent"],
+      "evidence": ["actor.origin", "actor.skills", "component.sources", "parts.experience"],
+      "effects": "Engine retrieval skips discussion and respects restricted decisions. Component familiarity, profile activity and AI trust remain different states. Delegation neither removes all sponsor practice nor gives the engine a human developer profile."
+    },
+    {
+      "id": "repair-selection", "class": "shared",
+      "authority": ["src/engine/playbooks/board.js", "src/engine/playbooks/simulation.js"],
+      "activation": "repairFacts and repairPlan act on known findings, failing checks or requested changes through an assigned repair rule.",
+      "parameters": ["rule.action.policy", "repair.budgetMinutes", "repair.iterationBudget", "repair.transferMinutes", "developers.familiarity"],
+      "evidence": ["repair.requestedAt", "offer.policy", "offer.familiarity", "offer.estimateMinutes", "offer.replacementMinutes", "repairHours"],
+      "effects": "Owner familiarity includes the sponsor; replacement estimates use implementation time. Different discoveries, flow and staffing change rework. The default adaptive rule does not outsource repairs on an agent pull."
+    },
+    {
+      "id": "assisted-repair", "class": "implicit",
+      "authority": ["src/engine/playbooks/board.js", "src/engine/playbooks/attention.js", "src/engine/playbooks/quality.js", "src/engine/playbooks/testing-verification.js"],
+      "activation": "Only an explicit agent repair rule with eligible blocking work, coverage, a free session and no conflicting CI selects assisted work in the playbook path.",
+      "parameters": ["rule.action.policy", "repair.agentCoverage", "repair.agentSpeed", "repair.agentQuality", "repair.agentCost", "developers.sessionLimit"],
+      "evidence": ["repair.attempts[].assisted", "repair.agentSeconds", "repair.humanSeconds", "item.agentRevision", "stats.tokenCost"],
+      "effects": "Selecting assistance invokes steering, forced tests and agent speed, quality and cost in place of human correction assumptions. Assisted outcomes do not update the fixer's personal repair belief. No clarification draw is used."
+    },
+    {
+      "id": "revision-and-reverification", "class": "shared",
+      "authority": ["src/engine/playbooks/quality.js", "src/engine/playbooks/simulation.js", "src/engine/playbooks/testing-verification.js"],
+      "activation": "publishRepair and revise supersede the prior review, sample repair success and regressions, clear votes, record contributors and open a new head.",
+      "parameters": ["repair.repairQuality", "repair.defectDensity", "coverage", "data.runs[].workflow"],
+      "evidence": ["repair.attempts", "obligationSuperseded", "repairVerificationOutcomes", "pendingVerifications", "independentConfirmations"],
+      "effects": "A revision may require new CI and reviews. Testing verification requires an independent actor, applicable context and target coverage. Pending verification is censored, not a pass or failure."
+    },
+    {
+      "id": "inference-and-payroll", "class": "implicit",
+      "authority": ["src/engine/playbooks/attention.js", "src/engine/playbooks/simulation.js", "src/engine/playbooks/ai-metrics.js", "src/engine/playbooks/study-observations.js"],
+      "activation": "agentPhase charges a cold completion call and another call after session CI when present, warm below five minutes. Valid reviews on engine PRs are tagged as verification payroll.",
+      "parameters": ["repair.agentCost", "weeklyCoins", "reviewCoins", "repairCoins", "bonusCoins", "bonusAfterHours"],
+      "evidence": ["stats.calls", "stats.cacheReads", "stats.cacheWrites", "stats.tokenCost", "inferenceCost", "economy.verificationPayroll", "economy.reworkPayroll"],
+      "effects": "Native inference cost divides normalized token cost by 100000. Verification and rework pay are subsets of payroll, the latter for all repairs. AI net subtracts payroll, inference and ten units per defective merge from team value."
+    },
+    {
+      "id": "testing-economics", "class": "shared",
+      "authority": ["src/engine/playbooks/testing.js", "src/engine/playbooks/testing-incidents.js", "src/engine/playbooks/testing-observations.js", "public/cracktro/studies/adoption-economics.js"],
+      "activation": "Testing records priced inspection, asset work, CI, investigations, repairs, generation and escapes when those events occur.",
+      "parameters": ["testing.hourlyEngineeringCost", "testing.environmentHourlyCost", "testing.runnerCostPerMinute", "testing.escapeValuationPolicy"],
+      "evidence": ["qualityEconomicReconciliation", "totalExpenditureUsd", "expenditurePerCleanMergeUsd", "economics.valuation", "economics.reconciliation", "costPerCleanMergeUsd"],
+      "effects": "Visible testing expenditure differs from the new modeled cost of scheduled labor, runner service, agent inference and incidents. Review and repair labor are payroll subsets. Hidden modeled liabilities are not realized incidents. Zero clean deliveries leave both ratios undefined; neither measures cash savings."
+    },
+    {
+      "id": "human-accounting", "class": "measurement",
+      "authority": ["src/engine/playbooks/human-accounting.js", "src/engine/playbooks/attention.js", "src/engine/playbooks/supervision.js"],
+      "activation": "For each scheduled interval, classify human work separately from concurrent autonomous sessions and CI.",
+      "parameters": ["developers.calendar", "workTransition"],
+      "evidence": ["implementationHours", "delegationHours", "supervisionHours", "idleWithActiveSessionsHours", "agentHours", "accountingResidualHours"],
+      "effects": "Briefing counts as delegation, answer and verify as supervision, with transit and reconstruction attributed separately. Implementation hours per submission can fall simply because the numerator excludes machine execution while the denominator includes its deliveries."
+    },
+    {
+      "id": "review-queue-observation", "class": "measurement",
+      "authority": ["src/engine/playbooks/review-queue-measurement.js", "src/engine/playbooks/review-ledger.js", "src/engine/playbooks/study-observations.js"],
+      "activation": "At cutoff distinguish open pulls, engine drafts and managed engine pulls without a human verdict on this head. Enrollment precedes readiness.",
+      "parameters": [],
+      "evidence": ["openPulls", "agentDrafts", "agentUnreviewed", "legacyAIBacklog", "readyRevisions", "readyObligations", "obligationEnd"],
+      "effects": "Legacy backlog counts open enrolled heads of either origin still needing review, with checks permitting merge, no CI, pull job or repair blocker. It does not check every reviewer-specific condition. Revisions and approval seats are separate denominators."
+    },
+    {
+      "id": "adoption-observation", "class": "measurement",
+      "authority": ["src/engine/playbooks/ai-metrics.js", "public/cracktro/studies/ai-trust-town.js", "public/cracktro/studies/developer-town.js", "public/cracktro/studies/convergence-verification.js"],
+      "activation": "recordChoice tracks comparable alternatives and actual picks. recordSubmission links delegations to pulls. observeHead marks a linked choice verified on its first human verdict, including requested changes.",
+      "parameters": ["aiTrust.mandatoryDays", "horizonDays"],
+      "evidence": ["choices", "opportunities", "activeAdopters", "delegations", "agentSubmissions", "verified", "reliance"],
+      "effects": "Trust observations count eligible choices; developer snapshots count completed, abandoned, active and CI-waiting sessions. Convergence counts distinct Copilot pulls in revision receipts. Reliance uses an evaluation-only first-output join, not a score input."
+    }
+  ],
+  "limitations": [
+    "This is a static causal-path audit, not a count of executed branches. Optional paths such as architecture, assisted repair, social transmission, push CI or generated tests need separate exposure evidence.",
+    "Shared seeds and issue tapes do not freeze jobs, keys, submitted heads, reviewers, defect populations or censoring. Historical packed arms estimate policy contrasts, not a producer-only effect.",
+    "Human occupation, overlapping agent execution, reviewer service, cognitive participation, request waiting and testing estimates cannot be summed into one capacity measure. Legacy AI backlog is not all open PRs or a dispatchable queue.",
+    "Synthetic rules are not calibrated field estimates. Missing evidence is not zero exposure. The inventory introduces no simulation behavior and is not a second parameter registry."
+  ]
+}

@@ -5,12 +5,13 @@ import { rapport } from "./relationships.js";
 import { preferenceFor } from "./organization.js";
 import { DAY, HOUR, WEEK, STEERING, URGENCY, competency, developer, localChecks, protectedPull, sizeOf } from "./settings.js";
 import { productScore } from "./product.js";
-import { aiTerms, REVIEW_EFFORT } from "./ai-trust.js";
+import { aiTerms } from "./ai-trust.js";
 import { supervisionDemand } from "./supervision.js";
 import { threshold } from "./townbyte.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
-import { architectureEvidence, architectureGate, reviewEffort } from "./architecture.js";
+import { architectureEvidence, architectureGate } from "./architecture.js";
+import { quoteReview } from "./review-quotation.js";
 import { activities } from "../software/graph.js";
 import { isEpic, planningBlocker } from "./planning.js";
 import { agentJob, coding, inCoding, localMinutes } from "./coding.js";
@@ -224,16 +225,19 @@ function price(ctx, d, binding, rule, p, preference, plan, forecast) {
   const action = rule.action.id, { config } = ctx;
   const review = action === "review", triage = action === "investigate", agent = agentJob({ action, assisted: plan?.assisted });
   const e = ctx.model.byId.get(p.id);
-  const group = seat(action, p.id), size = review ? sizeOf(p.revision > 0 && p.lastSize != null ? { size: p.lastSize } : e) : 1;
+  const group = seat(action, p.id);
   const epoch = triage ? p.alert.episode : p.episode;
   const key = [ctx.seed, d.id, group, epoch, triage ? "" : p.head, e.repo || ctx.model.name];
   const pay = review ? config.reviewCoins + (ctx.now - p.opened >= config.bonusAfterHours * HOUR ? config.bonusCoins : 0) :
     action === "repair" && !plan.abandon ? config.repairCoins : action === "code" ? config.codeCoins : 0;
   const model = rule.model;
-  const verificationMinutes = review && p.identity?.engine && config.aiTrust &&
-    (config.aiTrust.reviewEffort ?? REVIEW_EFFORT.default) === "verification" && config.aiTrust.verificationMinutes;
+  const design = rule.action.architecture;
+  const architecture = forecast ?? (ctx.architecture && ["code", "delegate", "review"].includes(action) &&
+    architectureEvidence(ctx, p, d, action, design));
+  const reviewQuote = review && quoteReview(ctx, p, e, model, architecture);
+  const size = review ? reviewQuote.size : 1;
   const delay = expected(minutes(model, "startDelay"));
-  const work = verificationMinutes ? verificationMinutes * 100 : expected(minutes(model, "work"));
+  const work = review ? reviewQuote.expectedMinutes100 : expected(minutes(model, "work"));
   const steering = STEERING[d.proficiency];
   const checks = agent ? "test" : coding(action) ? preference : null;
   const overhead = triage ? 0 : config.setupMinutes + (coding(action) ? localMinutes(checks) : 0) +
@@ -241,13 +245,9 @@ function price(ctx, d, binding, rule, p, preference, plan, forecast) {
   const strategy = (action === "delegate" || action === "code") && ctx.model.debt ?
     rule.action.strategy ?? e.work?.strategy ?? ctx.model.debt.config.strategy : null;
   const estimate = strategy && quoteDebt(ctx.model.debt, e, p.regions, Math.round(work / 100), { strategy, skill: competency(d, p.domain) });
-  const design = rule.action.architecture;
-  const architecture = forecast ?? (ctx.architecture && ["code", "delegate", "review"].includes(action) &&
-    architectureEvidence(ctx, p, d, action, design));
   const exploration = design?.activities?.reduce((n, step) => n + activities[step], 0) ?? 0;
-  const architectureMinutes = architecture ? review ? reviewEffort(p) :
-    exploration + (design?.adapt === "none" ? 0 : architecture.minutes) : 0;
-  const effort = plan?.workMinutes > 0 ? Math.round(plan.workMinutes * 100) : work * size;
+  const architectureMinutes = architecture && !review ? exploration + (design?.adapt === "none" ? 0 : architecture.minutes) : 0;
+  const effort = plan?.workMinutes > 0 ? Math.round(plan.workMinutes * 100) : work;
   const conflict = review || plan ? conflictMinutes(p) : 0;
   const transfer = plan?.escalate ? config.repair.transferMinutes : 0;
   const job = { owner: d.id, action, target: p.id, ...plan };
@@ -285,7 +285,8 @@ function price(ctx, d, binding, rule, p, preference, plan, forecast) {
   const numerator = Object.values(parts).reduce((sum, n) => sum + n, 0) * expectedMinutes100 + 60000 * pay;
   return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
     ...(architecture && { architecture, ...(design && { design }) }),
-    ...(verificationMinutes && { verificationMinutes }),
+    ...(reviewQuote && { reviewQuote }),
+    ...(reviewQuote && reviewQuote.overrideMinutes != null && { verificationMinutes: reviewQuote.overrideMinutes }),
     ...(rule.stewardship && { stewardship: rule.stewardship }),
     ...plan,
     focus: rule.action.focus, assignment: rule.action.assignment, request: null,

@@ -12,7 +12,7 @@ import { reconcileEconomics } from "./economic-accounting.js";
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
-function nativeRun(panel, fixedDemand = true, study = null, variant = null) {
+export function nativeRun(panel, fixedDemand = true, study = null, variant = null) {
   const { seed, rows, calendar, cutoff, requested } = panel;
   const reviewers = variant?.reviewers ?? ["eli", "bea"].slice(0, requested.reviewers);
   const people = ["author", ...reviewers].map(id => ({ id, avatar: "mona", script: "idle" }));

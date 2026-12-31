@@ -7,13 +7,20 @@ export function observeReviewerService(world, reviewers, membership, options = {
   const occupation = reviewerOccupation(reviewers, membership);
   const lifecycle = reviewerLifecycle();
   const exposure = {};
+  let comprehensionSeconds = 0;
   world.playbooks.observeReviewerStudy({
-    ...options, human: occupation.human, service: occupation.service,
+    ...options, service: occupation.service,
+    human(row) {
+      if (row.steeringPhase === "verify") comprehensionSeconds += row.elapsedSeconds;
+      occupation.human(row);
+    },
+    ...(options.quotation && { quotations: new WeakMap() }),
     reviewStage: lifecycle.reviewStage, reviewWork: lifecycle.reviewWork, reviewCancelled: lifecycle.reviewCancelled,
     exposure(key) { exposure[key] = (exposure[key] ?? 0) + 1; },
   });
   return (human, ledger) => ({
     ...occupation.finish(human, ledger), attempts: lifecycle.finish(ledger), exposure,
+    ...(options.quotation && { comprehensionSeconds }),
   });
 }
 

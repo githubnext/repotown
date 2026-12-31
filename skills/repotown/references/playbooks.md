@@ -549,6 +549,15 @@ For a custom Developer Assistance Productivity study, set `"reviewEffort":
 "baseline"` in the relevant arm configuration; leave the original recipe
 unchanged when comparing it with a separately configured counterfactual.
 
+In `./repotown studies describe agent-adoption-verification`,
+`"fixed"` prices either origin at `verificationMinutes` per size unit,
+`"matched"` samples by common task and revision, and `"risk-based"` doubles
+the fixed rate once for security, conflict or re-review. `"legacy"` aliases
+`"verification"`. Neither a price nor a completed inspection guarantees a finding.
+Set a developer's `testingParticipation: false` to exclude organizational
+testing decisions and manual/exploratory sessions, not ordinary inspection
+findings or validation overhead. Repair remains a separate playbook assignment.
+
 ### Post to chat
 
 Open **Post a message in chat**, choose a **Message template** in Rules and save.

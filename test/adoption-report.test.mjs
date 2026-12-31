@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { adoptionObservation } from "../public/cracktro/studies/adoption-trial.js";
+import { resolveStudy } from "../public/studies.js";
+import { adoptionReport } from "../src/engine/adoption-report.js";
+import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
+import { compareStudyArms } from "../src/engine/study-semantics.js";
+import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
+import { createStudiesService } from "../src/studies/api.mjs";
+import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
+
+const seed = 2701;
+const template = "agent-adoption-verification";
+
+function summarize({ entry, design }, trials) {
+  return reduceStudyResults({
+    studyId: entry.id, templateId: template, title: entry.title, question: entry.question, executionStatus: "completed",
+    armNames: Object.keys(design.arms), referenceArm: "A", seeds: design.seeds, metricsMeta: buildMetricsMetadata(entry), trials,
+  });
+}
+
+test("Clover and the host use the same audited pilot contrasts, including reverse and partial views", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "adoption-report-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd });
+  const study = await resolveStudy(template);
+  const { runId, trials, results } = await service.run(template, { jobs: 2 });
+  const effect = results.adoption.metrics.cleanMerges.effects["C-A"];
+  const clover = compareStudyArms(study, trials, { metrics: ["cleanMerges"] });
+  const clean = clover.comparisons.find(c => c.candidateArm === "C").metrics[0];
+  assert.deepEqual(clean.pairedCi95, effect.ci95);
+  assert.equal(clean.decision.status, "inconclusive");
+  const reverse = await service.compare(runId, "A", { referenceArm: "C", metrics: ["cleanMerges"] });
+  assert.deepEqual(reverse.comparisons[0].metrics.cleanMerges.ci95, [-effect.ci95[1], -effect.ci95[0]]);
+  assert.ok("adoption" in reverse);
+  assert.deepEqual(Object.keys(reverse.adoption.metrics), ["cleanMerges"]);
+  const partial = trials.filter(r => ["A", "B"].includes(r.arm));
+  assert.equal(summarize(study, partial).comparisons[0].metrics.cleanMerges.ci95, null);
+  const incomplete = compareStudyArms(study, partial).comparisons[0].metrics[0];
+  assert.equal(incomplete.pairedCi95, null);
+  assert.equal(incomplete.decision.status, "abstain");
+
+  const filtered = await service.results(runId, { metric: "verdicts", includeTrials: true, limit: 1 });
+  assert.deepEqual(Object.keys(filtered.adoption.metrics), ["verdicts"]);
+  assert.deepEqual(boundPayloadSize(filtered).payload.trials, trials.slice(0, 1));
+  const page = await service.results(runId, { includeTrials: true, offset: 2 });
+  for (const response of [page, { runId, results }, await service.compare(runId)]) {
+    const { payload, text } = boundPayloadSize(response);
+    assert.ok(Buffer.byteLength(text) <= MAX_MCP_RESPONSE_BYTES);
+    const report = (payload.results ?? payload).adoption;
+    assert.equal(report.truncated, true);
+    assert.deepEqual(report.metrics.cleanMerges.effects["C-A"].ci95, effect.ci95);
+    if (response === page) {
+      assert.ok(payload.trials.length > 0);
+      assert.deepEqual(payload.trials, trials.slice(2, 2 + payload.trials.length));
+      assert.equal(payload.trialsPagination.limit, payload.trials.length);
+      assert.equal(payload.trialsPagination.hasMore, true);
+    }
+  }
+  assert.throws(() => boundPayloadSize({ trials: filtered.trials }, 512), /response limit/);
+});
+
+test("review-ready selects observable service outcomes and counts actual verdict pairs", async () => {
+  const spec = { id: "ready-test", template, seeds: [seed], arms: Object.fromEntries([..."ACEG"].map((arm, i) =>
+    [arm, { mask: 2 * i, panel: "review-ready" }])) };
+  const study = await resolveStudy(spec);
+  const definition = await createStudiesService().describe(spec);
+  assert.equal(definition.hypotheses[0].primaryMetric, "verdicts");
+  assert.deepEqual(definition.metrics.items.map(m => m.name), study.entry.metrics);
+  assert.ok(!study.entry.metrics.includes("cleanMerges"));
+  const rows = Object.entries(spec.arms).map(([arm, config]) => trial(arm, config));
+  const summary = summarize(study, rows);
+  assert.equal(summary.scientificOutcome.primaryMetric, "verdicts");
+  assert.equal(summary.scientificOutcome.observedPairedSeeds, 1);
+  assert.equal(compareStudyArms(study, rows).comparisons[0].primaryMetric, "verdicts");
+});
+
+function trial(arm, settings) {
+  const config = { mask: arms.indexOf(arm), ...settings };
+  const row = adoptionObservation(seed, config);
+  return { seed, arm, config, state: { verdicts: row.values.verdicts, evidence: JSON.stringify(row) } };
+}
+
+test("native guarded block separates origin and effort and rejects corrupted receipts", () => {
+  const rows = [...arms].map(arm => trial(arm));
+  const report = () => adoptionReport(rows, [seed], [...arms]);
+  assert.equal(report().status, "descriptive");
+  const receipts = rows.map(r => JSON.parse(r.state.evidence));
+  assert.ok(receipts.every(r => r.revisions.every(rev => rev.obligations.length === 1)));
+  assert.ok(receipts[1].exercised.agentAttempts > 0);
+  assert.ok(receipts[1].attempts.every(a => a.quotation.overrideMinutes === null));
+  assert.ok(receipts[2].exercised.manualAttempts > 0);
+  assert.ok(receipts[2].attempts.every(a => a.quotation.overrideMinutes === 15));
+  for (const corrupt of [
+    r => r.attempts[0].quotation.minutes++,
+    r => r.attempts[0].approvalSeats++,
+    r => r.attempts[0].requestKey = "missing",
+    r => r.values.inspectionPerCompletedSize = 50,
+    r => r.values.inspectionPerReadyObligation = 50,
+    r => r.effective.reviewerTeams.eli = "wrong",
+    r => r.inputs.weeklyCoins++,
+    r => r.tasks.claims[0].action = "delegate",
+    r => r.quality.censoring.openDefects++,
+    r => r.economics.journal.currencies.coin.expenditure++,
+  ]) {
+    const changed = structuredClone(receipts[0]);
+    corrupt(changed);
+    rows[0].state.evidence = JSON.stringify(changed);
+    assert.throws(report, /Invalid realized|Unmatched adoption|Unreconciled/);
+  }
+});
+
+test("cross-training accepts native reviewer order; fixed replay supports service comparisons only", () => {
+  const row = trial("A", { staffing: "cross-trained" });
+  assert.equal(adoptionReport([row], [seed], ["A"]).status, "unsupported");
+  const cells = [..."ACEG"];
+  const replay = adoptionReport(cells.map(arm => trial(arm, { panel: "review-ready" })), [seed], cells);
+  assert.equal(replay.status, "descriptive");
+  assert.ok("metrics" in replay);
+  assert.equal(replay.metrics.verdicts.effects["C-A"].nPairs, 1);
+  assert.equal(replay.metrics.cleanMerges, undefined);
+  assert.throws(() => validateDesign({ B: { mask: 1, panel: "review-ready" } }), /Review-ready/);
+  assert.throws(() => validateDesign(Object.fromEntries(cells.map((arm, i) =>
+    [arm, { mask: 2 * i, panel: "review-ready", reviewEffort: i % 2 ? "risk-based" : "fixed" }]))), /Inactive/);
+  assert.throws(() => validateDesign(Object.fromEntries([...arms].map((arm, mask) =>
+    [arm, { mask, reviewEffort: "baseline" }]))), /Inactive/);
+});

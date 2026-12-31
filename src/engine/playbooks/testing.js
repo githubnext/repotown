@@ -12,7 +12,7 @@ export {
   inspectActorQualityBeliefs, inspectTestingCheck, inspectTestingDefect, inspectTestingEvidence, qualitySummary, testingSnapshot,
 } from "./testing-observations.js";
 import { knowledge } from "./knowledge.js";
-import { appendNativeDefectEvidence, recordDefectDiscovery } from "./quality.js";
+import { appendNativeDefectEvidence, generationKey, recordDefectDiscovery } from "./quality.js";
 import { competency, developer } from "./settings.js";
 import {
   MAX_ACTIVITY_RECEIPTS, MAX_CHECK_LOG, MAX_SETTLED_DEFECTS, effectiveReleasePressure, ensureTestingPopulationState,
@@ -327,6 +327,7 @@ export function produceTestingDefects(ctx, p) {
   syncTestingRepairAttempts(t, p);
   const authorIsAgent = Boolean(p.identity?.engine);
   const authorBom = authorIsAgent ? createAgentTestingBom("alpha", { model: p.identity.engine }) : null;
+  const source = generationKey(ctx, p);
   const rows = [...nativeBugs.values()].map((bug, idx) => {
     const identity = bug.identity;
     const existing = prior.get(identity.defectId);
@@ -344,9 +345,9 @@ export function produceTestingDefects(ctx, p) {
       t.introducedDefectIds.add(key);
       t.population.introduced++;
     }
-    const category = defectCategoryForBug(bug, ctx.seed, p.key, idx);
+    const category = defectCategoryForBug(bug, ctx.seed, source, idx);
     const severity = bug.blocking ? 0.8 : 0.45;
-    const authorAssumptionFault = authorIsAgent && uniform("testing:shared-agent", ctx.seed, p.key, idx) < 0.42;
+    const authorAssumptionFault = authorIsAgent && source === p.key && uniform("testing:shared-agent", ctx.seed, source, idx) < 0.42;
     const created = createLatentDefect({
       seed: ctx.seed,
       id: identity.defectId,
@@ -370,12 +371,12 @@ export function produceTestingDefects(ctx, p) {
         category,
         regression: Boolean(bug.regression || bug.origin > 0 || identity.parentDefectId),
         affectedComponents: identity.affectedComponents,
-        reproducibility: clamp01(0.45 + 0.45 * uniform("testing:repro", ctx.seed, p.key, idx)),
-        observability: clamp01(0.4 + 0.45 * uniform("testing:obs", ctx.seed, p.key, idx)),
-        triggerComplexity: clamp01(0.25 + 0.55 * uniform("testing:trig", ctx.seed, p.key, idx)),
-        domainKnowledgeRequired: clamp01(0.2 + 0.6 * uniform("testing:dom", ctx.seed, p.key, idx)),
+        reproducibility: clamp01(0.45 + 0.45 * uniform("testing:repro", ctx.seed, source, idx)),
+        observability: clamp01(0.4 + 0.45 * uniform("testing:obs", ctx.seed, source, idx)),
+        triggerComplexity: clamp01(0.25 + 0.55 * uniform("testing:trig", ctx.seed, source, idx)),
+        domainKnowledgeRequired: clamp01(0.2 + 0.6 * uniform("testing:dom", ctx.seed, source, idx)),
         specificationAmbiguity: clamp01(
-          (1 - ctx.config.testing.requirementsQuality) * (0.5 + 0.5 * uniform("testing:amb", ctx.seed, p.key, idx))
+          (1 - ctx.config.testing.requirementsQuality) * (0.5 + 0.5 * uniform("testing:amb", ctx.seed, source, idx))
         ),
       },
     });
@@ -648,12 +649,25 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
 
   const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
   const defects = t.defects.get(p.key) ?? [];
-  const channels = Number(manualHours > 0 && Boolean(manual)) + Number(expHours > 0);
+  const channels = dev.testingParticipation === false ? 0 : Number(manualHours > 0 && Boolean(manual)) + Number(expHours > 0);
   for (const d of defects) {
     const bug = resolveNativeDefect(d, nativeBugs);
     checkEvidenceCapacity(d, channels + Number(Boolean(bug.found) && d.confirmedAt == null));
     checkEvidenceCapacity(bug, channels);
   }
+  // Preserve findings from native code inspection even without a testing session.
+  for (const d of defects) {
+    const bug = resolveNativeDefect(d, nativeBugs);
+    if (bug.found && d.confirmedAt == null) recordTestingEvidence(d, {
+      strategy: bug.found === "review" ? "code-review" : "workflow",
+      actor: bug.detectedBy ?? reviewerId,
+      channel: bug.found === "review" ? "review" : "automated",
+      checkId: `review:${sessionId}`,
+      observedAt: ctx.now,
+      confirmedAt: ctx.now,
+    });
+  }
+  if (dev.testingParticipation === false) return false;
   t.evaluatedReviewSessions.push(receipt);
   t.evaluatedReviewSessionSet.add(receipt);
   t.stats.engineeringHours += hours;
@@ -673,17 +687,6 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     },
   );
 
-  for (const d of defects) {
-    const bug = resolveNativeDefect(d, nativeBugs);
-    if (bug.found && d.confirmedAt == null) recordTestingEvidence(d, {
-      strategy: bug.found === "review" ? "code-review" : "workflow",
-      actor: bug.detectedBy ?? reviewerId,
-      channel: bug.found === "review" ? "review" : "automated",
-      checkId: `review:${sessionId}`,
-      observedAt: ctx.now,
-      confirmedAt: ctx.now,
-    });
-  }
   if (!hours) return false;
 
   let belief = t.beliefs.get(reviewerId);
@@ -1185,6 +1188,7 @@ export function stepTestingOrganization(ctx) {
   const pressure = effectiveReleasePressure(ctx);
 
   for (const id of ctx.roster()) {
+    if (ctx.config.developers?.[id]?.testingParticipation === false) continue;
     let belief = t.beliefs.get(id);
     if (!belief) {
       belief = createTestingBeliefState();

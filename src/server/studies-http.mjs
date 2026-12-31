@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  catalog, shareLink, studyHistoricalDoc, studyId, studyLink, studyValue,
+  catalog, shareLink, studyEntryForDesign, studyHistoricalDoc, studyId, studyLink, studyValue,
 } from "../../public/studies.js";
 import {
   compareStudyArms, DECISION_META, explainStudyResult, metricDefinition, summarizeStudyRun,
@@ -53,7 +53,8 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
       const missingPairs = m?.missingPairs ?? 0;
       /** @type {keyof typeof DECISION_META} */
       let mStatus = "inconclusive";
-      if (direction === "neutral") mStatus = "abstain";
+      if (canonicalResults.adoption) mStatus = m?.ci95 ? "inconclusive" : "abstain";
+      else if (direction === "neutral") mStatus = "abstain";
       else if (nPaired < 4 || !m?.ci95) mStatus = "insufficient-evidence";
       else if (m.directionallySupported) mStatus = "supported";
       else if (m.directionallyRegressed) mStatus = "rejected";
@@ -78,7 +79,7 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
       ? sci.primaryMetric
       : (metrics[0] ?? null);
     const primaryEntry = metricEntries.find(x => x.metric === primaryMetric) ?? metricEntries[0];
-    const armDecisionMeta = sci.endpoints || comp.candidateArm === sci.bestCandidateArm
+    const armDecisionMeta = canonicalResults.adoption || sci.endpoints || comp.candidateArm === sci.bestCandidateArm
       ? overallDecisionMeta
       : (DECISION_META[/** @type {keyof typeof DECISION_META} */ (primaryEntry?.decisionStatus ?? "abstain")] ?? overallDecisionMeta);
 
@@ -146,7 +147,7 @@ export function buildStudyCardPayload(study, {
 
   let formattedArmSummaries;
   if (rows.length > 0) {
-    const summarized = summarizeStudyRun(study, rows, { allowPartial: true, metrics });
+    const summarized = comp?.arms ?? summarizeStudyRun(study, rows, { allowPartial: true, metrics });
     formattedArmSummaries = summarized.map(a => ({
       arm: a.arm,
       completedSeeds: a.completedSeeds,
@@ -429,7 +430,7 @@ export function createStudiesBackend({
     );
     const totalTrials = def.design?.totalTrials ?? (Object.keys(design.arms).length * design.seeds.length);
     return {
-      entry,
+      entry: studyEntryForDesign(entry, design.arms),
       spec: portableSpec,
       design,
       runs: Array.from({ length: totalTrials }),
@@ -456,7 +457,7 @@ export function createStudiesBackend({
       : catalogEntry;
     const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
     const study = {
-      entry,
+      entry: studyEntryForDesign(entry, manifest.design.arms),
       spec: portableSpec,
       design: manifest.design,
       runs: manifest.trialsPlan ?? [],

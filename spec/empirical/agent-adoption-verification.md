@@ -1,0 +1,180 @@
+# Agent adoption and verification — ODD, protocol 1
+
+## Overview
+
+**Purpose.** Does access plus delegation improve clean delivery when both
+origins face the same review policy? Flat or lower paired clean merges
+contradict an unconditional benefit. More submissions alone are not success.
+Keep [Study H](verification-paradox.md) and the [bundled spatial comparison](cross-model-convergence.md)
+as regression controls; do not pool them with this experiment.
+
+**Entities, state and scales.** Four authors, two independent reviewers
+and optionally two more work in one native repository with two runner
+slots. A revision can create multiple approval obligations and several
+inspection attempts. Count a merge once. Person-hours, request-hours,
+execution-hours and dollars are different measures.
+
+**Processes and scheduling.** Start at 09:00 without warm-up. Admit one
+keyed maintenance issue per author before each of four native days. Run
+the existing scheduler, calendars, code/delegation, test, review and repair
+rules. Stop at the fourth boundary, not when queues drain. Retain partial
+service, unfinished issues and pending verifications. The three panels
+answer different questions:
+
+* **Matched** (primary): identical sixteen issues, not identical submissions.
+* **Endogenous**: same initial input; a submitting author can pull another
+  keyed task at the next daily boundary. Subsequent admissions are outcomes.
+* **Review-ready**: eight identical convergence revisions at 09:00, one
+  six-hour shift in a week. The primary endpoint is completed verdicts, not
+  approvals. Compare service only, never adoption, defect production or ROI.
+  Fixed versus risk-based pricing is inactive here: none of these initial
+  maintenance revisions triggers a risk adjustment.
+
+## Design concepts
+
+**Decisions and emergence.** Access enables delegation, not universal use.
+Preserve the same perceived 15-minute cost even under sampled verification.
+Quote changes can alter dispatch. Inspection, detection, trust, rework,
+testing decisions and idle time remain endogenous. A short quote does not
+establish comprehension or verification. Only observers can see latent
+truth. Remote work uses scientific transitions, not map distances.
+
+## Details
+
+**Initialization.** A/C/E/G are manual and B/D/F/H enable delegation.
+Use `guarded`: exactly one independent approval per revision for both
+origins. A pre-replication audit found that the first diagnostic pilot
+using `open` could request two approvals for agents. Exclude that run
+from sizing; retain `open` only as an explicitly bundled sensitivity.
+A/B/E/F sample the human review distribution and C/D/G/H use 15 productive
+minutes per size unit, before architectural adjustments, for either origin.
+E–H purchase two additional review-only peers. Keep existing repair and
+testing assignments; contrast shared responsibilities separately.
+
+**Inputs.** Synthetic seeded skills, domains and issue identities from
+[AI trust](../../public/cracktro/studies/ai-trust-town.js); no enterprise
+calibration. Pair by seed and exact exogenous inputs, not the display hash.
+Draws keyed by realized identities may diverge after dispatch. Keep
+7,19,41,73,101,137,163,223 for regression only. Pilot 2701–2704 estimates
+paired clean-merge variance; use the largest variance across the six simple
+contrasts and three interactions to plan a disjoint replication starting at
+3701. Target one merge half-width with Bonferroni normal planning across
+nine contrasts (2.78 standard errors); minimum eight, cap sixteen for the
+initial publication. Report the uncapped requirement. A capped run below
+target is exploratory, not evidence of equivalence.
+
+**Submodels and analysis.** [Recipe](../../public/cracktro/studies/agent-adoption-verification.json)
+and [worker](../../public/cracktro/studies/agent-adoption-verification.js).
+Compute B−A, D−C, C−A, D−B, F−B, E−A, (D−C)−(B−A),
+(F−E)−(B−A) and ((H−G)−(F−E))−((D−C)−(B−A)) within seed.
+Use the convergence paired bootstrap (1,000 draws, deterministic analysis
+keys); 95% intervals are pointwise descriptive, not simultaneous tests.
+No selection of significant outcomes, composite paradox score or automated
+winner. One clean merge per window is the practical margin. Ratios with
+zero denominator are missing, not zero. Report pair counts and withhold
+intervals with incomplete pairs. Clover and the host use the same audited
+contrasts, reversing the interval if the reference is swapped. Unplanned
+pairs, incomplete blocks and inactive treatments have no contrast interval.
+Open work could change the ranking;
+report outstanding obligations alongside completed outcomes.
+
+## Intervention and evidence contract
+
+The [resolver](../../src/engine/adoption-treatment.js) owns masks 0–7:
+add 1 for access plus delegation, 2 for short quotation, 4 for two extra
+peers. Inspect `requested`, `resolved`, `effective` and `exercised` in each
+trial's JSON `state.evidence`. A single arm is diagnostic only. Availability
+sets the agent domains; delegation controls the playbook binding and author
+strategy. The primary contrast is access **and** delegation, not forced
+uptake. `policy=open` changes routing too. The [mechanism inventory](../agent-adoption-mechanisms.json)
+lists remaining producer-dependent assumptions. The versioned Study uses
+the convergence execution loop; the run manifest pins the recipe, simulator,
+implementation, ODD, commit and seeds.
+
+* Intake matches assigned author, domain, maintenance priority, unique region
+  and day. Tasks have no dependencies or extra size variation at release.
+  The same seeded skills, initial quality model, repository and CI apply.
+  Matching risk inputs is not fixing outcomes. `implementation=matched`
+  substitutes the code rule's nominal work and delay on both paths, **not**
+  human attention, learning, steering, retries or elapsed completion.
+  `defects=matched` uses the issue key and initial assignee capability for
+  first-production defects and common testing traits, suppressing agent-only
+  shared-assumption faults there. Repairs, detection and later regressions
+  remain endogenous. Compare only common tasks for these draw checks.
+* `movement=remote` uses no decorative geography; `legacy` is a sensitivity.
+  `strategy=ai-generated` replaces traditional CI as the testing strategy;
+  count generated candidates, not just configuration. Neither strategy
+  removes the two workflow runner slots. Use [quotation policy](../review-effort-characterization.md)
+  `matched` or `risk-based` on both origins of one price level in a variant;
+  identical price policies cannot form a factorial contrast.
+* `staffing=review-only` keeps extra peers out of testing sessions, test
+  decisions and repair; ordinary validation overhead remains. `existing`
+  restores testing, `shared` also enables repair. `reallocation` transfers
+  four hours per author per day (09:00–13:00 author shifts) to review-only
+  peers: 192 total scheduled hours rather than 256 with purchases.
+  `cross-trained` assigns authors to review on the existing staffing model.
+  Author, sponsor and current fixer exclusions still apply. Inspect team,
+  domain, expertise, contributor exclusion time and actual inspection.
+  Scheduled qualification does not imply availability or specialization.
+
+## Measurement and interpretation
+
+Compare nominal demand per claim and occupied implementation separately.
+More ready seats, longer request waiting, less inspection per ready seat,
+less inspection per completed size, higher escape fraction and fewer clean
+merges are separate hypotheses. `adoption.patterns` reports their directions
+without requiring a joint outcome. A change in coverage does not establish
+reduced scrutiny on comparable work. Only assigned attempts have a sampled
+quotation. Inspect `attempts` for base, override, size, architecture, service,
+effective effort, findings, confirmation and verdict. Agent verification is
+not independent approval. Comprehension is a subset of supervision; unattended
+session time and queue residence are not occupied person-hours. Spare author
+hours are not transferred to reviewers by default.
+
+`quality` separates first discoveries per active hour (including partial
+hours) from escaped defects per accepted change, per delivered issue and
+per introduction. The first two denominators can coincide. Interpret the
+last as a through-cutoff fraction, not eventual escape probability. Compare
+severity counts, outstanding latent defects, defect-hours at risk, unfinished
+demand and the optimistic clean count if every unfinished issue delivered
+cleanly. Censoring prevents a directional safety claim. Latent truth, hidden
+liabilities and all clean-dependent measures are evaluator-only.
+
+`economics` reconciles playbook, Actions and testing transactions at one
+cutoff. Keep paid/reserved coins separate from USD. Price scheduled labor at
+the native $120/hour, all consumed runner service at $0.016/minute, normalized
+agent tokens at $10/million plus inference charges, and add realized incident
+costs and expected escape liability (hidden share included once). Review,
+repair and occupied labor are payroll subsets; testing labor, overlapping
+runner estimates and opportunity value are not additional bills. Never credit
+idle time as cash savings. Illustrative net value uses $2,400 per clean merge,
+not observed revenue. Compare costs, throughput per scheduled and occupied hour,
+and net value separately. Divide F−B or E−A by two for the average incremental
+value per purchased reviewer, not a prediction for a third peer alone.
+
+## Reproduction
+
+```
+./repotown studies describe agent-adoption-verification
+./repotown studies run agent-adoption-verification --jobs 2
+./repotown studies run agent-adoption-verification --seeds 3701,3702,3703,3704,3705,3706,3707,3708,3709,3710,3711,3712,3713,3714,3715,3716 --jobs 2 --budget-seconds 300
+./repotown studies run agent-adoption-verification --param panel=endogenous --jobs 2
+./repotown studies run agent-adoption-verification --param panel=review-ready --arms A,C,E,G --jobs 2
+./repotown studies run agent-adoption-verification --param implementation=matched --param defects=matched --jobs 2
+./repotown studies results RUN_ID --fields adoption --json
+./repotown studies compare RUN_ID
+./repotown studies explain RUN_ID
+./repotown studies verify RUN_ID
+```
+
+The guarded pilot's largest paired variance was 10.25 (F−B), requiring
+80 seeds before the cap. The 16 independent synthetic seeds are exploratory.
+With sampled effort, B−A was −0.81 clean merges (95% interval −1.81 to
++0.13); F−E was +0.94 (−0.25 to +2.19). Short quotations changed the
+two-peer point estimate to +0.88 (−0.56 to +2.25). These intervals do not
+establish a general adoption benefit. Do not pool pilot, replication and
+other panels. MCP `study_results` and `study_compare` compact large reports;
+select `metric` or `metrics` for specific endpoints. For receipts, request
+`includeTrials` with `fields: ["trials", "trialsPagination"]` and advance
+`offset` by the returned count. Use CLI `results --fields adoption --json`
+for the full report or Clover `/studies explain RUN_ID` for interpretation.

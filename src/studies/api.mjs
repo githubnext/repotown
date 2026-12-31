@@ -81,6 +81,12 @@ export function projectFields(item, fields) {
   return /** @type {Partial<T>} */ (out);
 }
 
+function projectAdoption(report, metrics) {
+  if (!metrics || !report.metrics) return report;
+  const { patterns, ...summary } = report;
+  return { ...summary, metrics: projectFields(report.metrics, [...metrics]) };
+}
+
 const ALLOWED_BUDGET_KEYS = new Set([
   "budgetSeconds",
   "maxTrials",
@@ -1227,6 +1233,7 @@ export function createStudiesService(config = {}) {
       ...(summary.limitations?.length ? { limitations: summary.limitations } : {}),
       ...(summary.factorialEffects ? { factorialEffects: summary.factorialEffects } : {}),
       ...(summary.convergence && { convergence: summary.convergence }),
+      ...(summary.adoption && { adoption: projectAdoption(summary.adoption, metricFilter ? [metricFilter] : null) }),
       ...(summary.templateId === "going-viral" && { gameplay: summary.gameplay }),
       historical: Boolean(loaded.historical),
       ...(loaded.historical ? {
@@ -1404,6 +1411,7 @@ export function createStudiesService(config = {}) {
             const candSeries = extractMetricSeries(entryLike, candTrials, meta);
             mComp[meta.name] = compareMetricSeries(refSeries.bySeed, candSeries.bySeed, meta, {
               seedKey: `pair:${templateId}:${refArm}:${candArm}:${meta.name}`,
+              adoption: sumA.adoption ? { report: sumA.adoption, candidate: candArm, reference: refArm } : undefined,
             });
           }
         }
@@ -1414,7 +1422,7 @@ export function createStudiesService(config = {}) {
         };
       });
 
-      const outcome = recA.historical || sumA.convergence
+      const outcome = recA.historical || sumA.convergence || sumA.adoption
         ? {
           ...sumA.scientificOutcome,
           referenceArm: refArm,
@@ -1453,6 +1461,7 @@ export function createStudiesService(config = {}) {
         referenceArm: refArm,
         candidateArms: targetArms,
         ...(sumA.convergence && { convergence: sumA.convergence }),
+        ...(sumA.adoption && { adoption: projectAdoption(sumA.adoption, metricSubset) }),
         comparability: { comparable: true, reasons: [] },
         comparisons,
         regressions: fullComparisons.flatMap((/** @type {any} */ c) =>
@@ -1467,6 +1476,11 @@ export function createStudiesService(config = {}) {
 
     // Cross-run comparison: compare shared arms (or explicit armA vs armB) between runA (baseline) and runB (candidate)
     const sumB = recB.historical ? recB.results : recomputeResultsFromRecord(recB);
+    if ((sumA.adoption || sumB.adoption) && (!sumA.adoption || !sumB.adoption ||
+        sumA.adoption.panel !== sumB.adoption.panel || sumA.adoption.status !== "descriptive" ||
+        sumB.adoption.status !== "descriptive" || sumA.seeds.length !== sumB.seeds.length ||
+        sumA.seeds.some(seed => !sumB.seeds.includes(seed))))
+      throw new Error("Adoption comparisons require complete, exposed blocks with identical seeds in the same workload panel.");
     const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
     const studyLimitations = studyLimitationsForComparison([[runA, sumA], [runB, sumB]]);
     const allSharedMetrics = sumA.metrics.filter(
@@ -1574,6 +1588,7 @@ export function createStudiesService(config = {}) {
         const sB = extractMetricSeries(entryLike, trialsB, meta);
         mComp[meta.name] = compareMetricSeries(sA.bySeed, sB.bySeed, meta, {
           seedKey: `cross:${seedNamespaceA}:${armInA}:${seedNamespaceB}:${armInB}:${meta.name}`,
+          descriptive: Boolean(sumA.adoption),
         });
       }
       return {
@@ -1615,6 +1630,9 @@ export function createStudiesService(config = {}) {
         observedPairedSeeds: maxObservedPairs,
         guardrailViolations: [],
       };
+    } else if (sumA.adoption) {
+      outcome = { ...sumA.scientificOutcome, decision: "abstain", bestCandidateArm: null,
+        reason: "Compare paired adoption contrasts within each design. No pooled economic or quality winner." };
     } else if (sumA.convergence || sumB.convergence) {
       outcome = { ...sumA.scientificOutcome, decision: "abstain", bestCandidateArm: null,
         reason: "Cross-model contrasts describe internal consistency only; no composite policy winner." };

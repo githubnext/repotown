@@ -375,7 +375,7 @@ export function buildBrowserStudyCard(study, {
     allowPartial: true,
   }) : null);
 
-  const armSummaries = rows.length > 0
+  const armSummaries = comp?.arms ?? (rows.length > 0
     ? summarizeStudyRun(study, rows, { allowPartial: true, metrics })
     : Object.keys(design.arms).map(arm => ({
       arm,
@@ -386,7 +386,7 @@ export function buildBrowserStudyCard(study, {
         nTotal: 0, nObserved: 0, nMissing: 0, missingRate: 0,
         count: 0, mean: null, median: null, sd: null, min: null, max: null, ci95: null,
       }])),
-    }));
+    })));
 
   const decision = comp?.decision ?? (status === "running" ? {
     ...DECISION_META["insufficient-evidence"],

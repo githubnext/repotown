@@ -2,7 +2,9 @@ import { clamp, fail, oneOf } from "../util.js";
 import { ENGINES, MAX_PEOPLE } from "../catalog.js";
 import { DOMAINS, draw, fields, whole } from "./manifest.js";
 
-export const REVIEW_EFFORT = Object.freeze({ default: "verification", choices: Object.freeze(["verification", "baseline"]) });
+export const REVIEW_EFFORT = Object.freeze({
+  default: "verification", choices: Object.freeze(["verification", "baseline", "legacy", "fixed", "matched", "risk-based"]),
+});
 export const VERIFICATION_MINUTES = Object.freeze({ default: 60, minimum: 1, maximum: 1440 });
 
 // Scenario priors, not personality diagnoses or estimates from survey marginals.

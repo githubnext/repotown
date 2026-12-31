@@ -225,8 +225,20 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     }
     // A configured test runs against the patch even without a review playbook.
     const assess = managed || !!p.architecture;
-    if (assess && p.quality == null) produce(ctx, p, e);
+    const initial = assess && p.quality == null;
+    if (initial) produce(ctx, p, e);
     if (ctx.testing && !preview && p.quality != null) produceTestingDefects(ctx, p);
+    if (initial && !preview && ctx.implementationStudy) {
+      const traits = ctx.testing?.defects.get(p.key);
+      ctx.implementationStudy.assessed({
+        target: e.closes, pull: id, quality: p.quality, matched: ctx.implementationStudy.matchDefects,
+        defects: p.bugs.map(({ type, kind, severity, blocking, initialMinutes }, index) => ({
+          type, kind, severity, blocking, initialMinutes,
+          discoverability: structuredClone(traits?.[index]?.discoverability),
+          authorAssumptionFault: traits?.[index]?.authorAssumptionFault,
+        })),
+      });
+    }
     if (p.readyCI) {
       p.openingResult ??= e.checks === "failure" ? "failure" : p.ci ? null : "success";
       p.readyRun = startBuild(ctx, null, { ...p.readyCI, trigger: "ready_for_review" }, "pr", H(p));
@@ -2341,6 +2353,15 @@ export function createPlaybooks(host, saved) {
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, reviewEligibility, snapshot, delivery, save, room,
     transactions: () => ctx ? nativeLabor(ctx.model.name, ctx.now, ctx.humanAccounting, ctx.payroll, ctx.jobs) : [],
+    observeImplementationStudy(options) {
+      requireEditor();
+      if (!host.scientific || !ctx || ctx.now !== ctx.observingSince || ctx.implementationStudy)
+        fail("Implementation studies require a fresh local scientific town");
+      if (typeof options?.matchImplementation !== "boolean" || typeof options.matchDefects !== "boolean" ||
+          typeof options.claimed !== "function" || typeof options.assessed !== "function")
+        fail("Invalid implementation study options");
+      ctx.implementationStudy = { ...options };
+    },
     observeReviewerStudy(options) {
       requireEditor();
       if (!host.scientific) fail("Reviewer studies require scientific mode in a local synthetic town");

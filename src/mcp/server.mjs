@@ -86,7 +86,22 @@ export function boundPayloadSize(payload, maxBytes = MAX_MCP_RESPONSE_BYTES) {
   // Progressively trim known array collections while preserving summaries and metadata
   const copy = structuredClone(payload);
   // Foreground run, resume and retry wrap the same report under results.
-  const summary = copy.results?.convergence ? copy.results : copy;
+  const summary = copy.results?.convergence || copy.results?.adoption ? copy.results : copy;
+  if (summary.adoption) {
+    const { exposure, patterns, metrics, ...report } = summary.adoption;
+    // Keep the full factorial's primary contrast set, or all explicitly selected endpoints.
+    const selected = patterns ? { cleanMerges: metrics.cleanMerges } : metrics;
+    summary.adoption = { ...report,
+      ...(selected && { metrics: Object.fromEntries(Object.entries(selected).map(([name, metric]) => [name, {
+        tolerance: metric.tolerance,
+        effects: Object.fromEntries(Object.entries(metric.effects).map(([key, { delta, ci95, decision, nPairs, missing }]) =>
+          [key, { delta, ci95, decision, nPairs, missing }])),
+      }])) }),
+      truncated: true,
+      hint: "Use study_results with metric for one endpoint, fields ['trials'] and includeTrials for receipts, or CLI results --fields adoption --json for all contrasts." };
+    const compact = JSON.stringify(copy);
+    if (Buffer.byteLength(compact, "utf8") <= maxBytes) return { payload: copy, text: compact };
+  }
   if (summary.convergence?.status === "measured") {
     const { status, headline, reversals, alignment, diagnostics, unsupported, fixed, inputs } = summary.convergence;
     summary.convergence = { status, headline, reversals, alignment, diagnostics, unsupported,
@@ -98,28 +113,24 @@ export function boundPayloadSize(payload, maxBytes = MAX_MCP_RESPONSE_BYTES) {
     if (Buffer.byteLength(compact, "utf8") <= maxBytes) return { payload: copy, text: compact };
   }
   for (const key of ["trials", "events", "logs", "studies", "runs", "artifacts"]) {
-    if (Array.isArray(copy?.[key]) && copy[key].length > 0) {
-      const originalCount = copy[key].length;
-      while (copy[key].length > 1 && Buffer.byteLength(JSON.stringify(copy), "utf8") > maxBytes - 512) {
-        copy[key] = copy[key].slice(0, Math.max(1, Math.floor(copy[key].length / 2)));
+    const page = Array.isArray(summary[key]) ? summary : copy;
+    if (!Array.isArray(page[key])) continue;
+    const originalCount = page[key].length;
+    while (page[key].length > 1) {
+      const returned = Math.floor(page[key].length / 2);
+      page[key] = page[key].slice(0, returned);
+      if (key === "trials" && page.trialsPagination) {
+        page.trialsPagination.limit = returned;
+        page.trialsPagination.hasMore = true;
       }
-      if (Buffer.byteLength(JSON.stringify(copy), "utf8") > maxBytes - 512) {
-        copy[key] = [];
-      }
-      copy.truncated = true;
-      copy.truncation = {
-        field: key,
-        returned: copy[key].length,
-        totalInPage: originalCount,
-        maxBytes,
-        hint: "Pass smaller `limit`, higher `offset`/`cursor`, or `fields` to paginate.",
-      };
+      page.truncated = true;
+      page.truncation = { field: key, returned, totalInPage: originalCount, maxBytes,
+        hint: "Advance the offset by the returned count, or request fewer fields." };
+      const text = JSON.stringify(copy);
+      if (Buffer.byteLength(text, "utf8") <= maxBytes) return { payload: copy, text };
     }
   }
-  const boundedText = JSON.stringify(copy);
-  if (summary.convergence && Buffer.byteLength(boundedText, "utf8") > maxBytes)
-    throw validationStudyError("Convergence report exceeds the MCP response limit. Request fewer fields with study_results.");
-  return { payload: copy, text: boundedText };
+  throw validationStudyError("Report exceeds the MCP response limit. Request fewer fields or use CLI export for large receipts.");
 }
 
 const BUDGET_SCHEMA = {
