@@ -1,7 +1,8 @@
 import town from "./index.js";
-import { campaignPortfolio, campaignReviewPool } from "./campaign-portfolio.js";
-import { centralization } from "./centralization.js";
-import { enterpriseTrial, twinReviewService } from "./enterprise-twin.js";
+import { campaignPortfolio } from "./campaign-portfolio.js";
+import { enterpriseTrial } from "./enterprise-twin.js";
+import { aggregateDiagnostics, portfolio, twin } from "./convergence-aggregate.js";
+import { observeReviewerService, reviewTreatments } from "./convergence-service.js";
 import { HOUR, simulationStep, TICKS_PER_SECOND } from "./playbooks/calendar.js";
 import { sizeOf } from "./playbooks/settings.js";
 import { completionCounts, measureReviews, reviewKey, reviewPanel, workingHours } from "./convergence-workload.js";
@@ -9,7 +10,7 @@ import { fail } from "./util.js";
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
-function nativeRun(panel, fixedDemand = true) {
+function nativeRun(panel, fixedDemand = true, study = null) {
   const { seed, rows, calendar, cutoff, requested } = panel;
   const reviewers = ["eli", "bea"].slice(0, requested.reviewers);
   const people = ["author", ...reviewers].map(id => ({ id, avatar: "mona", script: "idle" }));
@@ -29,6 +30,7 @@ function nativeRun(panel, fixedDemand = true) {
     model.startDelayHours = [[0, 100]];
   }
   world.playbooks.enable(book, [...reviewers, "author"]);
+  const observe = study && observeReviewerService(world, reviewers, study);
   const steps = (cutoff - rows[0].arrival) * HOUR * TICKS_PER_SECOND / simulationStep(step);
   if (!Number.isSafeInteger(steps)) fail("Cutoff must be an exact native tick");
   for (let i = 0; i < steps; i++) world.step();
@@ -40,12 +42,13 @@ function nativeRun(panel, fixedDemand = true) {
   const actors = reviewers.map(id => humanAccounting.actors[id]);
   const eligible = sum(actors, "scheduledSeconds") / HOUR;
   const completed = reviewLedger.requests.filter(r => r.firstReviewAt != null).length;
-  return { world, humanAccounting, reviewLedger, requests, actors, model, values: { completed, eligibleHours: eligible } };
+  return { world, humanAccounting, reviewLedger, requests, actors, model,
+    service: observe?.(humanAccounting, reviewLedger), values: { completed, eligibleHours: eligible } };
 }
 
-function native(panel) {
+function native(panel, study = null) {
   const { rows } = panel;
-  const { world, humanAccounting, reviewLedger, requests, actors, model, values } = nativeRun(panel);
+  const { world, humanAccounting, reviewLedger, requests, actors, model, values, service } = nativeRun(panel, true, study);
   const records = new Map();
   const received = rows.map(row => {
     const r = requests.get(row.id);
@@ -60,56 +63,17 @@ function native(panel) {
   const author = humanAccounting.actors.author;
   if (author.occupiedSeconds || reviewLedger.events.some(e => e.reviewer === "author"))
     fail("Contributor performed independent review");
-  return { ...observation, authorIdleHours: author.idleSeconds / HOUR,
+  return { ...observation, service, authorIdleHours: author.idleSeconds / HOUR,
     authorBlockedHours: author.blockedSeconds / HOUR };
 }
 
-function twin(panel, seats) {
-  const { rows, calendar, cutoff } = panel;
-  const hours = workingHours(calendar, 0, cutoff);
-  const queue = rows.map(row => ({ row, ready: row.eligible, hours: row.verificationHours }));
-  const received = queue.map(item => ({ ...item.row, eligible: item.ready, verificationHours: item.hours }));
-  const records = new Map(rows.map(row => [reviewKey(row), { delivered: 0, complete: false }]));
-  let used = 0;
-  for (const { item, wallStart, wallEnd, used: effort } of twinReviewService(queue, 9, 9 + hours, seats)) {
-    used += effort;
-    records.set(reviewKey(item.row), { start: wallStart, end: item.hours ? null : wallEnd,
-      delivered: effort, complete: !item.hours });
-  }
-  return measureReviews(panel, received, records, hours * seats, used);
-}
-
-// Use the campaign host's real weekly ownership queues, service rounding,
-// budget and charge receipts. No deploy callback: this ends at review.
-function portfolio(panel, seats) {
-  const { rows, seed, calendar, cutoff } = panel;
-  const budget = workingHours(calendar, 0, cutoff) * seats;
-  const pool = campaignReviewPool(), received = [], records = new Map();
-  const model = centralization(seed, { repositories: 1, staff: 0 }, charge => {
-    if (charge.kind !== "review") return;
-    if (charge.week !== 0 || !records.has(charge.implementation)) fail("Unmatched portfolio charge");
-    const record = records.get(charge.implementation);
-    record.delivered += charge.hours;
-    record.complete = record.delivered === record.quote;
-  }, {
-    workflows: [], start() {},
-    intake({ repositories: [repo], week, enqueue }) {
-      // A portfolio step closes four weeks. Seal service beyond the observation week.
-      pool.allocate(repo.team, week ? 0 : budget);
-      if (week) return;
-      for (const row of rows) {
-        const id = reviewKey(row);
-        const job = enqueue({ repo, workflow: row.campaign, id, version: row.revision }, repo.team, "review", row.verificationHours);
-        received.push({ ...row, repository: repo.name, team: repo.team.id, campaign: job.a.workflow,
-          revision: job.version, verificationHours: job.work });
-        records.set(id, { quote: job.work, delivered: 0, complete: false });
-      }
-    },
-    available: team => pool.available(team),
-    consume: (team, _kind, hours) => pool.consume(team, hours),
-  });
-  const charged = model.step().review;
-  return measureReviews(panel, received, records, budget, charged, false);
+function mechanismPanel(panel) {
+  return Object.fromEntries(Object.entries(reviewTreatments(panel)).map(([key, { input, options }]) => {
+    const { digest, values, service } = native(input, options);
+    return [key, { digest, calendar: input.calendar, options, exposure: service.exposure,
+      completed: values.completed, inspectionHours: values.deliveredHours, occupiedHours: values.occupiedHours,
+      scheduledHours: values.eligibleHours, travelHours: service.organization.travelSeconds / HOUR }];
+  }));
 }
 
 // Unmatched starting points have different denominators and clocks. Never
@@ -165,13 +129,14 @@ export function fixedReviewTrial(seed, arm) {
   const panel = reviewPanel(seed, arm);
   const { requested, digest, workloadDigest, rows, cutoff, calendar } = panel;
   const seats = requested.reviewers;
-  const models = { native: native(panel), twin: twin(panel, seats), portfolio: portfolio(panel, seats) };
+  const models = { native: native(panel, {}), twin: twin(panel, seats), portfolio: portfolio(panel, seats) };
   const supply = workingHours(calendar, 0, cutoff) * seats;
   for (const result of Object.values(models)) {
     if (result.digest !== workloadDigest || result.effective.eligibleHours !== supply)
       fail("Reviewer calendar or input mismatch");
   }
   return { mode: panel.mode, digest, workloadDigest, requested, rows, calendar, cutoff, models,
+    mechanisms: mechanismPanel(panel), aggregate: aggregateDiagnostics(panel),
     alignment: alignment(panel, models), ...(arm === "A" && { controls: controls(seed) }),
     ...(seats === 2 && { partitioned: partitioned(panel) }) };
 }

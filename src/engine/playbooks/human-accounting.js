@@ -4,6 +4,7 @@ import { availableSeconds, calendarFor, onDuty, scheduledSeconds } from "./calen
 import { agentJob } from "./coding.js";
 import { cognitive, sufficient } from "./flow.js";
 import { availableActor } from "./organization.js";
+import { normalizedReviewHead } from "./review-ledger.js";
 import { responsible } from "./settings.js";
 import { SPEC_ACTIONS } from "./specification.js";
 import { suspended } from "./board.js";
@@ -133,6 +134,16 @@ function scheduledOverlap(ctx, id, start, end) {
   if (profile) return availableSeconds(end, profile) - availableSeconds(start, profile);
   if (ctx?.books?.size) return scheduledSeconds(end) - scheduledSeconds(start);
   return onDuty(start, profile) ? end - start : 0;
+}
+
+function reviewIdentity(ctx, job) {
+  const entity = ctx.model?.byId?.get(job.target);
+  const revision = ctx.items?.get(job.target)?.revision;
+  return {
+    repositoryId: entity?.repo || ctx.model?.name,
+    pull: job.target,
+    head: normalizedReviewHead({ head: job.head, revision }, entity),
+  };
 }
 
 function scheduledStaffIds(ctx) {
@@ -417,6 +428,12 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
       );
       intervals.push({
         ...baseFields,
+        ...(reviewId && ctx.reviewStudy?.human && {
+          ...reviewIdentity(ctx, job),
+          cognitiveLimited: cognitive(job) && !inCogFlow,
+          offShiftSeconds: dt - sched,
+          reviewCoordination: !!job.reviewCoordination,
+        }),
         start,
         end,
         occupation: "occupied",
@@ -491,7 +508,17 @@ export function recordHumanWorkIntervals(ctx, active = [], projects = [], dt = 0
   const ledger = ctx?.humanAccounting;
   if (!ledger || !(dt > 0)) return [];
   const intervals = observeHumanWorkIntervals(ctx, active, projects, dt, host);
+  // Fully off-shift service has no scheduled human row. Send evidence of
+  // that calendar gap to the observer only, never to the capacity ledger.
+  if (ctx.reviewStudy?.human) for (const job of active) {
+    if (job.action !== "review" || scheduledOverlap(ctx, job.owner, ctx.now, ctx.now + dt) > 0) continue;
+    ctx.reviewStudy.human({
+      ...reviewIdentity(ctx, job), actorId: job.owner, start: ctx.now, end: ctx.now + dt,
+      occupation: "off-shift", phase: humanPhase(job), offShiftSeconds: dt,
+    });
+  }
   for (const row of intervals) {
+    ctx.reviewStudy?.human?.(row);
     const actor = actorRow(ledger, row.actorId);
     const sec = row.elapsedSeconds;
     if (row.occupation === "portfolio-leased") {

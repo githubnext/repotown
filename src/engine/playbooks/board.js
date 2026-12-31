@@ -41,7 +41,7 @@ export function attention(ctx, id) {
     else if (!suspended(job) && (!service || job.ready < service.ready ||
       job.ready === service.ready && job.target < service.target)) service = job;
   }
-  return service ?? personal;
+  return personal?.action === "review" && ctx.reviewStudy?.noInterruption ? personal : service ?? personal;
 }
 
 export { threshold };
@@ -606,7 +606,10 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           } else if (ai && action === "code" && !busy && offer.pay <= available) choice.comparison?.push(offer);
           if (offer.pay > available) reject(rule, "Not enough payroll", target, 3);
           else if (offer.numerator < person.minimumScore * offer.expectedMinutes100) reject(rule, "Below willingness threshold", target, 2);
-          else {
+          else if (busy?.action === "review" && ctx.reviewStudy?.noInterruption && (offer.preempt || agentJob(offer))) {
+            if (recordLifecycle && !ctx.preview) ctx.reviewStudy.exposure?.("noInterruption");
+            reject(rule, "Review protected from interruption", target);
+          } else {
             if (action === "review" && recordLifecycle && !ctx.preview && ctx.reviewLedger)
               recordReviewLifecycle(ctx.reviewLedger, ctx, p, "offer");
             if (offer.preempt) {

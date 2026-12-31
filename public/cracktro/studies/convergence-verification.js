@@ -1,5 +1,6 @@
 import town from "../../engine/modules/index.js";
 import { reviewReadiness } from "../../engine/modules/convergence-workload.js";
+import { attentionProbes, observeReviewerService } from "../../engine/modules/convergence-service.js";
 import { group } from "../../engine/modules/experiment-statistics.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
 import { observeTownStudyCommon, secondsToHours } from "../../engine/modules/playbooks/study-observations.js";
@@ -119,7 +120,7 @@ function observe(world, demand) {
   return { effective, values, revisions };
 }
 
-function run(seed, requested) {
+function run(seed, requested, options = null) {
   const scenario = aiTrustTown(seed, requested);
   const matchedInputs = structuredClone(inputs(seed, scenario));
   const { data, game, playbooks } = scenario;
@@ -139,8 +140,13 @@ function run(seed, requested) {
       requested.authorReview && manifest === "town.review" ? [...developers, ...authors] : developers;
     world.playbooks.enable(town.playbooks.find(book => book.id === manifest), assigned);
   }
+  const finish = options && observeReviewerService(world, intendedReviewers, options);
   for (let day = 0; day < days; day++) advanceTrust(town, world, seed, requested, day);
-  return { matchedInputs, requested, intendedReviewers, ...observe(world, matchedInputs.demand) };
+  const observation = observe(world, matchedInputs.demand);
+  if (!finish) return { matchedInputs, requested, intendedReviewers, ...observation };
+  const { humanAccounting, reviewLedger } = world.playbooks.snapshot();
+  const service = finish(humanAccounting, reviewLedger);
+  return { matchedInputs, requested, intendedReviewers, ...observation, service };
 }
 
 export function verificationTrial(seed, arm) {
@@ -153,7 +159,7 @@ export function verificationTrial(seed, arm) {
     reviewers: arm === "C" || arm === "D" ? 4 : baseReviewers, authorReview: false,
     reviewEffort: "verification", runnerSlots: 2,
   };
-  const trial = run(seed, requested);
+  const trial = run(seed, requested, {});
   const unsupported = [
     "Preassigned implementation and inspection hours: native service depends on realized work and dispatch.",
     "Simultaneous idle authors and waiting reviews: actor-hours and on-shift request-hours are separate aggregates.",
@@ -165,7 +171,15 @@ export function verificationTrial(seed, arm) {
   // generated suite policy as its reference, not traditional CI.
   /** @type {Record<string, Omit<ReturnType<typeof run>, "matchedInputs">>} */
   const probes = {};
+  const attention = {};
   if (arm === "B") {
+    for (const [key, options] of Object.entries(attentionProbes)) {
+      const { matchedInputs, service, values, effective } = run(seed, requested, options);
+      if (JSON.stringify(matchedInputs) !== JSON.stringify(trial.matchedInputs) ||
+          JSON.stringify(effective) !== JSON.stringify(trial.effective)) throw new Error("Unmatched attention probe");
+      attention[key] = { options, exposure: service.exposure, inspectionHours: values.reviewInspectionHours,
+        completed: values.reviewEvents, readyObligations: values.readyObligations, escapes: values.escapedDefects };
+    }
     for (const [key, change] of Object.entries({
       authorReview: { authorReview: true }, reviewEffort: { reviewEffort: "baseline" }, runnerSlots: { runnerSlots: 1 },
       specialist: { specialist: true }, strategy: { strategy: "ai-generated" },
@@ -176,5 +190,5 @@ export function verificationTrial(seed, arm) {
       probes[key] = probe;
     }
   }
-  return { ...trial, unsupported, probes };
+  return { ...trial, unsupported, probes, attention };
 }

@@ -1,6 +1,7 @@
 // Illustrative continuation host for the CAO coordinator. Decisions use
 // pre-dispatch signals; only the execution host sees the sampled outcomes.
 import { createCAO } from "./cao.js";
+import { boundedService } from "./centralization.js";
 import { createLifecycleRecorder, projectTemporalResolution, reduceEnterpriseFlow } from "./enterprise-measurement.js";
 import { sum } from "./experiment-statistics.js";
 import { random } from "./util.js";
@@ -58,7 +59,7 @@ export function* twinReviewService(items, start, end, poolSize) {
   for (const item of items) {
     if (item.ready >= end || !available) continue;
     const consumedBefore = capacity - available;
-    const used = Math.min(available, item.hours);
+    const used = boundedService(item.hours, available);
     available -= used;
     item.hours -= used;
     const wallStart = Math.min(end, Math.max(item.ready, start + consumedBefore / poolSize));

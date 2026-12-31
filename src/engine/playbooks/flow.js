@@ -212,6 +212,11 @@ export function service(ctx, id, job) {
     r.relationship = requestFor(ctx, id, r.source, r.activity, r.target).relationship;
     const decision = m.task ? response(ctx, job?.focus, r, job?.task) : "accept";
     if (decision === "defer") { defer(ctx, m, r); continue; }
+    if (job?.action === "review" && ctx.reviewStudy?.noInterruption && r.urgency !== "emergency") {
+      if (r.status !== "deferred") ctx.reviewStudy.exposure?.("noInterruption");
+      defer(ctx, m, r);
+      continue;
+    }
     m.pending.splice(m.pending.indexOf(r), 1);
     accept(ctx, job, r, decision === "suspend");
     if (r.securityWork != null) m.securityWork = r.securityWork;
@@ -256,13 +261,19 @@ export function prepare(ctx, job) {
   if (m.task === job.task && m.state !== "interrupted") return m;
   const saved = m.retained.find(r => r.task === job.task);
   const action = saved ? "resume" : "concentrate";
-  if (focusDecision(job.focus, action, when => matches(ctx, m, when, job.task, null, job.owner)) === false) return null;
+  const study = job.action === "review" ? ctx.reviewStudy : null;
+  if (!study?.noCognitive && focusDecision(job.focus, action, when => matches(ctx, m, when, job.task, null, job.owner)) === false) return null;
   const rate = concentrationRate(ctx.config, job.owner, job.domain, ctx.items.get(job.target).regions.length);
   const initial = saved ? context(ctx, saved) : 0;
   m.retained = m.retained.filter(r => r !== saved);
   Object.assign(m, idle(), { state: saved ? "recovering" : "concentrating", task: job.task, target: job.target,
     initial, level: initial, threshold: threshold(ctx, job.action), rate });
-  log(ctx, m, { type: "focus", owner: job.owner, target: m.target, state: m.state, level: initial });
+  if (study?.noCognitive || saved && study?.noContext) {
+    study.exposure?.(study.noCognitive ? "noCognitive" : "noContext");
+    m.state = "inFlow";
+    m.initial = m.level = Math.max(initial, m.threshold);
+  }
+  log(ctx, m, { type: "focus", owner: job.owner, target: m.target, state: m.state, level: m.level });
   return m;
 }
 
