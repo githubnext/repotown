@@ -67,6 +67,13 @@ import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
  * @property {boolean} [historicalAttributionUnknown]
  * @property {number} [archivedEvidenceCount]
  * @property {number} [archivedConfirmedEvidenceCount]
+ * @property {DefectCategory | "unknown"} [category]
+ * @property {string[]} [affectedComponents]
+ * @property {number | null} [resolvedAt]
+ * @property {boolean} [regression]
+ * @property {string[]} [confirmedDetectorKeys]
+ * @property {string[]} [seenEvidenceKeys]
+ * @property {boolean} [independentlyVerified]
  *
  * @typedef {Object} TestAsset
  * @property {string} id
@@ -487,12 +494,26 @@ export function recordTestingEvidence(defect, observation) {
     investigationId = null,
   } = observation;
   const evidence = defect.evidence ??= [];
+  const seenKeys = defect.seenEvidenceKeys ??= [];
+  const evidenceId = observation.evidenceId ??
+    `${defect.id}@${revision}:${channel}:${strategy}:${assetId ?? "none"}:${actor}:${checkId}:${attempt}`;
   let row = evidence.find(e => e.revision === revision && e.checkId === checkId &&
     (e.attempt ?? 0) === attempt && e.channel === channel &&
     e.strategy === strategy && e.assetId === assetId && e.actorId === actor);
+  if (!row && seenKeys.includes(evidenceId)) {
+    if (confirmedAt != null) {
+      const first = defect.confirmedAt == null;
+      defect.confirmedAt ??= confirmedAt;
+      if (defect.status === "latent" || defect.status === "suspected") defect.status = "confirmed";
+      if (!defect.discoveredBy.includes(strategy)) defect.discoveredBy.push(strategy);
+      const detectorKey = `${channel}:${strategy}:${assetId ?? actor}`;
+      defect.confirmedDetectorKeys ??= [];
+      if (!defect.confirmedDetectorKeys.includes(detectorKey)) defect.confirmedDetectorKeys.push(detectorKey);
+      return first;
+    }
+    return false;
+  }
   if (!row) {
-    const evidenceId = observation.evidenceId ??
-      `${defect.id}@${revision}:${channel}:${strategy}:${assetId ?? "none"}:${actor}:${checkId}:${attempt}`;
     row = {
       evidenceId,
       defectId: defect.id,
@@ -509,20 +530,27 @@ export function recordTestingEvidence(defect, observation) {
       confirmedAt: null,
     };
     evidence.push(row);
-    if (evidence.length > MAX_DEFECT_EVIDENCE) {
+    seenKeys.push(evidenceId);
+    if (seenKeys.length > MAX_DEFECT_EVIDENCE * 4) seenKeys.shift();
+    while (evidence.length > MAX_DEFECT_EVIDENCE) {
       const firstConfirmedIdx = evidence.findIndex(e => e.confirmedAt != null);
-      const evictIdx = evidence.findIndex((e, idx) =>
+      let evictIdx = evidence.findIndex((e, idx) =>
         idx > 0 &&
         idx !== firstConfirmedIdx &&
         e !== row &&
         !e.investigationId &&
         !(Array.isArray(e.investigationIds) && e.investigationIds.length > 0));
-      if (evictIdx >= 0) {
-        const [evicted] = evidence.splice(evictIdx, 1);
-        defect.archivedEvidenceCount = (defect.archivedEvidenceCount ?? 0) + 1;
-        if (evicted?.confirmedAt != null) {
-          defect.archivedConfirmedEvidenceCount = (defect.archivedConfirmedEvidenceCount ?? 0) + 1;
-        }
+      if (evictIdx < 0) {
+        evictIdx = evidence.findIndex((e, idx) => idx > 0 && idx !== firstConfirmedIdx && e !== row);
+      }
+      if (evictIdx < 0) {
+        evictIdx = evidence.findIndex(e => e !== row);
+      }
+      if (evictIdx < 0) break;
+      const [evicted] = evidence.splice(evictIdx, 1);
+      defect.archivedEvidenceCount = (defect.archivedEvidenceCount ?? 0) + 1;
+      if (evicted?.confirmedAt != null) {
+        defect.archivedConfirmedEvidenceCount = (defect.archivedConfirmedEvidenceCount ?? 0) + 1;
       }
     }
   }
@@ -533,6 +561,12 @@ export function recordTestingEvidence(defect, observation) {
     return false;
   }
   const first = defect.confirmedAt == null;
+  if (row.confirmedAt == null && evidence.length <= MAX_DEFECT_EVIDENCE) {
+    // Track confirmed detector identity for deduplicated independent confirmation metrics.
+    const detectorKey = `${channel}:${strategy}:${assetId ?? actor}`;
+    defect.confirmedDetectorKeys ??= [];
+    if (!defect.confirmedDetectorKeys.includes(detectorKey)) defect.confirmedDetectorKeys.push(detectorKey);
+  }
   row.confirmedAt ??= confirmedAt;
   row.outcome = "confirmed";
   if (!Number.isFinite(confidence) && row.confidence < 1) row.confidence = 1;
@@ -552,24 +586,42 @@ export function observableDefects(defects) {
     .filter(d => d.status !== "latent" &&
       !(d.status === "retired" && d.firstObservedAt == null && d.confirmedAt == null) &&
       !(d.status === "escaped" && d.escapedObserved === false))
-    .map(d => ({
-      id: d.id,
-      repository: d.repository,
-      ownerTeam: d.ownerTeam,
-      severity: d.severity,
-      status: d.status,
-      category: d.status === "confirmed" || d.status === "fixed" ? d.discoverability.category : "unknown",
-      affectedComponents: [...d.discoverability.affectedComponents],
-      discoveredBy: [...d.discoveredBy],
-      evidence: (d.evidence ?? []).filter(e => e.confirmedAt != null).map(cloneEvidenceEntry),
-      firstObservedAt: d.firstObservedAt,
-      confirmedAt: d.confirmedAt,
-      fixedAt: d.fixedAt,
-      escapedAt: d.escapedAt,
-      ...(d.retiredAt != null ? { retiredAt: d.retiredAt } : {}),
-      ...(d.historicalAttributionUnknown === true ? { historicalAttributionUnknown: true } : {}),
-      ...((d.archivedConfirmedEvidenceCount ?? 0) > 0 ? { archivedConfirmedEvidenceCount: d.archivedConfirmedEvidenceCount } : {}),
-    }));
+    .map(d => {
+      const categoryRevealed = d.confirmedAt != null ||
+        d.status === "confirmed" ||
+        d.status === "fixed" ||
+        (d.status === "escaped" && Boolean(d.escapedObserved));
+      return {
+        id: d.id,
+        repository: d.repository,
+        ownerTeam: d.ownerTeam,
+        severity: d.severity,
+        status: d.status,
+        category: categoryRevealed ? (d.discoverability?.category ?? d.category ?? "unknown") : "unknown",
+        affectedComponents: [...(d.discoverability?.affectedComponents ?? d.affectedComponents ?? [])],
+        discoveredBy: [...(d.discoveredBy ?? [])],
+        evidence: (d.evidence ?? []).filter(e => e.confirmedAt != null).map(cloneEvidenceEntry),
+        firstObservedAt: d.firstObservedAt,
+        confirmedAt: d.confirmedAt,
+        fixedAt: d.fixedAt,
+        resolvedAt: d.resolvedAt ?? d.fixedAt ?? null,
+        verifiedAt: d.verifiedAt ?? null,
+        verificationStatus: d.verificationStatus ?? null,
+        escapedAt: d.escapedObserved ? (d.escapedAt ?? null) : null,
+        escapedObserved: Boolean(d.escapedObserved),
+        incidentAt: d.incidentAt ?? null,
+        incidentObservedAt: d.incidentObservedAt ?? null,
+        incidentId: d.escapedObserved ? (d.incidentId ?? null) : null,
+        regression: Boolean(d.discoverability?.regression ?? d.regression),
+        originDefectId: d.originDefectId ?? d.identity?.parentDefectId ?? null,
+        originatingRepairId: d.originatingRepairId ?? d.identity?.originatingRepairId ?? null,
+        firstDiscoverySource: d.confirmedAt != null ? (d.firstDiscoverySource ?? null) : null,
+        confirmedDetectorKeys: [...(d.confirmedDetectorKeys ?? [])],
+        ...(d.retiredAt != null ? { retiredAt: d.retiredAt } : {}),
+        ...(d.historicalAttributionUnknown === true ? { historicalAttributionUnknown: true } : {}),
+        ...((d.archivedConfirmedEvidenceCount ?? 0) > 0 ? { archivedConfirmedEvidenceCount: d.archivedConfirmedEvidenceCount } : {}),
+      };
+    });
 }
 
 /**
@@ -1300,8 +1352,6 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     const baseCharged = sharedBaseDeduplicated ? 0 : pricing.incidentBaseCost;
     const severityCharged = clamp(severity, 0, 1) * pricing.incidentSeverityCost;
     const amount = baseCharged + severityCharged;
-    if (incidentKey !== null) chargedIncidentIds.add(incidentKey);
-    chargedRemediationDefectIds.add(defectKey);
     charge(entryId, "incidentRemediation", amount, tick, {
       costKind: "incident-remediation",
       ...(attribution && typeof attribution === "object" ? attribution : {}),
@@ -1309,6 +1359,8 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
       ...(incidentKey ? { incidentId: incidentKey } : {}),
       sharedBaseDeduplicated,
     });
+    if (incidentKey !== null) chargedIncidentIds.add(incidentKey);
+    chargedRemediationDefectIds.add(defectKey);
     return {
       entryId,
       amount,
@@ -2191,21 +2243,25 @@ export function computeQualityMeasurements({
   for (const d of visible) {
     const evList = truth
       ? (d.evidence ?? [])
-      : (d.evidence ?? []).filter(e => e.confirmedAt != null || d.confirmedAt != null);
+      : (d.evidence ?? []).filter(e => e.confirmedAt != null);
     const archivedEvCount = truth
       ? (d.archivedEvidenceCount ?? 0)
-      : (d.archivedConfirmedEvidenceCount ?? (d.confirmedAt != null ? (d.archivedEvidenceCount ?? 0) : 0));
+      : (d.archivedConfirmedEvidenceCount ?? 0);
     defectEvidenceCount += evList.length + archivedEvCount;
     for (const e of evList) {
       if (e.checkId) evidenceCheckIds.add(e.checkId);
     }
   }
+  const hasRecordedEvidence = c => truth
+    ? Boolean(c.defectEvidenceRecorded) || Boolean(c.checkId && evidenceCheckIds.has(c.checkId))
+    : Boolean(c.confirmedDefectEvidenceRecorded) || Boolean(c.checkId && evidenceCheckIds.has(c.checkId));
   const nonDefectFailureObservations = checkHistory
-    .filter(c => c.conclusion === "failure" && (!c.checkId || !evidenceCheckIds.has(c.checkId)))
+    .filter(c => c.conclusion === "failure" && !hasRecordedEvidence(c))
     .length;
   const archivedObservations = truth
     ? (archived.observations ?? 0) + (archived.nonDefectFailedChecks ?? 0)
-    : (archived.observableObservations ?? 0) + (archived.nonDefectFailedChecks ?? 0);
+    : (archived.observableObservations ?? 0) +
+      (archived.observableNonDefectFailedChecks ?? archived.nonDefectFailedChecks ?? 0);
   const observations = defectEvidenceCount + nonDefectFailureObservations + archivedObservations;
 
   const confirmedList = visible.filter(d =>
@@ -2216,11 +2272,19 @@ export function computeQualityMeasurements({
   const confirmedDefects = confirmedList.length + (archived.confirmedDefects ?? 0);
   const firstDiscoveries = visible.filter(d => d.firstDiscoverySource != null || d.confirmedAt != null).length +
     (archived.firstDiscoveries ?? 0);
+  const distinctConfirmingDetectors = d => {
+    if (Array.isArray(d.confirmedDetectorKeys) && d.confirmedDetectorKeys.length > 0) {
+      return d.confirmedDetectorKeys.length;
+    }
+    const keys = new Set(
+      (d.evidence ?? [])
+        .filter(e => e.confirmedAt != null)
+        .map(e => `${e.channel ?? "automated"}:${e.strategy ?? "unknown"}:${e.assetId ?? e.actorId ?? "unknown"}`)
+    );
+    return keys.size;
+  };
   const independentConfirmations = sum(
-    confirmedList.map(d => Math.max(
-      0,
-      (d.evidence ?? []).filter(e => e.confirmedAt != null).length + (d.archivedConfirmedEvidenceCount ?? 0) - 1,
-    )),
+    confirmedList.map(d => Math.max(0, distinctConfirmingDetectors(d) - 1)),
   ) + (archived.independentConfirmations ?? 0);
 
   const falsePositives = truth
@@ -2237,11 +2301,15 @@ export function computeQualityMeasurements({
         .filter(d => d.confirmedAt != null && d.introducedAt != null)
         .map(d => Math.max(0, d.confirmedAt - d.introducedAt) / unitScale)
     : [];
+  const totalDetectionsCount = detectionSamples.length + (archived.detectionLatencyCount ?? 0);
   const detectionLatencyHours = truth
-    ? (detectionSamples.length > 0 ? sum(detectionSamples) / detectionSamples.length : null)
+    ? (totalDetectionsCount > 0
+        ? (sum(detectionSamples) + (archived.detectionLatencyHoursSum ?? 0)) / totalDetectionsCount
+        : null)
     : null;
   const undiscoveredDefects = truth
-    ? defects.filter(d => d.confirmedAt == null && d.status !== "retired").length
+    ? defects.filter(d => d.confirmedAt == null && d.status !== "retired").length +
+      (archived.undiscoveredEscapedDefects ?? 0)
     : null;
 
   const checkById = new Map(checkHistory.filter(c => c.checkId).map(c => [c.checkId, c]));
@@ -2249,21 +2317,23 @@ export function computeQualityMeasurements({
   const diagnosisSamples = conclusiveInvestigations
     .filter(inv => inv.completedAt != null)
     .map(inv => {
-      const checkAt = checkById.get(inv.checkId)?.at ?? inv.startedAt ?? inv.completedAt;
+      const checkAt = inv.checkAt ?? checkById.get(inv.checkId)?.at ?? inv.startedAt ?? inv.completedAt;
       return Math.max(0, inv.completedAt - checkAt) / unitScale;
     });
-  const diagnosisLatencyHours = diagnosisSamples.length > 0
-    ? sum(diagnosisSamples) / diagnosisSamples.length
+  const totalDiagnosesCount = diagnosisSamples.length + (archived.diagnosisLatencyCount ?? 0);
+  const diagnosisLatencyHours = totalDiagnosesCount > 0
+    ? (sum(diagnosisSamples) + (archived.diagnosisLatencyHoursSum ?? 0)) / totalDiagnosesCount
     : null;
   const conclusivelyInvestigatedChecks = new Set(conclusiveInvestigations.map(inv => inv.checkId).filter(Boolean));
   const pendingDiagnoses = checkHistory
     .filter(c => c.conclusion === "failure" && (!c.checkId || !conclusivelyInvestigatedChecks.has(c.checkId)))
-    .length;
+    .length + (archived.pendingDiagnoses ?? 0);
 
   const resolvedRepairs = repairs.filter(r =>
     (r.outcome === "resolved" || r.outcome === "partial" || (r.resolvedDefectIds?.length ?? 0) > 0) &&
     (r.completedAt != null || r.at != null));
-  const repairSamples = resolvedRepairs.length > 0
+  const useRepairRecords = resolvedRepairs.length > 0 || (archived.repairLatencyCount ?? 0) > 0;
+  const repairSamples = useRepairRecords
     ? resolvedRepairs.map(r => {
         const doneAt = r.completedAt ?? r.at;
         const startAt = r.startedAt ?? (r.effortSeconds != null ? doneAt - r.effortSeconds : doneAt);
@@ -2272,8 +2342,9 @@ export function computeQualityMeasurements({
     : confirmedList
         .filter(d => d.resolvedAt != null && d.confirmedAt != null)
         .map(d => Math.max(0, d.resolvedAt - d.confirmedAt) / unitScale);
-  const repairLatencyHours = repairSamples.length > 0
-    ? sum(repairSamples) / repairSamples.length
+  const totalRepairsCount = repairSamples.length + (useRepairRecords ? (archived.repairLatencyCount ?? 0) : 0);
+  const repairLatencyHours = totalRepairsCount > 0
+    ? (sum(repairSamples) + (useRepairRecords ? (archived.repairLatencyHoursSum ?? 0) : 0)) / totalRepairsCount
     : null;
   const pendingRepairs = visible.filter(d => d.status === "confirmed").length;
 
@@ -2281,13 +2352,17 @@ export function computeQualityMeasurements({
     r.verifiedAt != null &&
     (r.completedAt != null || r.at != null) &&
     (r.verificationStatus === "passed" || r.verificationStatus === "failed"));
-  const verificationSamples = verifiedRepairs.length > 0
+  const useVerifiedRepairRecords = verifiedRepairs.length > 0 || (archived.verificationLatencyCount ?? 0) > 0;
+  const verificationSamples = useVerifiedRepairRecords
     ? verifiedRepairs.map(r => Math.max(0, r.verifiedAt - (r.completedAt ?? r.at)) / unitScale)
     : confirmedList
         .filter(d => d.verifiedAt != null && d.resolvedAt != null)
         .map(d => Math.max(0, d.verifiedAt - d.resolvedAt) / unitScale);
-  const verificationLatencyHours = verificationSamples.length > 0
-    ? sum(verificationSamples) / verificationSamples.length
+  const totalVerificationsCount = verificationSamples.length +
+    (useVerifiedRepairRecords ? (archived.verificationLatencyCount ?? 0) : 0);
+  const verificationLatencyHours = totalVerificationsCount > 0
+    ? (sum(verificationSamples) + (useVerifiedRepairRecords ? (archived.verificationLatencyHoursSum ?? 0) : 0)) /
+      totalVerificationsCount
     : null;
   const pendingVerifications = repairs.length > 0
     ? repairs.filter(r =>
@@ -2340,10 +2415,10 @@ export function computeQualityMeasurements({
     discoveryEfficiency,
     denominators: {
       resourceHours: cleanResourceHours,
-      uncensoredDetections: truth ? detectionSamples.length : null,
-      uncensoredDiagnoses: diagnosisSamples.length,
-      uncensoredRepairs: repairSamples.length,
-      uncensoredVerifications: verificationSamples.length,
+      uncensoredDetections: truth ? totalDetectionsCount : null,
+      uncensoredDiagnoses: totalDiagnosesCount,
+      uncensoredRepairs: totalRepairsCount,
+      uncensoredVerifications: totalVerificationsCount,
     },
     censoring: {
       undiscoveredDefects,

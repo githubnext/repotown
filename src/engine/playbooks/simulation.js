@@ -2371,19 +2371,13 @@ export function createPlaybooks(host, saved) {
       const incident = state?.incidents.at(-1);
       if (ctx?.org && !state) delete ctx.org.resolution;
       if (ctx?.testing && incident && !incident.unverified) {
-        const seenIncidents = (ctx.testing.notifiedIncidentIds ??= []);
-        const incKey = String(incident.id);
-        if (!seenIncidents.includes(incKey)) {
-          seenIncidents.push(incKey);
-          if (seenIncidents.length > 512) seenIncidents.shift();
-          notifyTestingIncident(ctx, {
-            incidentId: incKey,
-            componentIds: incident.suspect ? [incident.suspect] : [],
-            severity: 0.75,
-            participants: incident.owner ? [incident.owner] : [],
-            broadcast: false,
-          });
-        }
+        notifyTestingIncident(ctx, {
+          incidentId: String(incident.id),
+          componentIds: incident.suspect ? [incident.suspect] : [],
+          severity: 0.75,
+          participants: incident.owner ? [incident.owner] : [],
+          broadcast: false,
+        });
       }
       if (ctx?.org && incident?.resolved && !incident.unverified && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
         ctx.org.resolution = incident.id;

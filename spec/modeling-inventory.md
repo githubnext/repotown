@@ -25,7 +25,7 @@ characterized; this inventory does not create a second parameter registry.
 | Developer capability, practice and confidence | `src/engine/developer-model.js`, `playbooks/attention.js`, `organization.js` | The opt-in profile owns capability, practice, retention and confidence. Its productivity adjustment currently covers selected manual code and correction paths, not all work. Cancelled jobs retain partial productive effort in `humanAccounting.cancelledProductiveSeconds` without fabricating completion-only learning evidence. Preserve actor attribution and the eight interaction strategies. |
 | Familiarity, skills and reliability beliefs | `playbooks/knowledge.js`, `skills.js`, `ai-trust.js`, `ai-metrics.js` | Component knowledge, skill-specific proficiency, ordinal playbook proficiency, confidence and trust are not interchangeable. Characterize each consumer before replacing any representation. |
 | Review eligibility, lifecycle and effort | `playbooks/review-requirements.js`, `review-ledger.js`, `review-queue-measurement.js`, `board.js`, `ai-trust.js`, `attention.js`, `architecture.js`, `simulation.js`; developer and AI-trust studies | `review-ledger.js` indexes revision requests and per-seat approval obligations in $O(1)$, records 13 explicit lifecycle timestamps (preserving `firstReviewAt` as first verdict), attributes waiting residence across 14 blocker categories separately from active inspection and service occupation, bounds retained terminal history with archived aggregates, and reconciles $Q_{\text{end}} = Q_{\text{start}} + A - C - W - S$ independently for PRs, revisions and obligations. |
-| Defects, tests, evidence and repair | `src/engine/testing-model.js`, `playbooks/testing.js`, `quality.js`; `spec/repair-research.md` | Testing owns latent defect records and conditional detection for its model. Quality and testing share discovery-ledger updates while retaining their separate evidence transitions. Repair and security models have distinct records and assumptions; a universal defect identity and evidence mapping remain future work. Do not expose latent causes to operational actors. |
+| Defects, tests, evidence and repair | `src/engine/defect-identity.js`, `src/engine/testing-model.js`, `src/engine/testing-validation.js`, `playbooks/testing.js`, `quality.js`, `repairs.js`; `spec/empirical/testing-effectiveness.md`, `spec/repair-research.md` | `defect-identity.js` owns canonical `DefectIdentity` and keyed native-to-testing resolution (with zero positional joins); `testing.js` and `quality.js` conserve orthogonal 7-dimension defect lifecycles, structured `DetectionEvidence`, `InvestigationRecord` and `RepairAttempt` causal lineage, and strict observable-vs-latent epistemic separation while keeping security advisories and technical debt distinct. |
 | Software architecture impact | `src/engine/playbooks/architecture.js`, `src/engine/software/`; `spec/empirical/architecture-networks.md` | Architecture owns component graphs and change impact, not repository entities or general defect truth. |
 | Actions and imported workloads | `src/engine/workflow.js`, `src/engine/action-resources.js`, `src/studies/workload.mjs`; `spec/empirical/actions.md` | Actions execution and provisioning share service-model precedence; provisioning uses a mean while execution may sample. Imported fixed service times and endogenous agent work are different interventions; source provenance and exclusions must remain explicit. |
 | Agent sessions and inference | Playbook session and supervision state; Actions and portfolio models | Separate human steering, agent execution, runner service, inference and calendar time. Their present accounting is distributed; common transaction identity is not yet established. |
@@ -330,28 +330,120 @@ reconciliation without altering archived historical simulation trajectories:
 | Superseded PR revision | Native town, Developer Study, Campaign portfolio | `structural model difference` | Native town supersedes revision-specific obligations, freezes prior residence, and releases payroll; portfolio cancels weekly cohorts. |
 | Stop arrivals and drain | Native town, AI Trust, Developer Study, Enterprise twin, Offline Actions | `exact-equivalence` (town/trust/dev) | Matched town, AI Trust (`addDemand: false`), and Developer Study (`stopArrivals: true`) produce identical merges, backlogs, and zero human/queue residuals. |
 
-### Persistence and observational purity (`test/persistence-observational-purity.test.mjs`)
+### Persistence and observational purity (`test/persistence-observational-purity.test.mjs`, `test/testing-quality.test.mjs`)
 
 Checkpoint save/restore mid-execution preserves `humanAccounting`,
 `reviewLedger` (including obligations, blocker durations and reconciliation),
 `payroll` reservations, `organization` developer profiles, supervision
-intervals, and `testing` charged entry IDs identically to continuous execution.
-Historical `#604` review-ledger snapshots and v1 testing ledgers without charge
-IDs load without fabricating unobserved timestamps or IDs. Two documented
-restart boundaries remain intentional: NPC script coroutines/RNG restart on
-city restore (`world.js`), and the city `productionHost` restarts at `0` while
-standalone `production.save()`/`restoreProduction()` replays exact command
-journals. Repeated calls to `inspect`, `reviewEligibility`, `status`, `flow`,
-`snapshot`, `measureReviewQueue`, `observeScheduledHumanWork`,
-`observeHumanWorkIntervals`, and `explainTownResourceState` are verified to
-produce zero state mutations, zero resource charges, and zero RNG draws.
+intervals, and `testing` defect lifecycles, evidence provenance, investigations,
+repair lineage, and charged entry IDs identically to continuous execution.
+Historical `#604` review-ledger snapshots, pre-2C testing defect snapshots
+(`migrateSavedTestingDefect` with `historicalAttributionUnknown: true`), and
+v1 testing ledgers without charge IDs load without fabricating unobserved
+timestamps, actors, or IDs, while `validateRestoredTestingReferences` rejects
+forged or dangling cross-references. Two documented restart boundaries remain
+intentional: NPC script coroutines/RNG restart on city restore (`world.js`),
+and the city `productionHost` restarts at `0` while standalone
+`production.save()`/`restoreProduction()` replays exact command journals.
+Repeated calls to `inspect`, `reviewEligibility`, `status`, `flow`, `snapshot`,
+`testingSnapshot`, `qualitySummary`, `inspectTestingDefect`, `inspectTestingCheck`,
+`inspectQualityBeliefs`, `measureReviewQueue`, `observeScheduledHumanWork`,
+`observeHumanWorkIntervals`, `explainTownResourceState`, and
+`explainTownQualityState` are verified to produce zero state mutations (even on
+deeply frozen state), zero resource charges, and zero RNG draws.
+
+## Phase 2C consolidation: defect identity, evidence, provenance and quality reconciliation
+
+Phase 2C consolidates software quality identity, conditional detection evidence,
+investigation and repair provenance, role-attributed learning, single-entry
+economic attribution, and validation discrepancy accounting without altering
+archived historical simulation trajectories:
+
+- **Canonical defect identity and keyed native-to-testing resolution (`src/engine/defect-identity.js`, `playbooks/quality.js`, `playbooks/testing.js`):**
+  Replaces all 5 positional `p.bugs[index]` cross-domain joins with canonical
+  `DefectIdentity` (`id`, `originKind`, `originChangeId`, `originRevision`,
+  `introducedAt`, `introducingActorId`, `introducingStrategy`, `componentIds`,
+  `category`, `parentDefectId`, `originatingRepairId`, `sharedContextGroupId`)
+  and $O(1)$ keyed `indexNativeDefects` / `resolveNativeDefect`, explicitly
+  separating software defects from security advisories (`advisories.js`) and
+  structural technical debt (`debt.js`).
+- **Orthogonal lifecycle conservation and bounded provenance (`defect-identity.js`, `testing-model.js`, `playbooks/testing.js`):**
+  Projects 6 orthogonal defect lifecycle dimensions (`existence`, `evidence`,
+  `exposure`, `repair`, `verification`, `operationalImpact`), retires unmerged
+  closed-PR defects explicitly (`retiredDefects`) instead of leaking dangling
+  records, bounds per-defect `evidence` (`<= 64`), `checkLog` (`<= 96`),
+  `resolvedDefects` (`<= 512`), and `retiredDefects` (`<= 512`) with
+  `archivedTotals` preserving exact cumulative counts and latencies, and
+  reconciles
+  $\text{active}_{\text{end}} = \text{active}_{\text{start}} + \text{introduced} + \text{reopened} - \text{resolved} - \text{retired}$
+  with zero residual across both repository and open-change populations.
+- **Investigation attribution, repair lineage, and epistemic learning isolation (`developer-model.js`, `organization.js`, `quality.js`, `testing.js`):**
+  Every `DetectionEvidence`, `InvestigationRecord`, and `RepairAttempt` carries
+  causal check/revision/actor provenance, enforces component coverage and
+  actor/context independence for repair verification, links repair-introduced
+  regressions via `parentDefectId` and `originatingRepairId`, deduplicates
+  learning updates by `workKey`/`practiceKey` across all 7 roles (`author`,
+  `sponsor`, `implementer`, `reviewer`, `investigator`, `fixer`, `verifier`),
+  rotates 4-engineer exploratory squad beliefs in `testing-study.js`, and
+  removes silent merge-time latent `escaped-defect` belief broadcasts so paired
+  worlds differing only in unconfirmed latent defects produce identical actor
+  decisions, capability, confidence, and `signalTrust`.
+- **Single-entry economic attribution and 17 declarative quality metrics (`testing-model.js`, `study-observations.js`, `public/study-metrics.js`):**
+  `createTestingLedger` attaches structured causal entity metadata (`defectId`,
+  `defectIds`, `assetId`, `checkId`, `investigationId`, `repairId`, `prId`,
+  `incidentId`, `actorId`, `costKind`, `quantityHours`), deduplicates shared
+  fixed incident base remediation costs across multi-defect incidents
+  (`chargeIncident`), enforces at-most-once counterfactual avoided-incident
+  credit per defect (`creditedAvoidedDefectIds`), reconciles against
+  scheduler-observed human labor under explicit
+  `separate-domain-valuation-do-not-sum` policy, and exposes 17 declarative
+  `QUALITY_METRIC_DEFINITIONS` (with explicit right-censoring and epistemic
+  gating) plus Clover `/testing inspect|check|trust|quality` queries.
+- **Scientific validation discrepancy reassessment (`src/engine/testing-validation.js`, `spec/empirical/testing-evidence.json`):**
+  Eliminating weak-oracle duplicate recognition redraws and single-person
+  exploratory fatigue pooling resolves `weak-oracle-coverage-gap`
+  (`generativeActualDetection: 0.775 -> 0.172` at `95%` code coverage vs.
+  `exploratoryActualDetection: 0.148 -> 0.198`, advancing POM pass count from
+  `4/7` to `5/7`) without tuning any empirical coefficient; the remaining 3
+  discrepancies (`interface-volatility-maintenance`,
+  `maintenance-starvation-decay`, and held-out
+  `independent-review-plus-exploration-for-agents`) are preserved as
+  machine-readable `TESTING_VALIDATION_DISCREPANCIES` entries for Phases `2D–2G`.
+
+### Phase 2C consolidation scorecard
+
+| Metric | Before Phase 2C | After Phase 2C | Notes |
+| --- | ---: | ---: | --- |
+| Independent defect identity mechanisms | 5 | 1 | Consolidated in `src/engine/defect-identity.js` across `quality.js`, `testing.js`, `repairs.js`, `testing-model.js`, and `testing-study.js` |
+| Positional cross-domain joins | 5 | 0 | All `p.bugs[index]` joins replaced by keyed `indexNativeDefects` / `resolveNativeDefect` |
+| Duplicate discovery operations | 3 | 1 | Single first-confirmation transition + shared `recordQualityFinding` and single-draw weak-oracle recognition |
+| Unattributed findings | 4 | 0 | Every new finding records `evidenceId`, `defectId`, `actorId`, `channel`, `strategy`, `revision`; pre-2C imports flag `historicalAttributionUnknown: true` |
+| Unreconciled defect identities | 3 | 0 | Zero population residual across open changes, unmerged PR closures, repair regressions, and `>512` settled compaction |
+| Duplicate economic credits | 3 | 0 | Shared-incident base cost charged once via `chargeIncident`; avoided-incident benefit credited at most once per `defectId` |
+| Duplicate learning updates | 3 | 0 | Idempotent `(actorId, activity, workKey)` deduplication across 7 roles, canonical `knowledge.js` familiarity, and 4-engineer squad beliefs |
+| Unsupported restoration boundaries | 4 | 0 | Pre-2C migration, `validateRestoredTestingReferences`, bounded `64`/`96`/`512` compaction with `archivedTotals`, and frozen-state observer purity |
+| Unresolved scientific validation patterns | 4 | 3 | `weak-oracle-coverage-gap` resolved by bug fixes without tuning; remaining 3 cataloged in `TESTING_VALIDATION_DISCREPANCIES` |
+| Superseded implementations removed | 0 | 9 | Removed 5 positional bug joins, merge-time latent belief broadcast, duplicate incident base-cost charges, $O(N)$ linear scans, and observer `structuredClone` |
+
+### Phase 2C matched 8-workload benchmark summary
+
+| Workload | Runtime (ms) | Heap delta (KB) | Snapshot (bytes) | Retained evidence / checkLog | Reconciliation (ms) | Conserved |
+| --- | ---: | ---: | ---: | --- | ---: | --- |
+| 1. Small interactive towns | 62.34 | 11,082 | 242,772 | `0` / `4` | 1.06 | Yes |
+| 2. Testing Studies A–G | 1,880.81 | 4,803 | 1,076,719 | `48` / `0` | 12.10 | Yes |
+| 3. Archived Study H trials | 104.32 | 14,219 | 718,167 | `20` / `20` | 3.59 | Yes |
+| 4. Verification K1–K2 | 439.77 | 1,435 | 78,694 | `47` / `0` | 8.79 | Yes |
+| 5. High-defect-density simulations | 434.81 | 40,138 | 1,493,079 | `6` (max `1`/defect) / `43` | 0.81 | Yes |
+| 6. Concurrent repair | 477.91 | 14,826 | 1,526,709 | `5` / `45` | 0.59 | Yes |
+| 7. Long-running review & testing | 2,408.73 | 20,956 | 3,154,747 | `25` / `96` (bounded cap) | 1.00 | Yes |
+| 8. Enterprise characterization fixtures | 37.90 | 14,026 | 3,064 | `9,974` / `0` | 9.87 | Yes |
 
 ### Tracked follow-up consolidation sequence
 
 | Increment | Scope | Priority | Status |
 | --- | --- | --- | --- |
-| **2A–2B** | Human accounting, resource claims and review lifecycle | P0 | **Completed in current increment** |
-| **2C** | Defect identity, findings, investigation and developer evidence | P0 | Planned |
+| **2A–2B** | Human accounting, resource claims and review lifecycle | P0 | Completed ([#606](https://github.com/githubnext/repotown/pull/606)) |
+| **2C** | Defect identity, findings, investigation and developer evidence | P0 | **Completed in current increment** |
 | **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Planned |
 | **2E** | Economic transaction reconciliation and durable reservations | P1 | Planned |
 | **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |

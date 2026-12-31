@@ -237,8 +237,14 @@ export function projectDefectLifecycle(input = {}) {
   /** @type {"not-needed" | "pending" | "passed" | "failed"} */
   const verification = defect?.verificationStatus ?? bug?.verificationStatus ?? (isResolved ? "pending" : "not-needed");
 
+  const hasIncident = Boolean(
+    defect?.incidentAt != null ||
+    defect?.incidentObservedAt != null ||
+    (defect?.escapedObserved === true && defect?.incidentId != null) ||
+    defect?.operationalImpact === "incident"
+  );
   /** @type {"none" | "escaped-latent" | "incident"} */
-  const operationalImpact = defect?.incidentAt != null || defect?.operationalImpact === "incident"
+  const operationalImpact = hasIncident
     ? "incident"
     : isMerged && !isResolved
       ? "escaped-latent"

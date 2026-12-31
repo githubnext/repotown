@@ -170,13 +170,17 @@ Study H report corrects it.
 
 The steering activity path records human participation using the scheduler's
 human-versus-machine phases, while the non-steering path uses strategy
-assignments. These activity and scheduler ledgers have not been reconciled.
-Approval without a detected finding supplies positive trust evidence even
-when an undetected defect exists; this is an observable review outcome, not
-proof of correctness. Whether later discoveries reach the relevant belief
-updates and whether observed finding severity crosses an information boundary
-require separate causal and privacy audits. These limitations preclude
-conclusions about trust calibration from this baseline.
+assignments. Phase 2A–2B (`measurementVersion: 3` on `verification-k1` and
+`verification-k2`) reconciles scheduled human capacity and pending review
+obligations to zero residual, and Phase 2C adds canonical `DefectIdentity`,
+structured `DetectionEvidence` / `InvestigationRecord` / `RepairAttempt`
+provenance, and strict observable-channel belief boundaries (`explainTownQualityState`)
+without altering any archived v2 baseline trajectory. Approval without a
+detected finding supplies positive trust evidence even when an undetected
+defect exists; this is an observable review outcome, not proof of correctness,
+and unconfirmed latent escapes never leak into actor beliefs prior to
+observable discovery. These baseline constraints still preclude empirical
+conclusions about human trust calibration without external human-subject data.
 
 ## Independent review of this baseline
 

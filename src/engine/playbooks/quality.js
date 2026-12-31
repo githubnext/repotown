@@ -302,16 +302,19 @@ export function verifyNativeRepairs(p, actorId, checkId, at) {
   const allBugs = [...(p.bugs ?? []), ...(p.resolved ?? [])];
   for (const attempt of attempts) {
     if (attempt.verificationStatus !== "pending" || revision < attempt.resultingRevision) continue;
+    if (actorId !== "CI" && actorId === attempt.actorId) continue;
     const confirmedRegression = allBugs.some(b =>
       b.identity?.originatingRepairId === attempt.repairId && b.found != null && !b.resolved);
     const failed = attempt.incompleteDefectIds.length > 0 || confirmedRegression;
     attempt.verificationStatus = failed ? "failed" : "passed";
+    attempt.independentlyVerified = !failed && Boolean(actorId) && actorId !== attempt.actorId;
     attempt.verifiedAt = at;
     attempt.verifiedBy = actorId;
     attempt.verificationCheckId = checkId;
     for (const b of p.resolved ?? []) {
       if (b.resolvedByRepairId === attempt.repairId && b.verificationStatus === "pending") {
         b.verificationStatus = attempt.verificationStatus;
+        b.independentlyVerified = attempt.independentlyVerified;
         b.verifiedAt = at;
       }
     }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { findDefects, revise, validateDefects } from "../src/engine/playbooks/quality.js";
+import { findDefects, revise, validateDefects, verifyNativeRepairs } from "../src/engine/playbooks/quality.js";
 import { isContributor } from "../src/engine/playbooks/review-requirements.js";
 import { indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
 import { sanitizeTestingState, testingCommandReply } from "../src/engine/clover.js";
@@ -39,8 +39,9 @@ import {
   saveTesting,
   testingSettings,
   testingSnapshot,
+  verifyTestingRepairs,
 } from "../src/engine/playbooks/testing.js";
-import { createTestingLedger, recordTestingEvidence } from "../src/engine/testing-model.js";
+import { computeTestingMetrics, createTestingLedger, recordTestingEvidence } from "../src/engine/testing-model.js";
 import {
   TESTING_VALIDATION_DISCREPANCIES,
   VALIDATION_DISCREPANCY_CAUSES,
@@ -338,14 +339,26 @@ test("defect population conservation, orthogonal lifecycle projections, and unme
   };
   produceTestingDefects(ctx, pr3);
 
-  // Unobserved retired defects must never appear in public observable defects.
+  // PR 4: 1 unobserved defect on an abandoned PR closed unmerged without checks/review.
+  const pr4 = {
+    kind: "pull", id: "pr-4", key: "pull:pr-4:0", regions: ["core"], revision: 0,
+    bugs: [
+      { id: "retire-hidden", type: "correctness", severity: 1, category: "maintainability", blocking: false, found: null, detectedBy: null, origin: 0 },
+    ],
+    resolved: [], repair: { initialQuality: 80, observedQuality: 100 },
+  };
+  produceTestingDefects(ctx, pr4);
+  applyMergeToTesting(ctx, pr4, false);
+
+  // Confirmed retired defects stay visible with retired status; unobserved retired defects never leak.
   const pub = testingSnapshot(ctx, false);
-  assert.equal(pub.confirmedDefects.some(d => d.id === "pr-1:bug:retire-me"), false);
+  assert.equal(pub.confirmedDefects.find(d => d.id === "pr-1:bug:retire-me")?.status, "retired");
+  assert.equal(pub.confirmedDefects.some(d => d.id === "pr-4:bug:retire-hidden"), false);
 
   const truth = testingSnapshot(ctx, true).groundTruth;
-  assert.equal(truth.population.repository.introduced, 4);
+  assert.equal(truth.population.repository.introduced, 5);
   assert.equal(truth.population.repository.resolved, 1);
-  assert.equal(truth.population.repository.retired, 1);
+  assert.equal(truth.population.repository.retired, 2);
   assert.equal(truth.population.repository.activeEnd, 2); // 1 open + 1 escaped
   assert.equal(truth.population.repository.conserved, true);
   assert.equal(truth.population.openChanges.conserved, true);
@@ -1533,6 +1546,14 @@ test("Section 13 invariant matrix: deterministic non-redrawing, failed repair, r
   assert.equal(p.resolved.length, 1);
   assert.equal(isContributor(p, "carol"), true);
   assert.equal(isContributor(p, "bob"), false);
+  // Self-verification by fixer carol and unexercised "ui"-only suite (serial 5) must keep repair pending:
+  verifyNativeRepairs(p, "carol", { at: ctx.now });
+  assert.equal(p.repair.attempts.at(-1).verificationStatus, "pending");
+  evaluateTestingOnPRCheck(ctx, p, { serial: 5, seconds: 20 });
+  assert.equal(p.repair.attempts.at(-1).verificationStatus, "pending");
+  verifyNativeRepairs(p, "bob", { at: ctx.now });
+  assert.equal(p.repair.attempts.at(-1).verificationStatus, "passed");
+  assert.equal(p.repair.attempts.at(-1).independentlyVerified, true);
 
   // 5. Repeated observation -> Zero mutation across testing/org/pull state:
   const stateBeforeObs = JSON.stringify({
@@ -1898,6 +1919,239 @@ test("persistence migration, reference validation, bounded compaction, and froze
   assert.ok(inspectTestingCheck(frozenCtx, pinnedCheckId, false));
   assert.ok(inspectTestingCheck(frozenCtx, pinnedCheckId, true));
 });
+
+test("Wave 3 consolidation invariants: green-check epistemic purity, public attribution filtering, >64 investigated evidence cap, >512 hidden-escape/retired compaction, and incident/ledger atomicity", () => {
+  // 1. chargeIncident validation atomicity (no poisoned deduplication sets on invalid inputs):
+  const ledger = createTestingLedger({}, null, 2);
+  assert.throws(() => ledger.chargeIncident({
+    incidentId: "inc-atomic",
+    defectId: "def-atomic",
+    severity: 0.5,
+    tick: -10,
+  }), /tick/i);
+  assert.equal(ledger.reconcile().sharedIncidentsCount, 0);
+  const validCharge = ledger.chargeIncident({
+    incidentId: "inc-atomic",
+    defectId: "def-atomic",
+    severity: 0.5,
+    tick: 10,
+  });
+  assert.equal(validCharge.alreadyCharged, false);
+  assert.equal(validCharge.sharedBaseDeduplicated, false);
+
+  // 2. Green-check epistemic purity on unobserved incomplete repair:
+  const ctx = context();
+  ctx.config.developers = { alice: { id: "alice", competency: 85 }, bob: { id: "bob", competency: 85 } };
+  initializeOrganization(ctx, undefined, []);
+  initializeTesting(ctx);
+  const prEpistemic = {
+    kind: "pull", id: "pr-epistemic", key: "pr-epistemic", regions: ["core"], revision: 1,
+    bugs: [{
+      id: "latent-still-broken", type: "correctness", severity: 2, category: "functional",
+      blocking: true, found: null, detectedBy: null, origin: 0,
+    }],
+    resolved: [],
+    repair: {
+      initialQuality: 80,
+      observedQuality: 100,
+      attempts: [{
+        repairId: "rep-green-1",
+        actorId: "alice",
+        revision: 1,
+        resultingRevision: 1,
+        outcome: "incomplete",
+        verificationStatus: "pending",
+        targetDefectIds: ["pr-epistemic:bug:latent-still-broken"],
+        resolvedDefectIds: [],
+        incompleteDefectIds: ["pr-epistemic:bug:latent-still-broken"],
+        introducedDefectIds: [],
+      }],
+    },
+  };
+  produceTestingDefects(ctx, prEpistemic);
+  verifyTestingRepairs(ctx, prEpistemic, "CI", "check:green", {
+    suiteAssets: ctx.testing.assets,
+    conclusion: "success",
+  });
+  // CI passed and the remaining defect is unobserved -> repair passes epistemically without reading ground-truth incompleteDefectIds.
+  assert.equal(prEpistemic.repair.attempts[0].verificationStatus, "passed");
+
+  // 3. Public attribution filtering in inspectTestingCheck + observable regression escape metrics:
+  const prReg = {
+    kind: "pull", id: "pr-reg", key: "pr-reg", regions: ["core"], revision: 1,
+    bugs: [
+      { id: "confirmed-bug", type: "correctness", severity: 2, category: "functional", blocking: true, found: "test", detectedBy: "test", origin: 0 },
+      { id: "hidden-bug", type: "correctness", severity: 2, category: "security", blocking: true, found: null, detectedBy: null, origin: 1,
+        identity: {
+          defectId: "pr-reg:bug:hidden-bug",
+          repositoryId: "default",
+          originatingChangeId: "pr-reg",
+          originatingRevision: "1",
+          introducedAt: 50,
+          affectedComponents: ["core"],
+          parentDefectId: "pr-reg:bug:confirmed-bug",
+          originatingRepairId: "rep-reg-origin",
+        },
+      },
+    ],
+    resolved: [], repair: { initialQuality: 70, observedQuality: 85 },
+  };
+  ctx.items.set(prReg.id, prReg);
+  produceTestingDefects(ctx, prReg);
+  const regDefects = ctx.testing.defects.get(prReg.key);
+  const confirmedDef = regDefects.find(d => d.id === "pr-reg:bug:confirmed-bug");
+  const hiddenRegDef = regDefects.find(d => d.id === "pr-reg:bug:hidden-bug");
+  confirmedDef.status = "confirmed";
+  confirmedDef.confirmedAt = 60;
+  confirmedDef.firstObservedAt = 60;
+  recordTestingEvidence(confirmedDef, {
+    strategy: "traditional-ci",
+    actor: "ci",
+    channel: "automated",
+    checkId: "chk-mixed",
+    observedAt: 60,
+    confirmedAt: 60,
+  });
+  recordTestingEvidence(hiddenRegDef, {
+    strategy: "ai-generated",
+    actor: "ci",
+    channel: "automated",
+    checkId: "chk-mixed",
+    observedAt: 60,
+    confirmedAt: null,
+  });
+  ctx.testing.checkLog.push({
+    checkId: "chk-mixed",
+    target: prReg.id,
+    revision: 1,
+    at: 60,
+    conclusion: "failure",
+    underlyingCause: "defect",
+    symptom: "deterministic-assertion",
+    failingAssetIds: [],
+    confirmedDefectIds: [confirmedDef.id],
+    evidenceDefectIds: [confirmedDef.id, hiddenRegDef.id],
+    defectEvidenceRecorded: 2,
+    confirmedDefectEvidenceRecorded: 1,
+  });
+  ctx.testing.checkById.set("chk-mixed", ctx.testing.checkLog.at(-1));
+  ctx.testing.ledger.chargeEngineeringHours("triage-mixed", "triage", 0.5, 65, true, {
+    prId: prReg.id,
+    checkId: "chk-mixed",
+    actorId: "bob",
+    defectId: hiddenRegDef.id,
+    defectIds: [confirmedDef.id, hiddenRegDef.id],
+    costKind: "investigation-labor",
+  });
+  const pubCheck = inspectTestingCheck(ctx, "chk-mixed", false);
+  const truthCheck = inspectTestingCheck(ctx, "chk-mixed", true);
+  assert.equal(pubCheck.economicAttribution.entries[0].defectId, undefined);
+  assert.deepEqual(pubCheck.economicAttribution.entries[0].defectIds, [confirmedDef.id]);
+  assert.equal(truthCheck.economicAttribution.entries[0].defectId, hiddenRegDef.id);
+  assert.deepEqual(truthCheck.economicAttribution.entries[0].defectIds, [confirmedDef.id, hiddenRegDef.id]);
+
+  // 4. >64 investigated evidence hard cap + replay idempotence:
+  for (let i = 0; i < 80; i++) {
+    recordTestingEvidence(confirmedDef, {
+      strategy: "exploratory",
+      actor: `actor-${i % 4}`,
+      channel: "exploratory",
+      checkId: `inv-cap-${i}`,
+      observedAt: 200 + i,
+      confirmedAt: 200 + i,
+    });
+    confirmedDef.evidence.at(-1).investigationId = `inv-${i}`;
+  }
+  assert.equal(confirmedDef.evidence.length <= 64, true);
+  const archivedBeforeReplay = confirmedDef.archivedEvidenceCount;
+  recordTestingEvidence(confirmedDef, {
+    strategy: "exploratory",
+    actor: "actor-2",
+    channel: "exploratory",
+    checkId: "inv-cap-2",
+    observedAt: 999,
+    confirmedAt: 999,
+  });
+  assert.equal(confirmedDef.evidence.length <= 64, true);
+  assert.equal(confirmedDef.archivedEvidenceCount, archivedBeforeReplay);
+
+  // Merge prReg (confirmed-bug fixed first, hidden-bug escapes unobserved as regression) -> incident reveals it:
+  prReg.bugs = [prReg.bugs[1]];
+  prReg.resolved = [{ id: "confirmed-bug", resolved: true, resolvingRevision: 2 }];
+  prReg.revision = 2;
+  applyMergeToTesting(ctx, prReg, true);
+  const incRes1 = notifyTestingIncident(ctx, {
+    incidentId: "inc-reg-escape",
+    defectIds: [hiddenRegDef.id],
+    participants: ["alice"],
+  });
+  const incRes2 = notifyTestingIncident(ctx, {
+    incidentId: "inc-reg-escape",
+    defectIds: [hiddenRegDef.id],
+    participants: ["alice"],
+  });
+  assert.deepEqual(incRes1.matchedDefectIds, [hiddenRegDef.id]);
+  assert.deepEqual(incRes2, { matchedDefectIds: [hiddenRegDef.id], notifiedActors: [] });
+  assert.equal(ctx.testing.incidents.filter(i => i.incidentId === "inc-reg-escape").length, 1);
+  const pubAfterRegInc = testingSnapshot(ctx, false);
+  const pubEscaped = pubAfterRegInc.confirmedDefects.find(d => d.id === hiddenRegDef.id);
+  assert.equal(pubEscaped.category, hiddenRegDef.discoverability.category);
+  assert.notEqual(pubEscaped.category, "unknown");
+  assert.equal(pubEscaped.regression, true);
+  assert.equal(projectDefectLifecycle({ defect: pubEscaped, merged: true }).operationalImpact, "incident");
+  assert.equal(pubAfterRegInc.qualityMeasurements.escapedDefects >= 1, true);
+  assert.equal(pubAfterRegInc.qualityMeasurements.regressions >= 1, true);
+  assert.equal(
+    computeTestingMetrics({
+      defects: pubAfterRegInc.confirmedDefects,
+      ledgerSummary: pubAfterRegInc.economics,
+    }).prevention.regressionRecurrenceRate > 0,
+    true,
+  );
+
+  // 5. >512 retired & hidden-escape compaction conservation + operational incident surfacing:
+  let firstEvictedEscapeId = null;
+  for (let i = 0; i < 530; i++) {
+    const pEsc = {
+      kind: "pull", id: `pr-esc-${i}`, key: `pr-esc-${i}`, regions: ["core"], revision: 0,
+      bugs: [{ id: "b", type: "correctness", severity: 2, category: "functional", blocking: true, found: null, detectedBy: null, origin: 0 }],
+      resolved: [], repair: { initialQuality: 80, observedQuality: 100 },
+    };
+    produceTestingDefects(ctx, pEsc);
+    if (i === 0) firstEvictedEscapeId = `pr-esc-${i}:bug:b`;
+    applyMergeToTesting(ctx, pEsc, true);
+
+    const pRet = {
+      kind: "pull", id: `pr-ret-${i}`, key: `pr-ret-${i}`, regions: ["core"], revision: 0,
+      bugs: [{ id: "b", type: "correctness", severity: 1, category: "functional", blocking: false, found: null, detectedBy: null, origin: 0 }],
+      resolved: [], repair: { initialQuality: 80, observedQuality: 100 },
+    };
+    produceTestingDefects(ctx, pRet);
+    applyMergeToTesting(ctx, pRet, false);
+  }
+  assert.equal(ctx.testing.resolvedDefects.length <= 512, true);
+  assert.equal(ctx.testing.retiredDefects.length <= 512, true);
+  assert.equal(ctx.testing.operationalEscapes.has(firstEvictedEscapeId), true);
+  const pubCompacted = testingSnapshot(ctx, false);
+  const truthCompacted = testingSnapshot(ctx, true);
+  assert.equal(pubCompacted.economicReconciliation.conserved, true);
+  assert.equal(truthCompacted.economicReconciliation.conserved, true);
+  assert.equal(truthCompacted.groundTruth.population.repository.conserved, true);
+  assert.equal(truthCompacted.groundTruth.population.repository.retired >= 530, true);
+
+  // Surfacing an incident on an evicted operational escape reveals its hidden remediation cost cleanly:
+  const publicIncidentCostBefore = pubCompacted.economics.incidentCost;
+  const evictedInc = notifyTestingIncident(ctx, {
+    incidentId: "inc-evicted-escape",
+    defectIds: [firstEvictedEscapeId],
+    participants: ["bob"],
+  });
+  assert.deepEqual(evictedInc.matchedDefectIds, [firstEvictedEscapeId]);
+  const pubAfterEvictedInc = testingSnapshot(ctx, false);
+  assert.equal(pubAfterEvictedInc.economics.incidentCost > publicIncidentCostBefore, true);
+  assert.equal(pubAfterEvictedInc.economicReconciliation.conserved, true);
+});
+
 
 
 
