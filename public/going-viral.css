@@ -12,6 +12,10 @@
   #builder, #builder details, #campaign { margin: .65rem 0 }
   #target, #action, textarea { width: 100% }
   #action { margin-bottom: .4rem }
+  #investment { margin: .25rem 0 .6rem; padding: .75rem; background: var(--ui-inset); border-left: 3px solid var(--ui-accent); font-variant-numeric: tabular-nums }
+  #investment p:last-child { margin-bottom: 0 }
+  #balance[data-negative] { color: var(--ui-warning); font-weight: 700 }
+  #technology { font-weight: 600 }
   label { font-weight: 600 }
   summary { cursor: pointer; font-weight: 600; margin-top: .35rem }
   pre, textarea, #curve, #history, #inventory, #deliveries:not(:empty) {

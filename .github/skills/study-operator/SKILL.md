@@ -97,8 +97,12 @@ for isolated synthetic effects, not evidence of real-world independence.
 ## 5. Equivalent MCP and Clover workflows
 
 - **Gameplay**: `./repotown studies workshop --json`, `study_workshop` and
-  `/studies workshop notes actions` inspect or preview an isolated Going Viral
-  attempt. Compare synthetic policies with `./repotown studies run going-viral`.
+  `/studies workshop notes actions` inspect an isolated Workshop attempt.
+  Set `gameId` to `from-zero` or `automation-overload` for the other challenges.
+  Start with `./repotown studies describe automation-break-even` or the
+  [calibration protocol](../../../spec/empirical/automation-gameplay.md#reproduction-and-optimization-loop).
+  Pair policies inside the same scenario. Review all gates, not just the
+  primary metric. Freeze before holdout; do not retune or install proposals.
   Keep de-identified human evidence in local trace files, not chat or shared
   links. See the [playtest protocol](../../../spec/empirical/going-viral.md#participant-evidence).
 - **MCP (`./repotown mcp`)**: Use `study_list`, `study_describe`, `study_schema`,

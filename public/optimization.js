@@ -17,6 +17,8 @@ export function design(spec) {
   if (spec.version !== 1 || !named(spec.grader)) fail("Expected a v1 optimization with a grader");
   const space = searchSpace(spec);
   const { panels, seeds, objectives } = spec;
+  if (spec.grader === "going-viral" && (!objectives?.some(o => o.metric === "gameAccepted") || spec.robust || spec.learning))
+    fail("Gameplay optimization requires matched panels with the gameAccepted gate");
   whole(spec.maxTrials, 1, 1000000, "maxTrials");
   whole(spec.draws, 100, 100000, "draws");
   fields(seeds, ["search", "analysis", "population", "environment"], "seeds");
@@ -180,8 +182,10 @@ async function optimizePanels(identity, space, cells, measure, trials, options) 
   const { history, paths, stops } = await searchCandidates(spec, space, reference, evaluate);
   if (history.length < 2) fail("No feasible challenger within the search budget");
   // Freeze the strongest non-default even on a loss: a null or negative result is reviewable.
-  const eligible = options.feasible ? history.slice(1).filter(row =>
-    options.feasible(development[row.id], cells.development)) : history.slice(1);
+  const requireGates = spec.grader === "going-viral" && keys.includes("gameAccepted");
+  const eligible = history.slice(1).filter(row =>
+    (!requireGates || development[row.id].every(r => r.gameAccepted === 1)) &&
+    (!options.feasible || options.feasible(development[row.id], cells.development)));
   const finalist = (eligible.length ? eligible : history.slice(1)).reduce((a, b) => b.score > a.score ? b : a);
   const comparisons = { development: compare(spec, cells.development, development[0], development[finalist.id]) };
   for (const split of splits.slice(1)) {
@@ -207,6 +211,10 @@ async function optimizePanels(identity, space, cells, measure, trials, options) 
       warnings.push(`${split} ${c.population}/${c.scenario}: regression in ${c.regressions.join(", ")}`);
   }
   let status = "review only";
+  if (requireGates && trials.some(t => t.id === finalist.id && t.metrics.gameAccepted !== 1)) {
+    status = "rejected";
+    warnings.push("A required gameplay gate failed or was unobserved. Inspect individual attempts before playtesting.");
+  }
   const limits = spec.objectives.filter(o => o.maxRegression != null);
   if (limits.length) for (const split of ["validation", "heldOut"]) {
     const { metrics, cohorts } = comparisons[split];

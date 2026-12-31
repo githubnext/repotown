@@ -146,6 +146,19 @@ untrusted worker paths. This is separate from `campaign.levels`.
   `capabilities` attach recurring
   requests to observed pressure, not chapter number. Each has a target repo,
   threshold, weekly probability in percent and manual effort in hours.
+- `scenario.market` sets `capital` (USD), `price` (USD/customer/week),
+  `competition` (customers lost per elapsed week) and `demand`: `linear`
+  (zero growth is stable), `viral` (`turn` is elapsed weeks before acquisition),
+  `seasonal` (`turn` is the period), or `declining`. Competition is modeled
+  market pressure, not network multiplayer. For solvency require
+  `graders.financialSurvival: { "min": 1 }`; final profit alone misses earlier
+  cash deficits.
+- Use one or two `scenario.repositories`. `scenario.opening` maps base duty
+  IDs to `assist`, `actions`, `shared` or `agentic`. Initial workflows go
+  through paid review and deployment. Optional `scenario.technology` thresholds
+  count shipped changes, not elapsed weeks. From Zero opens staffing and
+  practices at one, PR test infrastructure at three, Actions at five and
+  agentic options at ten. Protected review and deployment rules still apply.
 - `actions` enables staffing, workflow templates and rollout modes. `pacing`
   sets the week horizon, playtime budget in minutes, decisions per turn and
   repetition threshold. Each duty can change once per turn. A **Central
@@ -155,6 +168,10 @@ untrusted worker paths. This is separate from `campaign.levels`.
   `crisis` determine the win. `scoring` weights measured quantities separately.
   `ui.inspectors` selects views; omit `ui.mentor` to remove hints. `policies`
   lists eligible players. `graders` sets independent minimum or maximum checks.
+  Use `crisis.pacing` of `predictable`, `stochastic` or `adaptive` for fixed,
+  seeded or review-load-dependent crisis thresholds. For open exploration
+  omit technology restrictions, allow all commands, and use reachable targets
+  with a high crisis threshold. All attempts are bounded to 1–52 weeks.
 - Use `./repotown studies workshop --json` or MCP `study_workshop` to inspect
   legal commands, grader definitions, scope and units. Both accept the same
   trace object (CLI: supply its file path). For example:
@@ -182,6 +199,8 @@ workflow JSON as `draft`, not arbitrary runner code. Use **Export trace** for a
 human attempt. See `spec/empirical/going-viral.md` in a checkout for private
 cohort evidence and matched analysis. Try `./repotown studies optimize going-viral`
 to search discovery and pacing; never install a proposal automatically.
+See `spec/empirical/automation-gameplay.md` in a checkout for policy archetypes,
+sensitivity analysis, disjoint confirmation panels and the human playtest protocol.
 
 ### Optimize gameplay policies
 

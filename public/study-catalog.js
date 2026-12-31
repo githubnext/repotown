@@ -1,10 +1,11 @@
 import { elements } from "./engine/modules/dom.js";
+import { gradeStrategies } from "./engine/modules/gameplay-graders.js";
 import { meanBarData } from "./engine/modules/ui/dashboard-data.js";
 import { meanBars } from "./engine/modules/ui/boxplot.js";
 import { responsibilityText } from "./organization.js";
 import { automationResults, inspectAutomation } from "./cracktro/studies/automation-results.js";
 import {
-  catalog, consumeStudiesToken, dashboard, isSnapshotExplore, lastRun, loadStudyRun,
+  catalog, consumeStudiesToken, dashboard, gameplayFamilies, isSnapshotExplore, lastRun, loadStudyRun,
   registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyHistoricalDoc, studyLink, studyValue,
 } from "./studies.js";
 
@@ -116,6 +117,9 @@ function results(study, rows, summary = dashboard(study, rows)) {
       plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
     modelLimitations(entry),
+    entry.id === "going-viral" ? h("details", {}, h("summary", {}, "Strategy viability and quality gates"),
+      h("p", {}, "Viability requires reaching the objective on at least half the seeds. Gate passes also require every configured check. Neither measures enjoyment."),
+      h("pre", {}, JSON.stringify(gradeStrategies(rows, Object.keys(design.arms), design.seeds), null, 2))) : null,
     study.entry.id === "cost-of-automation" ? automationResults(study, rows) : null,
     h("div", { class: "grid" }, cards),
     h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count, armFilter, seedFilter)),
@@ -158,8 +162,8 @@ async function render() {
       h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director, progressive deployments and software architecture"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);
-    for (const spec of [...Array.from(catalog.keys(), id => ({ id })), ...saved]) {
-      const entry = catalog.get(spec.template ?? spec.id);
+    for (const spec of [...Array.from([...catalog.keys(), ...gameplayFamilies.keys()], id => ({ id })), ...saved]) {
+      const entry = gameplayFamilies.get(spec.id) ?? catalog.get(spec.template ?? spec.id);
       grid.append(h("article", {}, h("code", {}, spec.id), h("h2", {}, h("a", { href: studyLink(spec) }, entry.title)),
         h("p", {}, entry.question), h("small", {}, entry.metrics.map(label).join(" · "))));
     }
@@ -274,7 +278,7 @@ async function render() {
   } }, "Copy study link")] : []), download("Download entry", `${spec.id}.json`, spec));
   if (entry.id === "calibrated-enterprise") actions.append(h("a", { href: "#calibration" }, "Inspect calibration evidence"));
   if (entry.id === "reconstructed-enterprise") actions.append(h("a", { href: "#calibration-reconstruction" }, "Inspect rolling forecasts"));
-  if (!catalog.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {
+  if (!catalog.has(spec.id) && !gameplayFamilies.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {
     const save = h("button", { async onclick() {
       try {
         await registerStudy(spec);
@@ -285,7 +289,18 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
-  if (entry.id === "going-viral") actions.append(h("a", { href: "./going-viral.html" }, "Open Automation Workshop"));
+  if (entry.id === "going-viral") {
+    const scenarios = new Map();
+    for (const { config, arm, seed } of runs) {
+      const { policy, ...options } = config;
+      const { definition, gameVersion, ...settings } = options;
+      const key = JSON.stringify({ definition, gameVersion, settings, seed: runs[0].seed });
+      if (seed === runs[0].seed && !scenarios.has(key)) scenarios.set(key, arm.split("/")[0]);
+    }
+    for (const [trace, name] of scenarios) actions.append(h("a", { href: `./going-viral.html#${encodeURIComponent(trace)}` },
+      spec.family ? `Play ${name}` : name === runs[0].arm ? "Play these settings" : `Play ${name}`));
+    actions.append(h("a", { href: "#optimize" }, "Optimize variants"));
+  }
   const exercise = entry.id === "security-campaigns" ?
     await (await import("./cracktro/studies/security-operations.js")).securityOperations(runs[0], download) :
     entry.id === "campaign-portfolio" ?

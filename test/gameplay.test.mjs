@@ -6,7 +6,7 @@ import { delivery, productChecks } from "../src/engine/gameplay-delivery.js";
 import { gradeStrategies } from "../src/engine/gameplay-graders.js";
 import catalog from "../src/engine/gameplay.contributes.json" with { type: "json" };
 import { createStudiesService } from "../src/studies/api.mjs";
-import { resolveStudy, studyValue } from "../public/studies.js";
+import { gameplayFamilies, resolveStudy, studyValue } from "../public/studies.js";
 import { run } from "../scripts/study.mjs";
 
 const propose = { week: 2, task: "notes", action: "actions", draft: { rollout: "shadow" } };
@@ -20,6 +20,99 @@ test("every declared campaign game validates and replays with its explicit scena
     assert.equal(report.game.id, contribution.id);
     assert.equal(report.current.week, 1);
   }
+});
+
+test("a clean installation pays the quoted investment once, and a loss of 100% is not missing", () => {
+  const { model, report } = replayWorkshop();
+  const notes = report.tasks.find(t => t.id === "notes");
+  const quote = notes.investment.plans.find(p => p.action === "actions");
+  assert.ok(quote.payback > 1 && quote.delay > 0);
+  model.act({ task: "notes", action: "actions" });
+  model.advance();
+  const { current, assets: [asset], grades } = model.snapshot();
+  assert.equal(asset.cost, quote.investment);
+  assert.ok(asset.costs.deployment && asset.costs.validation && asset.costs.review);
+  assert.equal(current.spend, current.staffCost + current.runnerCost + current.credits / 100);
+  assert.equal(grades.investmentReturn, -1);
+  assert.equal(studyValue({ id: "going-viral" }, grades.investmentReturn, "investmentReturn"), -1);
+  assert.equal(studyValue({ id: "going-viral" }, -2, "investmentReturn"), null);
+  model.advance();
+  const after = model.snapshot().assets[0];
+  assert.equal(after.cost - asset.cost, quote.marginal);
+  assert.equal(after.grossHours - (after.humanHours - asset.humanHours), quote.released);
+});
+
+test("From Zero gates technology on delivery, hires into the portfolio and pays to simplify future work", () => {
+  const { model, report } = replayWorkshop({ gameId: "from-zero" });
+  assert.deepEqual(report.roster, ["mona"]);
+  assert.ok(!report.assets.length && report.tasks.every(t => t.repo === "parcel" && !t.choices.length));
+  model.advance();
+  model.advance();
+  assert.throws(() => model.act({ task: "notes", action: "actions" }), /Unavailable/);
+  model.act({ task: "notes", action: "hire" });
+  model.act({ task: "links", action: "simplify" });
+  assert.equal(model.snapshot().tasks.find(t => t.id === "links").hours, 5);
+  for (let i = 0; i < 12; i++) model.advance();
+  const state = model.snapshot();
+  assert.equal(state.current.signals.repositories, 1);
+  assert.ok(state.current.labor.ducky.hours > 0);
+  assert.equal(state.tasks.find(t => t.id === "links").hours, 3);
+  assert.ok(state.tasks.find(t => t.id === "notes").choices.includes("agentic"));
+  assert.deepEqual(replayWorkshop({ gameId: "from-zero", week: 14, decisions: state.decisions }).report.current, state.current);
+});
+
+test("overloaded assets enter through real review; study policies replay through the same player commands", () => {
+  const opening = replayWorkshop({ gameId: "automation-overload" }).report;
+  assert.ok(opening.current.debt > 0 && opening.assets.some(a => a.history.some(e => e.reviewers?.length)));
+  const game = createGameplay(7, { gameId: "automation-overload", policy: "adaptive" });
+  for (let i = 0; i < 8; i++) game.advance();
+  const { decisions, rows } = game.snapshot();
+  assert.ok(decisions.some(d => d.action === "retire"));
+  assert.deepEqual(replayWorkshop({ gameId: "automation-overload", week: 8, decisions }).report.rows, rows);
+  const { tasks, current } = game.snapshot();
+  assert.ok(current.rejected > 0);
+  assert.equal(tasks.reduce((n, t) => n + (t.timing?.completed ?? 0), 0), current.requests - current.outstanding);
+  assert.equal(current.withinShift, tasks.reduce((n, t) => n + (t.timing?.withinShift ?? 0), 0) / current.requests);
+});
+
+test("tedium, perverse rewards and mechanically unreachable objectives fail independent gates", () => {
+  for (const { metric, actions, scoring } of [
+    { metric: "repetitionShare", actions: ["mona", "ducky"], scoring: { product: 1000 } },
+    { metric: "exploitSignals", actions: ["vendor"], scoring: { vendorCost: 1000 } },
+    { metric: "reachability", actions: ["manual"], scoring: { product: 1000 } },
+  ]) {
+    const variant = structuredClone(catalog.contributes[0]);
+    const { game } = variant;
+    game.pacing.weeks = 8;
+    game.chapters = [{ title: "First", until: 8, objective: { metric: "product", min: 1000 } }];
+    const graders = { [metric]: metric === "reachability" ? { min: 1 } : { max: 0 } };
+    const definition = JSON.stringify({ ...variant, game: { ...game, actions, scoring, graders } });
+    const model = createGameplay(7, { definition, policy: metric === "exploitSignals" ? "adversarial" : "random" });
+    for (let i = 0; i < 8; i++) model.advance();
+    assert.ok(model.measures().score > 0);
+    assert.equal(model.measures().gameAccepted, 0, String(metric));
+    assert.equal(model.snapshot().checks[0].pass, false);
+  }
+});
+
+test("named Studies resolve to the same frozen game contributions in the browser and service", async () => {
+  const service = createStudiesService();
+  for (const id of gameplayFamilies.keys()) {
+    const [web, host] = await Promise.all([resolveStudy(id), service.describe(id)]);
+    assert.deepEqual(web.design.arms, host.arms.definitions);
+    assert.deepEqual(web.design.seeds, host.design.seeds);
+    assert.equal(web.design.steps, host.design.steps);
+    assert.equal(host.metrics.estimands[0].metric, web.entry.primary);
+  }
+  const arms = ["Mature/manual", "Mature/focused"];
+  const variant = await service.create({ id: "test-mature", from: "automation-break-even", arms, seeds: [97] });
+  assert.deepEqual(Object.keys(variant.spec.arms), arms);
+  assert.equal((await resolveStudy(variant.spec)).entry.primary, "savings");
+  assert.equal((await service.describe(variant.spec)).metrics.estimands[0].metric, "savings");
+  const { properties } = await service.schema("strategic-diversity");
+  const defaults = Object.fromEntries(["family", "steps", "seeds", "arms"].map(k => [k, properties[k].default]));
+  const derived = await service.describe({ id: "test-diversity", template: "going-viral", ...defaults });
+  assert.deepEqual(derived.design, (await service.describe("strategic-diversity")).design);
 });
 
 function qualityGame(quality, decisions = [], week = 10) {
@@ -325,11 +418,13 @@ test("only scored human evidence supplies experience and learning grades, never 
   const evidence = { cohort: "pilot", questionnaires: [
     { instrument: "PENS", protocol: "licensed scoring key", dimensions: { autonomy: 5, competence: 4, relatedness: 3 } },
     { instrument: "GUESS-18", protocol: "published scoring key", dimensions: { enjoyment: 6 } },
-  ], probes: { pre: [1, 4], post: [3, 4], transfer: [1, 2] } };
+  ], probes: { pre: [1, 4], post: [3, 4], transfer: [1, 2] }, voluntaryReplay: false, unaidedCompletion: true };
   assert.throws(() => replayWorkshop({ evidence }), /human/);
   const { report } = replayWorkshop({ policy: "human", evidence, elapsedSeconds: 1300, decisions: [propose] });
   assert.equal(report.playtime.withinBudget, false);
   assert.equal(report.participant.educational.skillGain, .5);
+  assert.equal(report.participant.voluntaryReplay, false);
+  assert.equal(report.participant.unaidedCompletion, true);
   assert.equal(report.participant.educational.riskUnderstanding, null);
   assert.deepEqual(report.participant.scores.PENS, evidence.questionnaires[0]);
   assert.deepEqual(report.grades, replayWorkshop({ decisions: [propose] }).report.grades);

@@ -8,15 +8,16 @@ import { fail, oneOf } from "./util.js";
 const metrics = ["product", "accepted", "manual", "outstanding", "debt", "cost", "maintenance", "workflows",
   "incidents", "deliveryQueue", "reviews", "runners", "vendorCost", "credits", "exposure",
   "uptime", "featureVelocity", "features", "escapes", "outageHours", "openOutages", "unfinishedFeatures",
-  "mainBlocked", "mainFailures", "mainBlockedHours", "mainDeveloperHours"];
+  "mainBlocked", "mainFailures", "mainBlockedHours", "mainDeveloperHours", "profit", "cash", "insolvent", "savings", "net"];
 const pressures = ["customers", "workforce", "changes", "revenue", "enterpriseCustomers", "contracts", "exposure", "repositories"];
 export const developerCounts = [1, 2, 4];
 export const developers = ["mona", "ducky", "tusk", "patch"];
 export const staffingModes = ["manual", ...developers, "vendor", "assist"];
 export const templates = ["actions", "shared", "agentic"];
 const actions = [...staffingModes, ...templates, "campaign", "dispatch", "shadow", "canary", "production",
-  "maintain", "refactor", "delegate", "disable", "retire", "prTests"];
-const policies = ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize", "tests", "selectiveTests"];
+  "maintain", "refactor", "delegate", "disable", "retire", "prTests", "hire", "simplify"];
+const policies = ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize", "tests", "selectiveTests",
+  "conservative", "growth", "enthusiast", "disciplined", "reliability", "flow", "adaptive", "adversarial", "hybrid", "focused", "focusedAgent"];
 function list(items, name, max = 32) {
   if (!Array.isArray(items) || !items.length || items.length > max) fail(`Expected 1-${max} ${name}`);
   return items;
@@ -59,7 +60,34 @@ export function defineGame(contribution) {
   oneOf(game.simulator, ["automation-economics@2"], "simulator");
   label(game.title, "game title");
   const { scenario, pacing, crisis, ui } = game;
-  fields(scenario, ["customers", "growth", "developers", "runners", "credits", "automation", "quality", "features"], "scenario");
+  fields(scenario, ["customers", "growth", "developers", "runners", "credits", "automation", "quality", "features",
+    "market", "repositories", "opening", "technology"], "scenario");
+  if (scenario.repositories != null) whole(scenario.repositories, 1, 2, "repositories");
+  if (scenario.market !== undefined) {
+    const market = scenario.market;
+    fields(market, ["capital", "price", "demand", "turn", "competition"], "market");
+    whole(market.capital, 0, 10000000, "capital");
+    whole(market.price, 0, 1000, "subscription price");
+    oneOf(market.demand, ["linear", "seasonal", "declining", "viral"], "demand");
+    whole(market.turn, 1, 52, "demand turn");
+    whole(market.competition, 0, 1000, "competition");
+  }
+  if (scenario.technology !== undefined) {
+    fields(scenario.technology, ["practices", "infrastructure", "actions", "agents"], "technology");
+    let previous = 0;
+    for (const stage of ["practices", "infrastructure", "actions", "agents"])
+      previous = whole(scenario.technology[stage], previous, 10000, stage);
+  }
+  if (scenario.opening !== undefined) {
+    fields(scenario.opening, ["notes", "triage", "digest", "links", "archive"], "opening");
+    for (const mode of Object.values(scenario.opening)) {
+      oneOf(mode, ["assist", ...templates], "opening mode");
+      if (!game.actions.includes(mode) || mode !== "assist" && !game.actions.includes("production"))
+        fail("Opening assignments require available technology and rollout");
+    }
+  }
+  if (scenario.repositories === 1 && (game.actions.includes("shared") || game.capabilities.some(c => c.repo === "platform") ||
+      Object.values(scenario.opening ?? {}).includes("shared"))) fail("Shared workflows and platform duties require two repositories");
   oneOf(scenario.developers, developerCounts, "developers");
   validateQuality(scenario.quality);
   const { features } = scenario;
@@ -110,7 +138,8 @@ export function defineGame(contribution) {
   }
   if (end !== pacing.weeks) fail("Last chapter must end at the horizon");
   list(game.objectives, "objectives").forEach(objective);
-  fields(crisis, ["metric", "warn", "fail", "recover", "leadWeeks", "message"], "crisis");
+  fields(crisis, ["metric", "warn", "fail", "recover", "leadWeeks", "message", "pacing"], "crisis");
+  if (crisis.pacing != null) oneOf(crisis.pacing, ["predictable", "stochastic", "adaptive"], "crisis pacing");
   oneOf(crisis.metric, metrics, "crisis metric");
   label(crisis.message, "crisis message");
   whole(crisis.recover, 0, 1000000, "recovery threshold");
@@ -137,5 +166,11 @@ export function defineGames(manifest) {
   return freeze(games);
 }
 
-export const goingViral = defineGames(catalog).find(game => game.id === "going-viral");
-export const goingViralDefinition = JSON.stringify(catalog.contributes.find(c => c.id === goingViral.id));
+export const games = defineGames(catalog);
+export const goingViral = games.find(game => game.id === "going-viral");
+export function gameDefinition(id = "going-viral") {
+  const contribution = catalog.contributes.find(c => c.id === id);
+  if (!contribution) fail(`Unknown game: ${id}`);
+  return JSON.stringify(contribution);
+}
+export const goingViralDefinition = gameDefinition();

@@ -1,6 +1,7 @@
 import town from "./engine/modules/index.js";
 import { createGameplay, previewWorkflow, replayWorkshop } from "./engine/modules/gameplay.js";
-import { templates } from "./engine/modules/gameplay-definition.js";
+import { games, gameDefinition, templates } from "./engine/modules/gameplay-definition.js";
+import { wage, vendorWage } from "./engine/modules/automation-economics.js";
 import { whole } from "./engine/modules/playbooks/manifest.js";
 
 const $ = id => document.getElementById(id);
@@ -9,7 +10,8 @@ const details = id => /** @type {HTMLDetailsElement} */ ($(id));
 const source = /** @type {HTMLTextAreaElement} */ ($("source"));
 const target = select("target"), action = select("action");
 const labels = { manual: "Return to team rotation", mona: "Assign to Mona", ducky: "Assign to Ducky",
-  tusk: "Assign to Tusk", patch: "Assign to Patch", vendor: "Outsource · $120/h",
+  hire: `Hire a developer · $${wage}/h worked`, simplify: "Simplify the process · halve future effort",
+  tusk: "Assign to Tusk", patch: "Assign to Patch", vendor: `Outsource · $${vendorWage}/h`,
   assist: "AI assist · 50 credits/request", actions: "GitHub Actions", agentic: "Agentic workflow", shared: "Shared workflow",
   campaign: "Central campaign", maintain: "Repair and redeploy", refactor: "Refactor", delegate: "Delegate repair",
   disable: "Disable · return to manual", retire: "Retire via pull request", shadow: "Roll back to shadow",
@@ -20,6 +22,11 @@ const results = { clean: "Deployed", manual: "Caught in manual testing", test: "
   review: "Caught in review", outage: "Deployment caused an outage", escape: "Defect reached production", restored: "Outage repaired" };
 const percent = fraction => `${(100 * fraction).toFixed(1)}%`;
 const params = new URLSearchParams(location.search);
+select("game").replaceChildren(...games.filter(g => g.id !== "testing-effectiveness").map(g =>
+  new Option(`${g.title} · ${g.pacing.minutes} min`, g.id)));
+select("game").onchange = () => {
+  location.assign(`going-viral.html?game=${encodeURIComponent(select("game").value)}&seed=${state.seed}`);
+};
 const dollars = n => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 function list(id, lines) {
   $(id).replaceChildren(...lines.map(text => Object.assign(document.createElement("li"), { textContent: text })));
@@ -73,15 +80,39 @@ function draft() {
 }
 function preview() {
   $("preview").hidden = !proposing();
-  if (!proposing()) return;
+  if (!proposing()) return renderInvestment();
   $("apply").toggleAttribute("disabled", true);
   $("sample").textContent = "";
   const spec = building() ? draft() : undefined;
   const { samples, yaml, markdown } = previewWorkflow(duty(), template(), spec);
+  renderInvestment();
   if (spec && !details("advanced").open) source.value = JSON.stringify(spec, null, 2);
   $("sample").textContent = samples.map(s => `${s.type} → ${s.decision} · ${s.reason}`).join("\n") +
     (markdown ? `\n\nAgentic workflow\n${markdown}` : "") + `\n\nActions checks (before dependency pins)\n${yaml}`;
   $("apply").toggleAttribute("disabled", done());
+}
+function renderInvestment() {
+  const t = duty(), { investment: v, asset } = t;
+  const plan = v.plans.find(p => p.action === template());
+  const q = state.game.scenario.quality;
+  $("manual").hidden = done() || !!asset || t.mode !== "manual";
+  $("estimate").textContent = plan ? `${dollars(plan.investment)} up front · ${dollars(plan.marginal)}/request` :
+    action.value === "hire" ? "8 h onboarding · new capacity next shift" : "Manual benchmark";
+  $("forecast").textContent = `Manual: ${v.manualHours} h · ${dollars(v.manualCost)}/request. ` +
+    `Observed ${v.rate.toFixed(2)}/week → ~${Math.round(v.rate * v.lifetime)} more over ${v.lifetime} weeks.` +
+    (t.id === "digest" ? " Demand drops after week 26." : "") +
+    (t.timing ? ` Delivered in ${(t.timing.hours / t.timing.completed).toFixed(1)} h on average; ${t.timing.withinShift}/${t.requests} within a shift.` : "");
+  $("economics").textContent = !plan ? "" : `${plan.released} h released/request` +
+    (plan.credits ? ` · ${plan.action === "agentic" ? "up to " : ""}${plan.credits} credits` : "") +
+    (plan.pins ? ` · ~${dollars(plan.upkeep)}/week upkeep · ${plan.payback && plan.payback <= v.lifetime ?
+      `~${Math.ceil(plan.payback)} weeks to pay back` : "no payback in window"} · ${dollars(plan.net)} projected net · ${dollars(plan.delay)} at risk waiting a week.` : ".");
+  const rollout = building() ? draft().rollout ?? t.rollouts[0] : "production";
+  $("risk").textContent = plan?.pins ? `Selected: ${rollout}. Standard production estimate only. ${plan.pins.join(", ")} changes can require repairs. ` +
+    (t.id === "tests" ? `Detection: ${q.manualDetection}% manual vs ${q.testDetection}% automated.` :
+      `Includes ${plan.supervision} h handoff/supervision and ${dollars(plan.verification)} verification. Shadow adds cost without labor savings.`) :
+    action.value === "simplify" ? "The owner and reviewer must complete the process change. Existing requests keep their original effort." :
+    action.value === "hire" ? "The new developer joins the rotation. Current work keeps its owner." :
+    asset ? "Check the run history, exceptions and debt before committing more capacity." : "Future volume can change as the business grows.";
 }
 function choosePlan() {
   const build = building(), fleet = action.value === "campaign";
@@ -134,6 +165,11 @@ function chooseDuty(requested = "") {
     `Scope: ${a.kind === "shared" ? `${state.assets.filter(b => b.kind === "shared" && b.head && !b.disabled).length} active callers share the template` : a.repo}.` : "";
   $("exceptions").textContent = a ? `${a.failures} failed · ${a.rejected} rejected · ` +
     (a.backlog.map(b => `${b.cause} (${b.minutes} min)`).join(", ") || "No open exceptions") : "";
+  $("realized").textContent = a?.cost ? `${dollars((a.costs.design ?? 0) + (a.costs.implementation ?? 0))} development · ` +
+    `${dollars(a.costs.deployment ?? 0)} deployment · ${dollars(a.costs.supervision ?? 0)} supervision · ` +
+    `${dollars((a.costs.review ?? 0) + (a.costs.validation ?? 0))} review and validation. ` +
+    `${a.grossHours - a.humanHours} h net released · ${percent(a.roi)} labor ROI · ` +
+    (a.paybackWeeks ? `first paid back after ${a.paybackWeeks} weeks.` : "not yet paid back.") : "";
   list("history", (a?.history ?? []).toReversed().map(e => `W${e.week} · ${e.action} · ${e.owner} · ${e.cause ?? e.path ?? e.work ?? ""} ${e.reviewers?.join(", ") ?? ""}`));
   list("inventory", state.assets.map(b => `${b.repo}/${b.id} · ${b.stage} · ${b.owner} · ${dollars(b.cost)} · ` +
     `${dollars(b.costs.implementation ?? 0)} implementation · ${b.maintenanceHours} h upkeep`));
@@ -145,7 +181,7 @@ function assetSummary(t, a) {
     "The team tests product changes by hand. Checks on other workflows do not test product pull requests.";
   return a ? `${a.id} · ${a.plan.trigger} · ${a.plan.actions.permissions.join(", ")} · ${a.plan.approval}. ` +
     `${a.value} delivered / ${a.requests} requests · ${a.accepted} accepted / ${a.runs} attempts · ${a.coverage}% test coverage. ` +
-    `${a.runnerHours} runner h · ${a.credits} credits · ${a.maintenanceHours} h upkeep · ${dollars(a.cost)} spent · ${dollars(a.grossHours * 60 - a.cost)} estimated net.` +
+    `${a.runnerHours} runner h · ${a.credits} credits · ${a.maintenanceHours} h upkeep · ${dollars(a.cost)} spent · ${dollars(a.netValue ?? 0)} labor value after costs.` +
     (a.aw ? ` ${a.aw.engine} · ${a.aw.maxAic} credits/run · ${a.aw.outputs.join(", ")}.` : "") :
     "No workflow installed for this duty. Leave it manual, assign an owner or propose automation once it repeats.";
 }
@@ -162,7 +198,7 @@ function renderDelivery(m) {
   $("checkpoint").textContent = checkpoint ?
     `Week 16 checkpoint: ${percent(checkpoint.uptime)} uptime · ${checkpoint.featureVelocity.toFixed(2)} features/week` : "";
   $("releases").textContent = `${m.deployments} deployments including fixes · ${m.recoveries} recoveries`;
-  const team = state.settings.developers === 1 ? "1 developer" : `${state.settings.developers} developers`;
+  const team = state.roster.length === 1 ? "1 developer" : `${state.roster.length} developers`;
   const repair = m.mainBlocked && state.deliveries.findLast(d => d.result === "repair" || d.result === "main");
   const status = m.mainBlocked ? `Main failed · feature work paused for ${team}. ` +
     (repair.result === "repair" ? `@${repair.author} opened repair PR ${repair.work}.` : "Waiting for a repair PR.") :
@@ -182,6 +218,10 @@ function render(message = "", requested = null) {
   state = model.snapshot();
   const { game, current: m, tasks } = state;
   $("title").textContent = game.title;
+  document.title = `${game.title} · RepoTown`;
+  select("game").value = game.id;
+  $("compare").setAttribute("href", `studies.html#${game.id === "from-zero" ? "financial-survival" :
+    game.id === "automation-overload" ? "automation-portfolio" : "going-viral"}`);
   $("chapter").textContent = state.chapter;
   $("clock").textContent = `Week ${m.week}/${game.pacing.weeks} · seed ${state.seed}`;
   $("goals").textContent = "Targets: " + state.objectives.map(o => {
@@ -195,15 +235,22 @@ function render(message = "", requested = null) {
   $("jump").toggleAttribute("disabled", done());
   $("save").toggleAttribute("disabled", replay);
   $("mentor").textContent = game.ui.mentor ?? "";
-  $("mentor").textContent += state.settings.developers === 1 ?
+  $("mentor").textContent += state.roster.length === 1 ?
     " One developer. Independent reviews use a vendor at $120/h, not extra coding capacity." :
-    ` ${state.settings.developers} developers share coding and reviews.`;
+    ` ${state.roster.length} developers share coding and reviews.`;
+  const stages = Object.entries(game.scenario.technology ?? {});
+  $("technology").textContent = stages.length ? "Git · " + stages.map(([name, threshold]) =>
+    `${name}: ${m.product >= threshold ? "available" : `${threshold - m.product} more deliveries`}`).join(" · ") : "";
   $("slots").textContent = replay ? `Replay · ${state.policy}` : `${state.remaining} decisions left`;
   $("status").textContent = message;
   renderDelivery(m);
   $("score").textContent = `${m.score ?? 0} points`;
   $("load").textContent = `${m.outstanding} open duties · ${m.deliveryQueue} product changes · ${m.reviews} reviews · ${m.runners} queued runs`;
   $("spend").textContent = `${dollars(m.cost)} automation · ${dollars(m.vendorCost)} outsourcing · ${m.credits} AI credits · ${m.debt} h debt`;
+  $("balance").textContent = `${dollars(m.cash)} cash · ${dollars(m.profit)} operating profit · ${dollars(m.spend ?? 0)} total spend` +
+    (m.insolvent ? " · insolvency recorded" : "");
+  $("balance").toggleAttribute("data-negative", !!m.insolvent);
+  $("return").textContent = m.cost ? `Portfolio: ${m.net} h released · ${dollars(m.savings)} labor value after costs · ${percent(state.grades.investmentReturn)} ROI including shared overhead.` : "";
   $("outcome").textContent = state.status;
   list("curve", state.rows.map(r => `W${r.week} · ${percent(r.uptime)} uptime · ${r.featureVelocity.toFixed(2)} features/week · ` +
     `${r.outstanding} duties · ${r.deliveryQueue} product queued · ${r.reviews} reviews\n` +
@@ -232,7 +279,8 @@ function start() {
   replay = params.has("policy");
   const seed = Number(params.get("seed") ?? 7);
   input = location.hash ? JSON.parse(decodeURIComponent(location.hash.slice(1))) :
-    { seed, ...params.has("developers") && { settings: { developers: Number(params.get("developers")) } } };
+    { seed, ...params.has("game") && { gameId: params.get("game"), week: params.get("game") === "from-zero" ? 0 : 2 },
+      ...params.has("developers") && { settings: { developers: Number(params.get("developers")) } } };
   started = performance.now() - 1000 * (input.elapsedSeconds ?? 0);
   if (replay) {
     input = JSON.parse(params.get("policy"));
@@ -258,17 +306,18 @@ $("apply").onclick = () => attempt(() => {
   $("advance").focus();
 });
 $("advance").onclick = () => attempt(() => { model.advance(); render(); });
+$("manual").onclick = () => $("advance").click();
 $("jump").onclick = () => attempt(() => {
   const until = nextCheckpoint();
   for (let week = state.current.week; week < until; week++) model.advance();
   render(`Ran through week ${until} without new decisions.`);
 });
 function attemptConfig() {
-  return { seed: state.seed, gameVersion: state.game.version, definition: input.definition, settings: state.settings };
+  return { seed: state.seed, gameVersion: state.game.version, definition: input.definition ?? gameDefinition(state.game.id), settings: state.settings };
 }
 $("restart").onclick = () => attempt(() => {
   if (!state.game.policies.includes("human")) throw new Error("This game does not allow human players.");
-  const fresh = { ...attemptConfig(), week: Math.min(2, state.game.pacing.weeks - 1) };
+  const fresh = { ...attemptConfig(), week: state.game.id === "from-zero" ? 0 : Math.min(2, state.game.pacing.weeks - 1) };
   history.replaceState(null, "", `going-viral.html#${encodeURIComponent(JSON.stringify(fresh))}`);
   params.delete("policy");
   start();

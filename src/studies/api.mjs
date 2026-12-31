@@ -280,6 +280,7 @@ export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_
   return {
     id: safeCustomId,
     template: templateId,
+    ...(manifest.protocol?.gameplay?.family && { family: manifest.protocol.gameplay.family }),
     ...version,
     seeds: [...seeds],
     steps,
@@ -2080,6 +2081,7 @@ export function createStudiesService(config = {}) {
     const recomputedDefSha = studyDefinitionFingerprint({
       templateId: manifest.templateId,
       studyId: manifest.studyId,
+      gameplay: manifest.protocol.gameplay,
       measurementVersion: manifest.protocol.measurementVersion,
       model: manifest.design.model,
       steps: manifest.design.steps,

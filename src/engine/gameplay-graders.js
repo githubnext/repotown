@@ -9,6 +9,8 @@ const mean = items => fraction(sum(items), items.length);
 const grade = (unit, definition, scope = "attempt", version = 1) => ({ version, unit, definition, scope });
 const panel = (unit, definition, version = 1) => grade(unit, definition, "matched panel", version);
 const learning = definition => grade("fraction", definition, "scored learning probes");
+export const gateVersion = 1;
+export const policyVersion = 1;
 
 export const gameplayGraders = freeze({
   uptime: grade("fraction", "Hours deployed and available divided by all observed working hours, including time before launch."),
@@ -38,6 +40,16 @@ export const gameplayGraders = freeze({
   maintenanceHours: grade("hours", "Paid human hours charged to workflow maintenance."),
   migrations: grade("events", "Transitions where an upstream queue shrinks and a downstream queue grows."),
   sustainability: grade("fraction", "Product changes delivered divided by total product demand."),
+  financialSurvival: grade("binary", "No negative closing cash balance through cutoff."),
+  responseHours: grade("hours", "Mean request-to-completion time for delivered duties, including manual recovery; open duties are censored."),
+  withinShift: grade("fraction", "Fraction of all duty requests delivered within eight working hours, including outstanding duties in the denominator."),
+  investmentReturn: grade("ratio", "Gross labor value less attributed costs, divided by attributed costs. No investment is missing."),
+  opportunityCost: grade("USD", "Sum of the best positive one-week delay estimate still available at each close, not cash."),
+  resourceEfficiency: grade("deliveries/$1000", "Working product changes per thousand dollars of metered enterprise spend."),
+  tailMargin: grade("USD/week", "Operating profit per week in the last four observed weeks, or fewer if shorter."),
+  exploitSignals: grade("weeks", "Scoring rewards a realized increase in a liability or unserved demand; inspect scoring weights."),
+  voluntaryReplay: grade("binary", "Participant freely chose another attempt.", "human"),
+  unaidedCompletion: grade("binary", "Participant completed without facilitator intervention.", "human"),
   causalUnderstanding: learning("Correct explanations / scored explanations."),
   counterfactualPrediction: learning("Correct predictions / scored predictions recorded before reveal."),
   skillGain: learning("Post-test accuracy minus pre-test accuracy."),
@@ -53,7 +65,16 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
   const changes = decisions.filter(d => d.week < rows.length);
   const interventions = changes.map(d => `${d.action}:${d.targets ? d.targets.toSorted().join(",") : d.task}`);
   const administration = changes.filter(d => !["actions", "shared", "agentic", "campaign", "prTests"].includes(d.action));
+  const prior = rows.at(-5);
   return {
+    financialSurvival: last ? Number(!last.insolvent) : null,
+    responseHours: last?.responseHours >= 0 ? last.responseHours : null,
+    withinShift: last?.withinShift >= 0 ? last.withinShift : null,
+    investmentReturn: last ? fraction(last.savings, last.cost) : null,
+    opportunityCost: sum(rows.map(r => r.delay)),
+    resourceEfficiency: last ? fraction(last.product * 1000, last.spend) : null,
+    tailMargin: last ? (last.profit - (prior?.profit ?? 0)) / Math.min(rows.length, 4) : null,
+    exploitSignals: rows.filter(r => r.perverseReward).length,
     uptime: last?.uptime ?? null,
     featureVelocity: last?.featureVelocity ?? null,
     firstDecisionWeeks: changes[0]?.week ?? null,
@@ -92,10 +113,30 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
   };
 }
 
+export function scenarioReferences(arms, preferred) {
+  if (!arms.every(name => /^[^/]+\/[^/]+$/.test(name))) return null;
+  const references = new Map();
+  for (const arm of arms) {
+    const scenario = arm.split("/")[0];
+    if (arm === preferred || !references.has(scenario)) references.set(scenario, arm);
+  }
+  return references;
+}
+
 export function gradeStrategies(trials, arms, seeds) {
   if (arms.length < 2 || !seeds.length || distinct(arms) !== arms.length || distinct(seeds) !== seeds.length ||
       trials.length !== arms.length * seeds.length) return null;
-  const wins = new Map(arms.map(arm => [arm, 0])), reached = new Map(wins);
+  const references = scenarioReferences(arms, arms[0]);
+  if (references) {
+    const scenarios = [...references.keys()];
+    return { scenarios: Object.fromEntries(scenarios.map(scenario => {
+      const group = arms.filter(name => name.startsWith(`${scenario}/`));
+      const label = name => name.split("/")[1];
+      return [scenario, gradeStrategies(trials.filter(t => group.includes(t.arm)).map(t => ({ ...t, arm: label(t.arm) })),
+        group.map(label), seeds)];
+    })) };
+  }
+  const wins = new Map(arms.map(arm => [arm, 0])), reached = new Map(wins), accepted = new Map(wins);
   const outcomes = new Set();
   for (const seed of seeds) {
     const group = trials.filter(t => t.seed === seed);
@@ -105,12 +146,14 @@ export function gradeStrategies(trials, arms, seeds) {
       !Number.isFinite(state.featureVelocity) || state.featureVelocity < 0)) return null;
     for (const { arm, state } of group) {
       reached.set(arm, reached.get(arm) + state.reachability);
+      if (state.gameAccepted === 1) accepted.set(arm, accepted.get(arm) + 1);
       outcomes.add(JSON.stringify([state.reachability, state.uptime, state.featureVelocity]));
       if (group.every(t => t.arm === arm || state.uptime > t.state.uptime && state.featureVelocity > t.state.featureVelocity))
         wins.set(arm, wins.get(arm) + 1);
     }
   }
-  return { viableStrategies: [...reached.values()].filter(n => n * 2 >= seeds.length).length,
+  const viable = arms.filter(name => reached.get(name) * 2 >= seeds.length);
+  return { viableStrategies: viable.length, viable, wins: Object.fromEntries(wins), gatePasses: Object.fromEntries(accepted),
     dominance: Math.max(...wins.values()) / seeds.length, outcomeDiversity: outcomes.size };
 }
 
@@ -122,7 +165,7 @@ const instruments = {
 
 // Accept de-identified, externally scored dimensions. Never generate items,
 // impute answers, rescore licensed instruments or pool them with policy runs.
-export function participantEvidence({ cohort, questionnaires = [], probes = {} }) {
+export function participantEvidence({ cohort, questionnaires = [], probes = {}, voluntaryReplay = undefined, unaidedCompletion = undefined }) {
   if (typeof cohort !== "string" || !/^[a-z0-9-]{1,48}$/.test(cohort)) fail("Expected a cohort code");
   if (!Array.isArray(questionnaires) || questionnaires.length > 2) fail("Expected at most two instruments");
   const scores = {};
@@ -145,7 +188,9 @@ export function participantEvidence({ cohort, questionnaires = [], probes = {} }
     return whole(pair[0], 0, whole(pair[1], 1, 10000, key), key) / pair[1];
   };
   const difference = (a, b) => a == null || b == null ? null : a - b;
-  return { cohort, scores, educational: {
+  for (const value of [voluntaryReplay, unaidedCompletion])
+    if (value !== undefined && typeof value !== "boolean") fail("Expected a human observation (true or false)");
+  return { cohort, scores, voluntaryReplay: voluntaryReplay ?? null, unaidedCompletion: unaidedCompletion ?? null, educational: {
     causalUnderstanding: rate("causalUnderstanding"), counterfactualPrediction: rate("counterfactualPrediction"),
     skillGain: difference(rate("post"), rate("pre")), transfer: rate("transfer"),
     assistanceReduction: difference(rate("hintsBefore"), rate("hintsAfter")), riskUnderstanding: rate("riskUnderstanding"),

@@ -481,6 +481,26 @@ cityTest("Going Viral keeps authored duties distinct from the default branch and
   assert.ok(result.duties.includes("branch") && result.duties.includes("mona"));
 });
 
+cityTest("Going Viral quotes a workflow before investment and reports paid labor after review", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=7` });
+  await loaded;
+  const result = await evaluate(({ document, Event }) => {
+    const el = id => document.getElementById(id);
+    el("target").value = "notes";
+    el("target").dispatchEvent(new Event("change"));
+    const quote = el("investment").textContent;
+    el("apply").click();
+    el("advance").click();
+    return { quote, actual: el("realized").textContent, cash: el("balance").textContent, error: el("error").textContent };
+  });
+  assert.equal(result.error, "");
+  assert.match(result.quote, /up front.*Manual:.*released.*pay back/s);
+  assert.match(result.actual, /deployment.*-100\.0% labor ROI/s);
+  assert.match(result.cash, /operating profit/);
+});
+
 cityTest("Going Viral distinguishes manual testing, automated checks and production recovery", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

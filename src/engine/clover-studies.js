@@ -802,7 +802,7 @@ export function createCloverStudiesController({
 
   async function catalogChoices() {
     const mod = await loadStudiesRuntime();
-    const items = mergeTestingCatalog([...mod.catalog.values()]).map(e => ({ id: e.id, title: e.title }));
+    const items = mergeTestingCatalog([...mod.catalog.values(), ...mod.gameplayFamilies.values()]).map(e => ({ id: e.id, title: e.title }));
     if (hasBrowserStorage()) {
       try {
         for (const saved of mod.savedStudies()) {
@@ -844,11 +844,13 @@ export function createCloverStudiesController({
       const customSpec = {
         id: mod.catalog.has(baseStudy.spec.id) ? `${baseStudy.spec.id}-custom` : baseStudy.spec.id,
         template: baseStudy.entry.id,
+        ...(baseStudy.spec.family && { family: baseStudy.spec.family }),
         ...(baseStudy.spec.measurementVersion !== undefined
           ? { measurementVersion: baseStudy.spec.measurementVersion } : {}),
         seeds: overrides.seeds ?? baseStudy.design.seeds,
         steps: overrides.steps ?? baseStudy.design.steps,
-        arms: overrides.arms ?? Object.keys(baseStudy.design.arms),
+        arms: baseStudy.spec.family ? Object.fromEntries((overrides.arms ?? Object.keys(baseStudy.design.arms))
+          .map(name => [name, baseStudy.design.arms[name]])) : overrides.arms ?? Object.keys(baseStudy.design.arms),
       };
       const resolved = await mod.resolveStudy(customSpec);
       return { ...resolved, displayId: baseStudy.spec.id };
@@ -1188,10 +1190,7 @@ export function createCloverStudiesController({
       if (serverApi) {
         await apiPost({ action: "create", spec: study.spec }).catch(() => {});
       }
-      const card = buildBrowserStudyCard(study, {
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
-      });
+      const card = buildBrowserStudyCard(study, safeStudyLinks(mod, study.spec));
       return {
         text: `${study.spec.id} · ${study.runs.length} trials · ${study.design.steps} steps\n${study.entry.question}\nRegistered locally. Try /studies run ${study.spec.id}`,
         card,
@@ -1208,7 +1207,7 @@ export function createCloverStudiesController({
       (sub === "compare" && rest.length >= 2 && rest[0]?.toLowerCase() !== "vs" && rest[1]?.toLowerCase() !== "vs") ||
       (["describe", "show", "plan", "run", "explain"].includes(sub) && rest.length >= 2 &&
         !rest[0]?.includes("=") && !/^extrapolat/i.test(rest[1] ?? "") &&
-        !mod.catalog.has(rest[0]) && !TESTING_STUDY_MAP.has(rest[0]) && !localRunRecords.has(rest[0]) &&
+        !mod.catalog.has(rest[0]) && !mod.gameplayFamilies.has(rest[0]) && !TESTING_STUDY_MAP.has(rest[0]) && !localRunRecords.has(rest[0]) &&
         context.currentDraft?.id !== rest[0]);
     if (isNaturalTestingQuery) {
       const routed = routeTestingStudy(body);
@@ -1270,7 +1269,7 @@ export function createCloverStudiesController({
     }
 
     if (sub === "list" && !rest.length) {
-      const lines = mergeTestingCatalog([...mod.catalog.values()]).map(entry => `${entry.id}: ${entry.title}`);
+      const lines = mergeTestingCatalog([...mod.catalog.values(), ...mod.gameplayFamilies.values()]).map(entry => `${entry.id}: ${entry.title}`);
       if (hasBrowserStorage()) {
         try {
           for (const saved of mod.savedStudies()) lines.push(`${saved.id}: ${saved.template} (local)`);
@@ -1288,7 +1287,7 @@ export function createCloverStudiesController({
       const query = rest.join(" ").trim();
       if (!query) throw new Error("Usage: /studies search <keyword>");
       const needle = query.toLowerCase();
-      const allEntries = mergeTestingCatalog([...mod.catalog.values()]);
+      const allEntries = mergeTestingCatalog([...mod.catalog.values(), ...mod.gameplayFamilies.values()]);
       const matches = allEntries.filter(entry =>
         [entry.id, entry.title, entry.question, entry.odd, entry.summary, entry.category, ...(entry.arms ?? []), ...(entry.keywords ?? []), ...entry.metrics]
           .some(v => String(v ?? "").toLowerCase().includes(needle)),
@@ -1335,7 +1334,7 @@ export function createCloverStudiesController({
           study = buildFallbackTestingStudy(fallbackEntry, spec);
         }
       } else {
-        if (mod.catalog.has(id) || TESTING_STUDY_MAP.has(id) || context.currentDraft?.id === id) throw new Error(`Study already registered: ${id}`);
+        if (mod.catalog.has(id) || mod.gameplayFamilies.has(id) || TESTING_STUDY_MAP.has(id) || context.currentDraft?.id === id) throw new Error(`Study already registered: ${id}`);
         study = await resolveLocalSpec(spec);
       }
       if (serverApi) {
@@ -1739,7 +1738,7 @@ export function createCloverStudiesController({
       };
     }
 
-    if (!rest.length && (mod.catalog.has(sub) || TESTING_STUDY_MAP.has(sub))) {
+    if (!rest.length && (mod.catalog.has(sub) || mod.gameplayFamilies.has(sub) || TESTING_STUDY_MAP.has(sub))) {
       const study = await resolveLocalSpec(sub, overrides);
       syncContextToStudy(study, overrides);
       const card = buildBrowserStudyCard(study, {

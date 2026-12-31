@@ -7,8 +7,9 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trust.js";
 import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
+import { gameplayGraders, gateVersion, policyVersion } from "../engine/gameplay-graders.js";
 import {
-  catalog, convergenceArmError, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
+  catalog, convergenceArmError, expandGameplaySpec, gameplayEntry, gameplayFamilies, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
 } from "../../public/studies.js";
 import { completionEstimand } from "./convergence-report.mjs";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
@@ -394,11 +395,11 @@ export async function listStudyCatalog(options = {}) {
 
   const items = [];
   if (sourceFilter === "all" || sourceFilter === "builtin") {
-    for (const entry of catalog.values()) {
+    for (const entry of [...catalog.values(), ...gameplayFamilies.values()]) {
       const historicalDoc = studyHistoricalDoc(entry);
       items.push({
         id: entry.id,
-        template: entry.id,
+        template: entry.template ?? entry.id,
         title: entry.title,
         question: entry.question,
         odd: entry.odd,
@@ -504,6 +505,9 @@ export async function loadStudySpecInput(idOrSpec, context = {}) {
   if (catalog.has(trimmed)) {
     return { spec: { id: trimmed, template: trimmed }, source: "builtin", filePath: null };
   }
+  if (gameplayFamilies.has(trimmed)) {
+    return { spec: { id: trimmed }, source: "builtin", filePath: null };
+  }
 
   if (!STUDY_ID_PATTERN.test(trimmed)) {
     throw validationStudyError(
@@ -526,6 +530,7 @@ export async function loadStudySpecInput(idOrSpec, context = {}) {
 
 const ALLOWED_SPEC_KEYS = new Set([
   "id",
+  "family",
   "template",
   "from",
   "title",
@@ -620,9 +625,18 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     }
   }
 
-  const spec = { ...loaded.spec };
+  let spec = { ...loaded.spec };
   if (spec.from && !spec.template) {
     spec.template = spec.from;
+  }
+  if (gameplayFamilies.has(spec.family ?? spec.template ?? spec.id)) {
+    const { gameDefinition } = await import("../engine/gameplay-definition.js");
+    try {
+      spec = expandGameplaySpec(spec, gameDefinition);
+    } catch (error) {
+      errors.push({ path: "$.arms", message: error.message });
+      return { valid: false, errors, warnings, normalized: null, resolved: null };
+    }
   }
   const templateId = spec.template ?? spec.id;
   const catalogEntry = catalog.get(templateId);
@@ -635,7 +649,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   }
   let entry;
   try {
-    entry = studyEntryForSpec(spec, catalogEntry);
+    entry = gameplayEntry(spec, studyEntryForSpec(spec, catalogEntry));
   } catch (error) {
     errors.push({ path: "$.measurementVersion", message: error.message });
     return { valid: false, errors, warnings, normalized: null, resolved: null };
@@ -752,7 +766,10 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     });
   }
 
-  const rawArms = overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
+  const family = spec.family;
+  const rawArms = gameplay && spec.arms && !Array.isArray(spec.arms) && Array.isArray(overrides.arms)
+    ? Object.fromEntries(overrides.arms.map(name => [name, spec.arms[name]]))
+    : overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
   const paramOverrides = {
     ...(spec.parameters && typeof spec.parameters === "object" ? spec.parameters : {}),
     ...(overrides.parameters && typeof overrides.parameters === "object" ? overrides.parameters : {}),
@@ -888,10 +905,11 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   /** @type {Record<string, any>} */
   const normalized = {
     id,
+    ...(spec.family && { family: spec.family }),
     ...(templateId === "testing-automation-roi" ? { measurementVersion: entry.measurementVersion } : {}),
     ...(id !== templateId || spec.template ? { template: templateId } : {}),
-    ...(JSON.stringify(effectiveSeeds) !== JSON.stringify(recipe.seeds) ? { seeds: [...effectiveSeeds] } : {}),
-    ...(effectiveSteps !== recipe.steps ? { steps: effectiveSteps } : {}),
+    ...(family || JSON.stringify(effectiveSeeds) !== JSON.stringify(recipe.seeds) ? { seeds: [...effectiveSeeds] } : {}),
+    ...(family || effectiveSteps !== recipe.steps ? { steps: effectiveSteps } : {}),
     ...(isPortableArms && JSON.stringify(rawArms) !== JSON.stringify(Object.keys(recipe.arms))
       ? { arms: [...rawArms] }
       : !isPortableArms
@@ -918,6 +936,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const hypotheses = endpoints.map((primaryMetric, index) => ({
     id: `H${index + 1}`,
     statement: convergence ? `Paired review completions and factorial effects agree across resolutions within ${completionEstimand.tolerance} reviews.` : spec.hypothesis
+      ?? (spec.family ? `Within a scenario, at least one policy improves ${primaryMetric.name} relative to its first policy on matched seeds without violating the configured gates.` : undefined)
       ?? (candidateArms.length > 0 && primaryMetric
         ? `Across matched synthetic seeds, at least one candidate arm (${candidateArms.slice(0, 4).join(", ")}${candidateArms.length > 4 ? ", …" : ""}) improves ${primaryMetric.name} (${primaryMetric.direction}) relative to "${referenceArm}" without violating guardrail metrics.`
         : entry.question),
@@ -939,6 +958,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     (normalized.seeds || normalized.steps || normalized.arms) ? `${String(id).slice(0, 43)}-run` : id;
   const browserSpec = {
     id: browserId,
+    ...(spec.family && { family: spec.family }),
     ...(browserId !== templateId ? { template: templateId } : {}),
     ...(normalized.measurementVersion !== undefined ? { measurementVersion: normalized.measurementVersion } : {}),
     ...(normalized.seeds ? { seeds: normalized.seeds } : {}),
@@ -952,6 +972,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     source: loaded.source,
     version: entry.measurementVersion ?? 1,
     recipeId: recipe.id ?? templateId,
+    ...gameplay && { gameplay: { ...(spec.family && { family: spec.family }), gateVersion, policyVersion, graders: gameplayGraders } },
     title: spec.title ?? entry.title,
     question: spec.question ?? entry.question,
     interpretation: entry.interpretation ?? recipe.evidence ?? null,
@@ -982,7 +1003,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       unitOfReplication: "seed",
       seedCount: effectiveSeeds.length,
       seeds: [...effectiveSeeds],
-      defaultSeeds: [...recipe.seeds],
+      defaultSeeds: [...(family ? spec.seeds ?? recipe.seeds : recipe.seeds)],
       initialization: odd.sections.initialization ?? "Deterministic seeded initial state per arm.",
       warmUp: odd.sections.initialization?.toLowerCase().includes("no burn-in") ? 0 : null,
     },
@@ -996,14 +1017,14 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
         maxTrials: HARD_MAX_TRIALS,
         minSteps: 1,
         maxSteps: recipe.steps,
-        defaultSteps: recipe.steps,
+        defaultSteps: family ? spec.steps : recipe.steps,
         batchSteps,
       },
     },
     arms: {
       referenceArm,
       names: Object.keys(resolvedArms),
-      templateArms: Object.keys(recipe.arms),
+      templateArms: Object.keys(family ? spec.arms : recipe.arms),
       count: Object.keys(resolvedArms).length,
       definitions: resolvedArms,
     },
@@ -1136,16 +1157,20 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
     if (param.required) requiredParams.push(param.name);
   }
 
-  const templateArmNames = Object.keys(recipe.arms);
+  const family = definition.gameplay?.family;
+  const templateArms = family ? definition.arms.definitions : recipe.arms;
+  const templateArmNames = Object.keys(templateArms);
 
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
-    $id: `https://githubnext.github.io/repotown/schemas/studies/${definition.template}.schema.json`,
+    $id: `https://githubnext.github.io/repotown/schemas/studies/${family ?? definition.template}.schema.json`,
     title: `${definition.title} — Study Configuration Schema`,
     description: `${definition.question} (Template: ${definition.template}, ODD: ${definition.odd.path})`,
     type: "object",
     additionalProperties: false,
     properties: {
+      ...(definition.gameplay && { family: { type: "string", enum: [...gameplayFamilies.keys()],
+        ...(family && { default: family }), description: "Matched gameplay preset and primary measure." } }),
       ...(definition.template === "testing-automation-roi" ? {
         measurementVersion: {
           type: "integer",
@@ -1186,14 +1211,14 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
         minItems: 1,
         maxItems: HARD_MAX_SEEDS,
         uniqueItems: true,
-        default: recipe.seeds,
+        default: definition.population.defaultSeeds,
       },
       steps: {
         type: "integer",
         description: `Simulation observation horizon in worker steps (dt=${definition.model.dt}).`,
         minimum: 1,
         maximum: recipe.steps,
-        default: recipe.steps,
+        default: definition.parameters.constraints.defaultSteps,
       },
       arms: {
         description: `Subset of template arm names or custom named arm configuration map (default ceiling ${DEFAULT_MAX_TRIALS} trials unless budget.maxTrials is explicitly set up to ${HARD_MAX_TRIALS}).`,
@@ -1263,7 +1288,7 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
       template: definition.template,
       version: definition.version,
       referenceArm: definition.arms.referenceArm,
-      templateArms: recipe.arms,
+      templateArms,
       defaultMaxSeeds: DEFAULT_MAX_SEEDS,
       maxSeeds: HARD_MAX_SEEDS,
       defaultMaxTrials: DEFAULT_MAX_TRIALS,
@@ -1306,7 +1331,7 @@ export async function createStudyVariant(input, context = {}) {
   if (!input.id || !template) {
     throw validationStudyError("Creating a study variant requires both `id` and `from` (template ID).");
   }
-  if (catalog.has(input.id)) {
+  if (catalog.has(input.id) || gameplayFamilies.has(input.id)) {
     throw conflictStudyError(
       `Study ID "${input.id}" already exists in the built-in catalog.`,
       "Choose a new lowercase ID such as 'my-study-variant'.",
@@ -1371,7 +1396,7 @@ export async function registerStudySpec(specOrFile, context = {}) {
     );
   }
   const spec = check.normalized;
-  if (catalog.has(spec.id)) {
+  if (catalog.has(spec.id) || gameplayFamilies.has(spec.id)) {
     throw conflictStudyError(
       `Duplicate study: "${spec.id}" shadows a built-in study.`,
       "Choose a unique lowercase study ID.",

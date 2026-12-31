@@ -1,7 +1,7 @@
 // Declarative metric metadata, missingness/censoring normalization, deterministic bootstrap
 // intervals, scientific outcome decisions, and audience-tailored explanations.
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
-import { gradeStrategies } from "../engine/gameplay-graders.js";
+import { gradeStrategies, scenarioReferences } from "../engine/gameplay-graders.js";
 import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
 import {
   bootstrapMeanCi95,
@@ -147,6 +147,7 @@ export function detectSentinel(entry, metric) {
  * @param {{
  *   id: string,
  *   template?: string,
+ *   primary?: string,
  *   metrics: string[],
  *   interpretation?: string,
  *   limitations?: Array<Record<string, any>>
@@ -181,6 +182,10 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
     const wireType = Array.isArray(spec) ? String(spec[1]) : "double";
     const unit = baseDef.unit;
     let role = inferMetricRole(name, index, direction);
+    if (entry.primary && entry.id === "going-viral") {
+      if (name === entry.primary) role = "primary";
+      else if (role === "primary") role = "diagnostic";
+    }
     if ((entry.template ?? entry.id) === "cross-model-convergence") {
       if (name === completionEstimand.metric) role = "primary";
       else if (role === "primary") role = "diagnostic";
@@ -503,7 +508,7 @@ export function evaluateScientificOutcome(params) {
   return {
     ...endpoints[0],
     decision: /** @type {ScientificDecision} */ ("abstain"),
-    reason: `No composite winner. Separate endpoint decisions: ${endpoints.map(e => `${e.primaryMetric}: ${e.decision}`).join("; ")}. Inspect both paired intervals for the same arm.`,
+    reason: `No composite winner. Separate endpoint decisions: ${endpoints.map(e => `${e.primaryMetric}: ${e.decision}`).join("; ")}. Inspect paired intervals and gates for the same arm.`,
     primaryMetric: null,
     referenceArm: params.referenceArm,
     bestCandidateArm: null,
@@ -1201,23 +1206,26 @@ export function reduceStudyResults(input) {
     }
   }
 
+  const grouped = templateId === "going-viral" ? scenarioReferences(armNames, effectiveRef) : null;
+  const referenceFor = arm => grouped?.get(arm.split("/")[0]) ?? effectiveRef;
   const comparisons = armNames
-    .filter(arm => arm !== effectiveRef)
+    .filter(arm => arm !== referenceFor(arm))
     .map(candidateArm => {
+      const referenceArm = referenceFor(candidateArm);
       /** @type {Record<string, ReturnType<typeof compareMetricSeries>>} */
       const metrics = {};
       for (const meta of metricsMeta) {
-        const refMap = seriesByArmMetric[effectiveRef]?.[meta.name] ?? new Map();
+        const refMap = seriesByArmMetric[referenceArm]?.[meta.name] ?? new Map();
         const candMap = seriesByArmMetric[candidateArm]?.[meta.name] ?? new Map();
         const comparison = compareMetricSeries(refMap, candMap, meta, {
-          seedKey: `pair:${templateId || studyId}:${effectiveRef}:${candidateArm}:${meta.name}`,
+          seedKey: `pair:${templateId || studyId}:${referenceArm}:${candidateArm}:${meta.name}`,
         });
         metrics[meta.name] = meta.limitations?.length
           ? { ...comparison, limitations: meta.limitations }
           : comparison;
       }
       return {
-        referenceArm: effectiveRef,
+        referenceArm,
         candidateArm,
         metrics,
       };
@@ -1236,6 +1244,19 @@ export function reduceStudyResults(input) {
       observedPairedSeeds: 0,
       guardrailViolations: [],
     }
+    : grouped?.size > 1
+      ? {
+        decision: /** @type {ScientificDecision} */ ("abstain"),
+        reason: "Separate scenarios. Inspect each policy against its own scenario reference and check gate passes; no pooled winner.",
+        confidenceLevel: 0.95,
+        primaryMetric: null,
+        referenceArm: effectiveRef,
+        bestCandidateArm: null,
+        minPairedSeedsRequired: 4,
+        observedPairedSeeds: seeds.length,
+        guardrailViolations: [],
+        endpoints: [],
+      }
     : factorial
       ? {
         decision: /** @type {ScientificDecision} */ ("abstain"),
