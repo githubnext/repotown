@@ -1,10 +1,30 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Bambu Lab US cart · RepoTown</title>
+<title>Bambu Lab US reels · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme:light dark;
+    --canvas:light-dark(#ffffff,#0d1117); --border:light-dark(#d1d9e0,#3d444d);
+    --ink:light-dark(#1f2328,#f0f6fc); --muted:light-dark(#59636e,#9198a1); --accent-ink:light-dark(#1a7f37,#7ee787);
+    --sans:"Mona Sans",system-ui,sans-serif; --mono:"Monaspace Neon",ui-monospace,SFMono-Regular,Menlo,monospace }
+  body { margin:0 auto; max-width:720px; padding:24px; color:var(--ink); background:var(--canvas); font:16px/1.5 var(--sans) }
+  a { color:var(--accent-ink); font-weight:600 }
+  a:visited { color:var(--muted) }
+  #reels { margin:20px 0; padding:0; list-style:none; display:grid; gap:12px }
+  #reels li { display:flex; align-items:center; gap:10px }
+  #reels i { width:32px; height:32px; border:1px solid var(--border); border-radius:50%; flex:none }
+  .meta { display:block; color:var(--muted); font:12px/1.5 var(--mono) }
+</style>
 <script type="module" src="./cart.js"></script>
-<p role="status">Opening the Bambu Lab US cart…</p>
-<a href="./printables.html#bambu-lab">Choose filaments on Printables</a>
+</head>
+<body>
+<h1>Bambu Lab US reels</h1>
+<p role="status">Loading reels…</p>
+<ol id="reels"></ol>
+<p><a href="./printables.html#bambu-lab">Choose filaments on Printables</a></p>
+</body>
 </html>

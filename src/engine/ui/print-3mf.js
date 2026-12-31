@@ -73,7 +73,7 @@ export function bambuSettings(colors) {
 }
 
 // Solid PLA Basic (GFA00) swatches from Bambu Studio 2.9, BBL/filament/filaments_color_codes.json.
-const swatches = [
+export const swatches = [
   ["10100", "Jade White", "#FFFFFF"], ["10101", "Black", "#000000"], ["10102", "Silver", "#A6A9AA"],
   ["10103", "Gray", "#8E9089"], ["10104", "Light Gray", "#D1D3D5"], ["10105", "Dark Gray", "#545454"],
   ["10200", "Red", "#C12E1F"], ["10201", "Beige", "#F7E6DE"], ["10202", "Magenta", "#EC008C"],

@@ -3,7 +3,7 @@ import citySim from "./examples/index.js";
 import { gamePdf } from "./engine/modules/ui/game-pdf.js";
 import { gameModels, modelPieces, pieceJob, piecePreview, reelInventory } from "./engine/modules/ui/game-models.js";
 import { bambuReels, printJson } from "./engine/modules/ui/print-3mf.js";
-import { offers, store } from "./filaments.js";
+import { offers, productUrl } from "./filaments.js";
 import markSettings from "./repotown-mark.json" with { type: "json" };
 import { CELL_MM } from "./engine/modules/ui/physical-game.js";
 import { batch, derived, effect, render, state } from "./engine/modules/ui/reactive.js";
@@ -156,11 +156,11 @@ const plan = derived(() => {
 render(document.querySelector("#filament-cart"), h => {
   const codes = plan.get().reels.map(reel => reel.code);
   return h("a", { class: "button secondary", target: "_blank", rel: "noopener noreferrer",
-    href: `cart.html#${codes.join(",")}` }, `Add to US cart (${codes.length})`);
+    href: `cart.html#${codes.join(",")}` }, `Shop US reels (${codes.length})`);
 }, { signal });
 render(document.querySelector("#reels"), h => plan.get().reels.map(reel =>
   h("li", {}, h("i", { "aria-hidden": "true", style: { background: reel.color } }),
-    h("div", {}, h("a", { href: `${store}/products/pla-basic-filament?id=${offers[reel.code][0]}`,
+    h("div", {}, h("a", { href: productUrl(reel.code),
       target: "_blank", rel: "noopener noreferrer" }, `${reel.tray} · ${reel.name}`),
     h("span", { class: "meta" }, `${offers[reel.code][1]} · ${reel.code} · ${reel.target}`)))), { signal });
 const worldReels = derived(() => reelInventory(pieces.get().map(entry =>
@@ -170,11 +170,11 @@ render(document.querySelector("#world-filament-cart"), h => {
   if (!reels.length) return h("span", { class: "meta" }, "Building inventory…");
   const codes = reels.map(reel => reel.code);
   return h("a", { class: "button secondary", target: "_blank", rel: "noopener noreferrer",
-    href: `cart.html#${codes.join(",")}` }, `Add entire world to US cart (${codes.length})`);
+    href: `cart.html#${codes.join(",")}` }, `Shop all US reels (${codes.length})`);
 }, { signal });
 render(document.querySelector("#world-reels"), h => worldReels.get().map(reel =>
   h("li", {}, h("i", { "aria-hidden": "true", style: { background: reel.color } }),
-    h("div", {}, h("a", { href: `${store}/products/pla-basic-filament?id=${offers[reel.code][0]}`,
+    h("div", {}, h("a", { href: productUrl(reel.code),
       target: "_blank", rel: "noopener noreferrer" }, reel.name),
     h("span", { class: "meta" }, `${offers[reel.code][1]} · ${reel.code} · ${reel.target}`)))), { signal });
 render(document.querySelector("#print-command"), () =>
