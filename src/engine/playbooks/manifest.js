@@ -147,8 +147,8 @@ export const sample = (rows, ...key) => quantile(rows, draw(100, ...key));
 export const minutes = (model, field) => model[`${field}Minutes`] ?? model[`${field}Hours`].map(([x, w]) => [60 * x, w]);
 export const expected = rows => rows.reduce((sum, [x, w]) => sum + x * w, 0); // hundredths of a minute
 
-function distribution(rows, at, check) {
-  if (!Array.isArray(rows) || rows.length < 2 || rows.length > 8) fail(`${at} needs 2 to 8 weighted choices`);
+function distribution(rows, at, check, minimum = 2) {
+  if (!Array.isArray(rows) || rows.length < minimum || rows.length > 8) fail(`${at} needs ${minimum} to 8 weighted choices`);
   const seen = new Set();
   let total = 0;
   for (const row of rows) {
@@ -193,7 +193,9 @@ function profile(action, input, at) {
     const hours = `${name}Hours`, mins = `${name}Minutes`;
     if (Object.hasOwn(input, hours) === Object.hasOwn(input, mins)) fail(`${at} needs exactly one of ${hours}, ${mins}`);
     const key = Object.hasOwn(input, hours) ? hours : mins;
-    distribution(input[key], `${at}.${key}`, x => whole(x, name === "work" ? 1 : 0, key === hours ? 168 : 10080, `${at}.${key}`));
+    // A fixed review replay has a point mass, not a second, unrequested duration.
+    distribution(input[key], `${at}.${key}`, x => whole(x, name === "work" ? 1 : 0, key === hours ? 168 : 10080, `${at}.${key}`),
+      action === "review" ? 1 : 2);
   }
   if (investigating) distribution(input.outcome, `${at}.outcome`, x => oneOf(x, INVESTIGATION_OUTCOMES, `${at}.outcome`));
   return input;

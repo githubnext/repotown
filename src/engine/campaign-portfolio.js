@@ -14,6 +14,19 @@ import { fail } from "./util.js";
 
 const ratio = (a, b) => b ? a / b : 0;
 const costOf = row => row.credits / 100 + row.runnerHours * 2;
+
+export function campaignReviewPool() {
+  const balances = new Map();
+  const available = team => balances.get(team) ?? 0;
+  return {
+    allocate: (team, hours) => balances.set(team, hours),
+    available,
+    consume(team, hours) {
+      if (!(hours >= 0 && hours <= available(team))) fail("Review allocation exceeded");
+      balances.set(team, available(team) - hours);
+    },
+  };
+}
 const technology = (c, learning) => ({ family: c.stack, version: c.stack, engine: c.stack, instructions: c.stack,
   library: c.stack, pool: c.runner, store: c.runner, knowledge: learning, dataset: c.stack, rubric: c.stack });
 
@@ -43,7 +56,7 @@ export function campaignPortfolio(seed, input) {
   const byId = new Map(campaigns.map(c => [c.id, c]));
   const miss = commonCause(seed, p.concentration, 30);
   const events = [], path = [], covered = new Set(), outcomes = [], feedback = new Map();
-  const records = new Map(), receipts = new Map(), active = new Map(), review = new Map();
+  const records = new Map(), receipts = new Map(), active = new Map(), review = campaignReviewPool();
   const impaired = new Set(), services = new Map();
   const continuation = new Map();
   const materials = campaigns.map(c => technology(c, p.learning));
@@ -147,7 +160,7 @@ export function campaignPortfolio(seed, input) {
     repo.attention = 0;
     repo.team.attention = 0;
     if (!services.has(repo.team)) services.set(repo.team, 0);
-    review.set(repo.team, p.review);
+    review.allocate(repo.team, p.review);
   }
   function admit(repo, row, c, quality, implemented = false) {
     if (row.pending || !repo.work.has(row.id)) return false;
@@ -418,12 +431,12 @@ export function campaignPortfolio(seed, input) {
     workflows: campaigns.map(c => c.index + 1),
     start(now) { week = now; security?.clock(now); },
     enrolled: (repo, i) => inScope(repo, campaigns.find(c => c.index === i - 1), p, seed),
-    available: (team, kind) => kind === "review" ? review.get(team) ?? 0 :
+    available: (team, kind) => kind === "review" ? review.available(team) :
       kind === "specialist" ? specialists : kind === "deploy" ? windows : Infinity,
     consume(team, kind, hours) {
       if (security && ["review", "specialist", "authorization"].includes(kind)) security.oversee(hours);
       if (kind === "repair") m.repairHours += hours;
-      if (kind === "review") review.set(team, review.get(team) - hours);
+      if (kind === "review") review.consume(team, hours);
       if (kind === "specialist") { specialists -= hours; m.securityHours += hours; }
       if (kind === "deploy") { windows -= hours; m.deploymentHours += hours; }
     },

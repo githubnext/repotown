@@ -50,6 +50,23 @@ export function behavior(rows) {
   };
 }
 
+// Fluid service: parallel reviewers can jointly advance one request. The
+// ordinary twin settles a daily budget; replay supplies a clipped shift.
+export function* twinReviewService(items, start, end, poolSize) {
+  const capacity = (end - start) * poolSize;
+  let available = capacity;
+  for (const item of items) {
+    if (item.ready >= end || !available) continue;
+    const consumedBefore = capacity - available;
+    const used = Math.min(available, item.hours);
+    available -= used;
+    item.hours -= used;
+    const wallStart = Math.min(end, Math.max(item.ready, start + consumedBefore / poolSize));
+    const wallEnd = Math.min(end, wallStart + used / poolSize);
+    yield { item, used, wallStart, wallEnd, available };
+  }
+}
+
 export function enterpriseTrial(seed, input) {
   const { inventory, policy, initial, parameters = {}, family = "feedback", arrivals, sample,
     reviewMode = "pooled", reviewerCalendar = false, backlogMode = "persistent",
@@ -255,16 +272,9 @@ export function enterpriseTrial(seed, input) {
     }
     const processReviews = (items, capacity, poolSize, poolId) => {
       let available = capacity;
-      const shiftStart = Math.max(0, hour - 6);
-      const parallel = Math.max(1e-9, poolSize);
-      for (const item of items) {
-        if (item.ready >= hour || !available) continue;
-        const consumedBefore = capacity - available;
-        const used = Math.min(available, item.hours);
-        available -= used;
-        item.hours -= used;
-        const wallStart = Math.min(hour, Math.max(item.ready, shiftStart + consumedBefore / parallel));
-        const wallEnd = Math.min(hour, wallStart + used / parallel);
+      for (const slice of twinReviewService(items, hour - 6, hour, poolSize)) {
+        const { item, used, wallStart, wallEnd } = slice;
+        available = slice.available;
         const wallDur = Math.max(0, wallEnd - wallStart);
         const causal = item.causal ?? {
           itemId: item.itemId ?? `review-${day}-${hour}`,
