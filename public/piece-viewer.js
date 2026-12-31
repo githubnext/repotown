@@ -7,25 +7,22 @@ attribute vec3 aPos;
 attribute vec3 aNormal;
 attribute vec3 aColor;
 uniform mat4 uMvp;
-uniform vec3 uEye;
 varying vec3 vNormal;
 varying vec3 vColor;
-varying vec3 vView;
 void main() {
   gl_Position = uMvp * vec4(aPos, 1.0);
   vNormal = aNormal;
   vColor = aColor;
-  vView = normalize(uEye - aPos);
 }`;
 
 const FRAG = `
 precision mediump float;
+uniform vec3 uViewDir;
 varying vec3 vNormal;
 varying vec3 vColor;
-varying vec3 vView;
 void main() {
   vec3 n = normalize(vNormal);
-  vec3 v = normalize(vView);
+  vec3 v = normalize(uViewDir);
   vec3 key = normalize(vec3(0.55, 0.85, 0.65));
   vec3 fill = normalize(vec3(-0.7, 0.35, -0.55));
   float diffKey = max(dot(n, key), 0.0);
@@ -38,9 +35,8 @@ void main() {
   gl_FragColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
 }`;
 
-const DEFAULT_YAW = -0.62;
-const DEFAULT_PITCH = 0.58;
-const FOV = 32 * Math.PI / 180;
+const DEFAULT_YAW = -Math.PI / 4;
+const DEFAULT_PITCH = Math.atan(Math.SQRT1_2);
 const CACHE_LIMIT = 16;
 
 function compile(gl, type, source) {
@@ -55,13 +51,13 @@ function compile(gl, type, source) {
   return shader;
 }
 
-function perspective(fov, aspect, near, far) {
-  const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far);
+function ortho(halfW, halfH, near, far) {
+  const nf = 1 / (near - far);
   return new Float32Array([
-    f / aspect, 0, 0, 0,
-    0, f, 0, 0,
-    0, 0, (far + near) * nf, -1,
-    0, 0, 2 * far * near * nf, 0,
+    1 / halfW, 0, 0, 0,
+    0, 1 / halfH, 0, 0,
+    0, 0, 2 * nf, 0,
+    0, 0, (far + near) * nf, 1,
   ]);
 }
 
@@ -191,7 +187,7 @@ export function createPieceViewer({ signal } = {}) {
   const aNormal = gl.getAttribLocation(program, "aNormal");
   const aColor = gl.getAttribLocation(program, "aColor");
   const uMvp = gl.getUniformLocation(program, "uMvp");
-  const uEye = gl.getUniformLocation(program, "uEye");
+  const uViewDir = gl.getUniformLocation(program, "uViewDir");
   const stride = 9 * 4;
   gl.enableVertexAttribArray(aPos);
   gl.enableVertexAttribArray(aNormal);
@@ -233,16 +229,21 @@ export function createPieceViewer({ signal } = {}) {
       gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
       uploaded = mesh;
     }
-    const halfFov = Math.min(FOV / 2, Math.atan(Math.tan(FOV / 2) * (w / h)));
-    const dist = (mesh.radius || 1) / Math.sin(halfFov) * 1.12;
-    const eye = [
-      dist * Math.cos(pitch) * Math.sin(yaw),
-      dist * Math.sin(pitch),
-      dist * Math.cos(pitch) * Math.cos(yaw),
+    const radius = mesh.radius || 1;
+    const aspect = w / h;
+    const extent = radius * 1.12;
+    const halfW = aspect >= 1 ? extent * aspect : extent;
+    const halfH = aspect >= 1 ? extent : extent / aspect;
+    const dist = radius * 3;
+    const viewDir = [
+      Math.cos(pitch) * Math.sin(yaw),
+      Math.sin(pitch),
+      Math.cos(pitch) * Math.cos(yaw),
     ];
-    const mvp = multiply(perspective(FOV, w / h, dist * 0.05, dist * 10), lookAt(eye));
+    const eye = [viewDir[0] * dist, viewDir[1] * dist, viewDir[2] * dist];
+    const mvp = multiply(ortho(halfW, halfH, 0.1, dist * 2), lookAt(eye));
     gl.uniformMatrix4fv(uMvp, false, mvp);
-    gl.uniform3fv(uEye, eye);
+    gl.uniform3fv(uViewDir, viewDir);
     gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
     const ctx = target.getContext("2d");
     if (!ctx) return false;
