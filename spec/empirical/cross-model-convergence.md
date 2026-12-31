@@ -191,6 +191,25 @@ are inconclusive, unavailable endpoints unsupported. Native-only contrasts
 use zero as directional reference. Intervals are exploratory and pointwise;
 do not promote a winner based on many comparisons.
 
+`completionComparability` separates three questions for this fixed replay.
+The semantic status is `conditional-proxy`: a native first verdict, including
+rejection, and a fully serviced aggregate quote share a review-ready
+completion boundary but do not measure the same scrutiny or acceptance.
+The numerical status examines **all** A–D levels and factorial effects in
+`fixed.metrics.completed.comparisons` using the existing margin and paired
+intervals. `observed-exact` describes only the sampled pairs; `within-margin`
+and `outside-margin` are conditional screening results, while missing or
+insufficient evidence remains `unsupported` or `inconclusive`. For each
+non-interaction policy contrast, `agreement` or `reversal` requires a
+resolved preference in both models; otherwise the result is unsupported or
+inconclusive. A reversal remains visible even if another contrast is missing.
+The interaction remains available as a numerical effect, not a policy choice.
+These dimensions neither establish general model equivalence nor infer it
+from matching seeds, similar averages, correlation, shared ancestry or
+statistically insignificant differences. Existing classifications and
+measurement versions are unchanged; historical v1 evidence is interpreted
+only within its original protocol.
+
 ## Reproduction
 
 ```sh

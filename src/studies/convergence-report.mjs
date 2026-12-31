@@ -34,6 +34,43 @@ export const completionEstimand = Object.freeze({
   description: "Spread summarizes each seed. Assess all model pairs using signed and absolute differences of arm completions and factorial effects, not changes in spread.",
 });
 
+// This describes only the matched review-ready completion endpoint.
+export function completionComparability(fixed) {
+  const metric = fixed.metrics.completed;
+  const numerical = pair => {
+    const observations = [...Object.values(pair.arms), ...Object.values(pair.effects)];
+    if (observations.some(x => !x.nPairs)) return "unsupported";
+    if (fixed.seeds < fixed.minPairedSeeds || observations.some(x => x.missing)) return "inconclusive";
+    if (observations.every(x => x.exact)) return "observed-exact";
+    if (observations.every(x => x.decision === "practically-equivalent")) return "within-margin";
+    if (observations.some(x => ["increase", "decrease"].includes(x.decision))) return "outside-margin";
+    return "inconclusive";
+  };
+  return {
+    endpoint: "completed",
+    semantic: {
+      status: "conditional-proxy",
+      boundary: "First native verdict, including rejection, versus a fully serviced aggregate quote on the matched review-ready cohort.",
+      limitations: "Aggregate service is not achieved scrutiny or acceptance; upstream production, quality and within-week portfolio timing are unsupported.",
+    },
+    comparisons: metric.comparisons.map(pair => ({
+      reference: pair.reference, candidate: pair.candidate,
+      numerical: { status: numerical(pair), tolerance: metric.tolerance },
+      policy: {
+        contrasts: byKey(contrasts.filter(c => c !== "interaction"), contrast => {
+          const reference = metric.byModel[pair.reference].effects[contrast];
+          const candidate = metric.byModel[pair.candidate].effects[contrast];
+          const status = !reference.nPairs || !candidate.nPairs ? "unsupported"
+            : reference.preferred && candidate.preferred ?
+              reference.preferred === candidate.preferred ? "agreement" : "reversal"
+              : "inconclusive";
+          return { status, reference: reference.preferred ?? null, candidate: candidate.preferred ?? null };
+        }),
+      },
+    })),
+  };
+}
+
 // Native-only diagnostics: zero is the reference for a directional effect,
 // not a claim that a practical adoption threshold has been validated.
 const verificationMetrics = {
@@ -358,7 +395,8 @@ export function convergenceReport(trials, seeds, protocol = null) {
         access: endogenous.requested.adopters, activeAdopters: endogenous.values.activeAdopters,
         reviewers: endogenous.effective.reviewers,
       })) },
-    fixed, verification, probes, reviewerService, economics, ...(version === 2 ? { spatial } : {}),
+    fixed, completionComparability: completionComparability(fixed),
+    verification, probes, reviewerService, economics, ...(version === 2 ? { spatial } : {}),
     controls: rows.filter(r => r.arm === "A").map(r => ({ seed: r.seed, ...r.fixed.controls })),
     alignment: byKey([..."ABCD"], arm => ablations(rows.filter(r => r.arm === arm))),
     unsupported: [
