@@ -660,7 +660,7 @@ engine was introduced.
 | Native quality and reduced delivery | [Two profiles](empirical/going-viral.md) share defect identity, confirmation, repair and verification lineage. A production repair links to its incident. A red main branch, a failed deployment and an unavailable service are different observations. Reduced revisions retain conditional sampling, not native NPC or test-oracle simulation. |
 | Gameplay Studies | Reuse Study definitions and arm selection, scenario grouping, statistics, workers, seed order, optimization and provenance. Game-specific policies, human trace validation, graders and gates stay explicit. Browser, CLI, MCP and Clover consume the same Workshop result. |
 
-**Measured scorecard.** Base `ddfa77f` (#625) vs `45614d6` on Node 26.15.1.
+**Measured scorecard.** Base `ddfa77f` (#625) vs `22ae9ea` on Node 26.15.1.
 Counts are for the named consumers, not estimates of all repository code.
 “Not observable” means no corresponding common receipt or matched panel,
 not a zero baseline.
@@ -678,7 +678,7 @@ not a zero baseline.
 | Max absolute residual: spending / sales (USD) | Not observable | 0 / 0 |
 | Linked confirmed delivery findings | Not observable | 118 |
 | Unexplained divergence / implementation defect | No economic panel | 0 / 0 of 176 comparisons |
-| Production lines removed / added (`git diff --shortstat ddfa77f HEAD -- src public` at handoff) | — | 222 / 888 |
+| Production lines removed / added (`git diff --shortstat ddfa77f HEAD -- src public` at handoff) | — | 222 / 889 |
 
 Removed the separate game settlement, campaign `costOf`, duplicate CAO
 spending counter, wage inference from actor names, local grader arithmetic,
@@ -697,19 +697,20 @@ restore fixture in `test/cao.test.mjs` after 10 runner seconds.
 
 | Measure | Before | After |
 | --- | ---: | ---: |
-| Native round p50 ms | 10.255 [10.216–10.848] | 10.233 [10.176–10.391] |
-| Native round p95 ms | 12.500 [12.216–13.588] | 12.843 [12.754–15.045] |
-| Native wall ms | 1,044 [1,029–1,110] | 1,049 [1,017–1,051] |
-| Native peak RSS KiB | 214,032 [207,800–214,488] | 208,180 [207,776–212,284] |
-| Reduced wall ms | 1,640 [1,639–1,758] | 1,677 [1,647–1,690] |
-| Reduced peak RSS KiB | 199,800 [199,260–200,536] | 202,124 [200,044–204,352] |
+| Native round p50 ms | 10.255 [10.216–10.848] | 10.488 [10.326–10.932] |
+| Native round p95 ms | 12.500 [12.216–13.588] | 14.966 [12.508–18.800] |
+| Native wall ms | 1,044 [1,029–1,110] | 1,086 [1,048–1,193] |
+| Native peak RSS KiB | 214,032 [207,800–214,488] | 211,216 [210,884–211,408] |
+| Reduced wall ms | 1,640 [1,639–1,758] | 1,648 [1,640–2,284] |
+| Reduced peak RSS KiB | 199,800 [199,260–200,536] | 200,992 [200,924–202,208] |
 | Workshop reports, median / total bytes | 60,644 / 1,256,608 | 70,597.5 / 1,533,776 |
 | Fiscal / Actions snapshot bytes | 75,168 / 2,916 | 76,681 / 2,916 |
 | CAO summary / durable save bytes | 450 / unavailable | 783 / 1,537 |
 
 The largest repeatable cost is retained report evidence (+22% total).
-Wall-time ranges overlap; these small local samples do not establish a
-speedup or a performance guarantee.
+Median native p95 increased by 2.466 ms with substantial run-to-run
+variation. Wall-time ranges overlap; these small local samples do not
+establish a speedup or a performance guarantee.
 
 **Replay controls.** Fresh matched runs against `ddfa77f` during Phase 2E
 used `./repotown studies run ID --jobs 2`. Compare persisted rows sorted by
@@ -726,8 +727,19 @@ All 13 definition hashes matched and **0 of 1,692** historical rows differed:
 * Testing A–G (384): strategy, saturation, flakiness, independence,
   maturity and adaptive allocation v1; automation ROI v2.
 
-These are revision comparisons, not original archive files. Separately,
-the Study H worker matched both [Verification Paradox](empirical/verification-paradox.md)
+These are revision comparisons, not original archive files. The published
+break-even and seasonal means and pass counts were also checked. Surge
+reproduced the reported 60/138 main effects and 29/345 interactions at
+BH-FDR, 43 and 15 at Holm-FWER. Its maximum **arm mean** Little's Law
+relative error was `1.07e-16` (maximum individual trial `3.26e-16`).
+
+Separately, the original Going Viral catalogs ran and verified at their
+pinned revisions: [v1](empirical/automation-gameplay.md#reproducing-589-before-calibration)
+`14a029b` (42 trials, Manual 299.83 points) and
+[v2](empirical/going-viral.md#archived-v2-matched-evidence) `a966f03`
+(54 trials, Tests minus Manual +1.46 percentage points uptime and +0.0313
+features/week). Do not pool them with the current v3 game.
+The Study H worker matched both [Verification Paradox](empirical/verification-paradox.md)
 bundles at the archived cutoffs and versions. The independent [offline CAO
 export](empirical/actions.md) at `4a2f286e8fe306aa959054086a99cd3d52702c9a`
 matched SHA-256 `d0dc79f4aab396f360d801358e1bce21745e0ca12c9e1a4929a4a521081c754b`.

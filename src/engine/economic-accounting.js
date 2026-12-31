@@ -8,11 +8,12 @@ const values = ["expenditure", "laborValue", "estimatedCost", "opportunityCost",
 const units = ["humanHours", "runnerHours", "credits", "tokens", "capacityHours", "estimatedHumanHours"];
 const valid = n => Number.isFinite(n) && n >= 0;
 
-/** @param {Record<string, any>} input */
+/** @param {Record<string, any> & {cutoff?: number, repository?: string, center?: string}} input */
 export function transaction(input) {
   const { id, source, time, clock, category, stage = "settled", quantities = {}, amounts = {}, currency = null } = input;
   if (![id, source, clock, category].every(s => typeof s === "string" && s.length) ||
-      !stages.includes(stage) || !valid(time) || !isObject(quantities) || !isObject(amounts) ||
+      !stages.includes(stage) || !valid(time) || input.cutoff != null && (!valid(input.cutoff) || input.cutoff < time) ||
+      !isObject(quantities) || !isObject(amounts) ||
       Object.keys(quantities).some(k => !units.includes(k) || !valid(quantities[k])) ||
       Object.keys(amounts).some(k => !values.includes(k) || !valid(amounts[k])) ||
       Object.keys(amounts).length && !(typeof currency === "string" && currency.length))
