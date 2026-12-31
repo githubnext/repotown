@@ -536,6 +536,18 @@ Median run-level round p50 was 13.245 [11.696–13.779] → 12.881
 [16.584–24.212] ms. Ranges overlap. This uses seeded wander, not testing
 playbooks; neither speedup nor a performance threshold follows.
 
+## Phase 2D: cross-model convergence
+
+Pre-extraction controls on `fb9dd9d`, seed 7, Node 26.15.1: the town
+(`town.review`, one reviewer, eight small green pulls at 09:00, six hours)
+gave **0** verdicts, 17,896 inspection seconds and 3,600 travel seconds.
+The twin (`initial.reviewQueue: 8`, one reviewer, no campaigns) cleared
+**6** in one day. The portfolio (`repo-assist`, `review: 8`) charged
+**7** review hours and reported **11** pending after its first month.
+These are **unmatched** controls: neither equal requests nor a common
+clock nor even the same queue boundary. Subtracting those counts is not a
+treatment effect. Preserve the original 12-scenario characterization above.
+
 ### Tracked follow-up consolidation sequence
 
 | Increment | Scope | Priority | Status |
