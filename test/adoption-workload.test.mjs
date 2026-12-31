@@ -10,6 +10,10 @@ function run(adopters, changes = {}, rewrite = false) {
     interactionStrategy: adopters ? "delegator" : "manual", horizonDays: 4,
     panel: "matched", implementation: "matched", defects: "matched", ...changes };
   const scenario = aiTrustTown(seed, treatment);
+  if (rewrite) Object.assign(scenario.game.simulation.repair, {
+    sigma: 0, blockingPercent: 100,
+    categories: [{ kind: "architecture", weight: 100, meanMinutes: 240, category: "functional" }],
+  });
   const workload = prepareWorkload(seed, scenario, treatment);
   const world = town.createWorld(scenario.data, scenario.game, { scientific: true });
   for (const { manifest, developers } of scenario.playbooks) {

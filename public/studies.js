@@ -149,7 +149,7 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
     throw new Error(`Choose distinct template arms and at most ${maxTrials} trials.`);
   }
   if (template === "agent-adoption-verification") {
-    const { validateDesign } = await import("./cracktro/studies/adoption-treatment.js");
+    const { validateDesign } = await import("./engine/modules/adoption-treatment.js");
     validateDesign(selected);
   }
   if (template === "cross-model-convergence") {

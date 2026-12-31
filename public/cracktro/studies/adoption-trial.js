@@ -1,7 +1,7 @@
 import { fingerprint, reviewPanel, verifyReviewInputs } from "../../engine/modules/convergence-workload.js";
 import { nativeRun } from "../../engine/modules/convergence-review.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
-import { protocol, resolveTreatment } from "./adoption-treatment.js";
+import { protocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
 import { run } from "./convergence-verification.js";
 import { prepareWorkload } from "./adoption-workload.js";
 import { prepareStaffing } from "./adoption-staffing.js";
@@ -33,6 +33,7 @@ export function reviewExposure(attempts, organization, ready) {
 function prepare(seed, scenario, treatment) {
   const workload = prepareWorkload(seed, scenario, treatment);
   const staffing = prepareStaffing(scenario, treatment);
+  if (!treatment.available) scenario.game.simulation.aiTrust.domains = [];
   const population = structuredClone(scenario.game.simulation.developers);
   return {
     ...workload,
@@ -40,6 +41,7 @@ function prepare(seed, scenario, treatment) {
       const { movement, revisions, effective } = observation;
       const { attempts, organization } = service;
       const { humanAccounting, reviewLedger } = world.playbooks.snapshot();
+      const { config } = world.playbooks.save();
       const staff = staffing(world);
       const supervisors = world.playbooks.organization().actors.filter(a => effective.authors.includes(a.id));
       const values = {
@@ -60,7 +62,8 @@ function prepare(seed, scenario, treatment) {
       const agentRequests = reviewLedger.requests.filter(r => r.author === "copilot").map(r => r.key);
       return {
         inputs, population, demand: workload.demand, tasks: workload.receipts, revisions, staff, quality, economics,
-        effective: { ...effective, movement: movement.policy }, attempts, organization, agentRequests,
+        effective: { ...effective, movement: movement.policy, agentDomains: config.aiTrust.domains },
+        attempts, organization, agentRequests,
         values: { ...values, ...quality.values, ...economics.values },
       };
     },

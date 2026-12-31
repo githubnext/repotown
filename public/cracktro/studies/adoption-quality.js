@@ -49,7 +49,7 @@ export function adoptionQuality(world, values, service) {
       acceptedChangeObservationHours: sum(merges.map(m => now - m.time)) / HOUR,
     },
     latent: ["introducedDefects", "escapedDefects", "escapedSeverity", "cleanMerges", "defectiveMerges",
-      "detectionFraction", "escapeProbability", "escapedDefectsPerAcceptedChange", "escapedDefectsPerDeliveredUnit",
+      "detectionFraction", "escapeFraction", "escapeProbability", "escapedDefectsPerAcceptedChange", "escapedDefectsPerDeliveredUnit",
       "cleanAcceptanceRate", "latentOpenDefects", "hiddenEscapes", "outstandingLatentDefects", "censoredDefects",
       "defectHoursAtRisk", "severityDistribution"],
     severityDistribution: {
@@ -63,7 +63,8 @@ export function adoptionQuality(world, values, service) {
     censoring: {
       cutoffSeconds: now, openPulls: values.openPulls, pendingVerifications: values.pendingVerifications,
       openDefects: open.length, pendingInspections: attempts.filter(a => a.status === "right_censored").length,
-      exposure: "Introduction to escape, fix, retirement or cutoff. Open defects are right-censored; rates are through cutoff.",
+      exposure: "Defects: introduction to escape, fix, retirement or cutoff. Accepted changes: merge to cutoff.",
+      interpretation: "Open defects are right-censored for escape. Rates include only events through cutoff and all partial inspection time.",
     },
   };
 }

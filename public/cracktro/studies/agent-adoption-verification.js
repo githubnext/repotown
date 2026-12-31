@@ -1,7 +1,7 @@
 /* global CracktroSim */
 import { State } from "./ownership-schema.js";
 import { adoptionObservation } from "./adoption-trial.js";
-import { options } from "./adoption-treatment.js";
+import { options } from "../../engine/modules/adoption-treatment.js";
 
 const metrics = ["cleanMerges", "implementationHours", "supervisionHours", "readyObligations",
   "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours", "introducedDefects",

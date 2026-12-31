@@ -15,7 +15,7 @@
     "odd": "agent-adoption-verification.md",
     "exploreMode": "aggregate",
     "interpretation": "A–H cross delegation, review quotation and staffing. Compare within seed and panel. Assigned demand excludes unstarted reviews; inspection is not verification. Costs include assumed prices, not cash savings. A pilot is not confirmation.",
-    "assets": ["ownership-schema.js", "adoption-trial.js", "adoption-treatment.js", "adoption-workload.js", "adoption-staffing.js", "adoption-quality.js", "adoption-economics.js", "convergence-verification.js", "ai-trust-town.js", "ai-trust-design.json"],
+    "assets": ["ownership-schema.js", "adoption-trial.js", "adoption-workload.js", "adoption-staffing.js", "adoption-quality.js", "adoption-economics.js", "convergence-verification.js", "ai-trust-town.js", "ai-trust-design.json"],
     "metrics": ["cleanMerges", "implementationHours", "supervisionHours", "readyObligations",
       "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours", "introducedDefects",
       "escapedDefects", "escapeProbability", "costPerCleanMergeUsd", "verdicts", "unfinishedDemand"],

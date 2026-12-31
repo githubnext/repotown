@@ -1,7 +1,7 @@
-import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../../engine/modules/playbooks/ai-trust.js";
-import { whole } from "../../engine/modules/playbooks/manifest.js";
-import { spatialPolicy } from "../../engine/modules/convergence-spatial.js";
-import { canonical, oneOf } from "../../engine/modules/util.js";
+import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "./playbooks/ai-trust.js";
+import { whole } from "./playbooks/manifest.js";
+import { spatialPolicy } from "./convergence-spatial.js";
+import { canonical, oneOf } from "./util.js";
 
 export const protocol = "agent-adoption-verification/v1";
 export const arms = "ABCDEFGH";
@@ -11,7 +11,7 @@ export const options = {
   staffing: ["review-only", "existing", "shared", "reallocation", "cross-trained"],
   implementation: ["native", "matched"], defects: ["native", "matched"],
   strategy: ["traditional-ci", "ai-generated"],
-  policy: ["open", "guarded", "skeptical", "confident"],
+  policy: ["open", "guarded"],
 };
 
 export function resolveTreatment(config) {
@@ -37,7 +37,7 @@ export function resolveTreatment(config) {
       policy !== "open" || implementation !== "native" || defects !== "native"))
     throw new Error("Review-ready replay supports only A/C/E/G without upstream interventions");
   return {
-    arm: arms[mask], panel, available, policy, delegation, adopters: delegation === "manual" ? 0 : 4,
+    arm: arms[mask], panel, available, policy, delegation, adopters: available && delegation !== "manual" ? 4 : 0,
     developerModel: true, interactionStrategy: delegation, implementation, defects,
     reviewEffort, minutes: verificationMinutes, reviewers, staffing, strategy, runnerSlots: 2,
     workTransition: spatialPolicy(movement), horizonDays: panel === "review-ready" ? 7 : 4,

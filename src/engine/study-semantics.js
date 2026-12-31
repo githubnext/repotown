@@ -407,7 +407,10 @@ export function compareStudyArms(study, rows, options = {}) {
     ];
 
     let overallDecision = primary.decision;
-    if (templateId === "cross-model-convergence") {
+    if (templateId === "agent-adoption-verification") {
+      overallDecision = { ...primary.decision, ...DECISION_META.abstain,
+        rationale: "Inspect paired adoption effects within one panel, including exposure, censoring and cost. No composite winner." };
+    } else if (templateId === "cross-model-convergence") {
       overallDecision = { ...primary.decision, ...DECISION_META.abstain,
         rationale: "Compare review completions across resolutions separately from native adoption. No composite winner or empirical forecast." };
     } else if (separateEndpoints) {

@@ -1,5 +1,5 @@
 import { authors } from "./ai-trust-town.js";
-import { options } from "./adoption-treatment.js";
+import { options } from "../../engine/modules/adoption-treatment.js";
 import { availableSeconds, WORK_START } from "../../engine/modules/playbooks/calendar.js";
 import { secondsToHours } from "../../engine/modules/playbooks/study-observations.js";
 

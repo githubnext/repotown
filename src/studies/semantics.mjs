@@ -3,6 +3,7 @@
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
 import { gradeStrategies, scenarioReferences } from "../engine/gameplay-graders.js";
 import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
+import { adoptionReport } from "./adoption-report.mjs";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
@@ -1232,7 +1233,15 @@ export function reduceStudyResults(input) {
     });
 
   const primaryMetric = templateId === "cross-model-convergence" ? completionEstimand.metric : metricsMeta[0]?.name ?? null;
-  const outcome = versionMismatchCount > 0
+  const adoption = templateId === "agent-adoption-verification" ? adoptionReport(trials, seeds, armNames) : null;
+  const outcome = adoption
+    ? {
+      decision: /** @type {ScientificDecision} */ ("abstain"),
+      reason: adoption.headline, confidenceLevel: 0.95, primaryMetric,
+      referenceArm: effectiveRef, bestCandidateArm: null, minPairedSeedsRequired: 4,
+      observedPairedSeeds: adoption.status === "descriptive" ? seeds.length : 0, guardrailViolations: [],
+    }
+    : versionMismatchCount > 0
     ? {
       decision: /** @type {ScientificDecision} */ ("abstain"),
       reason: `Detected ${versionMismatchCount} trial(s) with mismatched measurementVersion (expected v${measurementVersion}).`,
@@ -1323,6 +1332,7 @@ export function reduceStudyResults(input) {
     arms: armSummaries,
     comparisons,
     scientificOutcome: outcome,
+    ...(adoption && { adoption }),
     ...(templateId === "cross-model-convergence" && { convergence: convergenceReport(trials, seeds, measurementVersion) }),
     ...(templateId === "going-viral" && { gameplay: versionMismatchCount ? null : gradeStrategies(trials, armNames, seeds) }),
     ...(limitations.length ? { limitations } : {}),
@@ -1374,7 +1384,19 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     caveats.push(`${limitation.classification}: ${limitation.quantity}${scope} — ${limitation.basis}`);
   }
 
-  if (summary.convergence) {
+  if (summary.adoption) {
+    const report = summary.adoption;
+    headline = `${summary.title}: ${report.headline}`;
+    if ("metrics" in report) {
+      const replay = report.panel === "review-ready";
+      for (const key of replay ? ["C-A", "G-E", "E-A", "G-C"] : ["B-A", "D-C", "F-E", "H-G", "F-B", "E-A", "C-A", "D-B"]) {
+        const effect = report.metrics[replay ? "verdicts" : "cleanMerges"].effects[key];
+        const interval = effect.ci95?.map(v => v.toFixed(2)).join(", ") ?? "unavailable";
+        takeaways.push(`${key}: ${replay ? "verdicts" : "clean merges"} ${effect.delta?.toFixed(2) ?? "unavailable"} (95% CI ${interval}; ${effect.nPairs} pairs).`);
+      }
+      caveats.push("Use the adoption report for assigned effort, realized inspection, escape denominators and three-way interaction. No simultaneous significance claim.");
+    }
+  } else if (summary.convergence) {
     headline = `${summary.title}: ${summary.convergence.headline}`;
     if ("diagnostics" in summary.convergence && summary.convergence.diagnostics) {
       const { diagnostics, reversals } = summary.convergence;

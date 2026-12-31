@@ -836,7 +836,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   }
 
   if (templateId === "agent-adoption-verification") {
-    const { options, validateDesign } = await import("../../public/cracktro/studies/adoption-treatment.js");
+    const { options, validateDesign } = await import("../engine/adoption-treatment.js");
     for (const parameter of parameterSpecs) {
       if (Object.hasOwn(options, parameter.name)) parameter.enum = [...options[parameter.name]];
       if (parameter.name === "verificationMinutes") {
