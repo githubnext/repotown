@@ -2,6 +2,7 @@
 import { State } from "./ownership-schema.js";
 import { verificationTrial } from "./convergence-verification.js";
 import { fixedReviewTrial } from "../../engine/modules/convergence-review.js";
+import { economicPanel } from "../../engine/modules/convergence-economics.js";
 
 const metrics = ["nativeCompleted", "twinCompleted", "portfolioCompleted", "completionSpread",
   "requestedHours", "eligibleHours", "nativeUnfinishedHours", "twinUnfinishedHours", "portfolioUnfinishedHours",
@@ -25,7 +26,7 @@ CracktroSim.simulator({
       nativeUnfinishedHours: native.values.unfinishedHours, twinUnfinishedHours: twin.values.unfinishedHours,
       portfolioUnfinishedHours: portfolio.values.unfinishedHours,
       authorIdleHours, competingAssignmentHours, cleanMerges, escapedDefects,
-      evidence: JSON.stringify({ arm, seed, fixed, endogenous }),
+      evidence: JSON.stringify({ arm, seed, fixed, endogenous, ...arm === "A" && { economics: economicPanel(seed) } }),
     } };
   },
   step(trial) {

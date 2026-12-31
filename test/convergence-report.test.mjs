@@ -32,6 +32,12 @@ test("registered convergence worker separates panels, readiness, uncertainty and
     armNames: Object.keys(design.arms), referenceArm: "A", seeds: design.seeds, factorial: entry.factorial, metricsMeta, trials,
   });
   const { fixed, verification, inputs, probes } = summary.convergence;
+  const [panel] = summary.convergence.economics;
+  assert.deepEqual([...new Set(panel.comparisons.map(c => c.scenario))],
+    ["recurring", "assisted", "ci", "maintenance", "recovery", "escape", "shared", "insolvency"]);
+  assert.ok(panel.comparisons.find(c => c.metric === "unpaidInvestment").right > 0);
+  assert.ok(panel.comparisons.every(c => c.difference === null || Math.abs(c.difference) < 1e-8 ||
+    c.classification === "configuration-difference"));
   const { arms, attention } = summary.convergence.reviewerService;
   const d = arms.D.fixed;
   assert.equal(d.time.disagreementHours.mean, 0);
@@ -94,6 +100,12 @@ test("registered convergence worker separates panels, readiness, uncertainty and
     state.evidence = JSON.stringify(evidence);
     return convergenceReport(copy, design.seeds);
   };
+  assert.throws(() => alter(r => r.economics.inputs[0].hours++), /Unmatched economic/);
+  assert.throws(() => alter(r => r.economics.services.pop()), /Unmatched economic/);
+  assert.throws(() => alter(r => delete r.economics.twin.credits), /Invalid economic/);
+  assert.equal(alter(r => r.economics.gameplay.journal.expenditure++).diagnostics.economics.counts["implementation-defect"], 1);
+  assert.equal(alter(r => r.economics.services[0].expenditure++).diagnostics.economics.counts["unexplained-divergence"], 1);
+  assert.equal(alter(r => delete r.economics).diagnostics.economics.status, "unsupported");
   assert.throws(() => alter(r => r.fixed.rows[0].repository = "other/repo"), /Unmatched/);
   assert.throws(() => alter(r => Object.values(r.fixed.models.native.receipts)[0].delivered = 100), /Unbalanced/);
   assert.throws(() => alter(r => r.fixed.models.portfolio.values.waitingHours = 0), /Unmatched/);

@@ -1460,6 +1460,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           summary: res.summary,
           ...(res.results?.convergence?.diagnostics?.reviewerService && {
             reviewerService: res.results.convergence.diagnostics.reviewerService,
+            economics: res.results.convergence.diagnostics.economics,
           }),
           decision: res.decision,
         },

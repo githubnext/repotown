@@ -29,15 +29,18 @@ export function reconcileEconomics(receipts) {
       const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]);
       if (prior.currency !== row.currency || prior.clock !== row.clock ||
           !same(prior.quantities, row.quantities) || !same(prior.amounts, row.amounts) ||
-          ["organization", "repository", "actor", "work", "attempt", "incident"].some(k => prior[k] !== row[k]) ||
+          ["organization", "repository", "actor", "automation", "work", "run", "attempt", "incident"].some(k => prior[k] !== row[k]) ||
           (prior.stage === row.stage && prior.time !== row.time) ||
+          (stages.indexOf(prior.stage) - stages.indexOf(row.stage)) * (prior.time - row.time) < 0 ||
           (prior.stage !== row.stage && stages.indexOf(prior.stage) >= 2 && stages.indexOf(row.stage) >= 2))
         fail(`Conflicting economic transaction: ${row.id}`);
       if (stages.indexOf(prior.stage) >= stages.indexOf(row.stage)) continue;
     }
     rows.set(row.id, row);
   }
-  const quantities = {}, currencies = Object.create(null), outstanding = {};
+  /** @type {Record<string, number>} */
+  const quantities = {};
+  const currencies = Object.create(null), outstanding = {};
   let unattributed = 0;
   for (const row of rows.values()) {
     if (row.stage === "released") continue;
@@ -88,7 +91,14 @@ export function portfolioService(e, runnerPrice = null, fiscal = false) {
   return transaction({ id: transactionId("portfolio", e.pool, e.time, e.work, e.actor, e.type, e.run, e.attempt),
     source: "portfolio", category: e.type, time: e.time, clock: "hour", organization: e.pool,
     repository: e.repo, actor: e.actor, work: e.work, automation: e.automation, attempt: e.attempt,
-    incident: e.incident, run: e.run, step: e.step, kind: e.kind, quantities, currency: priced ? "USD" : "portfolio-unit", amounts });
+    incident: e.incident, run: e.run, step: e.step, kind: e.kind, manualTest: e.manualTest,
+    quantities, currency: priced && !fiscal ? "USD" : "portfolio-unit", amounts });
+}
+
+export function payrollReceipt(repository, job, stage, time) {
+  return transaction({ id: transactionId("payroll", repository, job.period, job.seat, job.key, job.rule, job.claimedAt),
+    source: "payroll", stage, category: job.action, clock: "second", time, repository, actor: job.owner,
+    work: job.target, currency: "coin", amounts: { expenditure: job.pay } });
 }
 
 export function nativeLabor(repository, now, accounting, payroll, jobs) {
@@ -101,9 +111,6 @@ export function nativeLabor(repository, now, accounting, payroll, jobs) {
   }
   rows.push(transaction({ id: transactionId("payroll", repository, now), source: "payroll", category: "paid",
     clock: "second", time: now, repository, currency: "coin", amounts: { expenditure: payroll.paid } }));
-  for (const job of jobs.values()) if (job.pay) rows.push(transaction({
-    id: transactionId("payroll", repository, job.period, job.seat, job.key, job.rule),
-    source: "payroll", stage: "reserved", category: job.action, clock: "second", time: job.ready,
-    repository, actor: job.owner, work: job.target, currency: "coin", amounts: { expenditure: job.pay } }));
+  for (const job of jobs.values()) if (job.pay) rows.push(payrollReceipt(repository, job, "reserved", job.claimedAt ?? job.ready));
   return rows;
 }

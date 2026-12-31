@@ -718,7 +718,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
     for (const repo of repositories) for (const a of repo.assets) if (!a.retired && repo.active) {
       const d = a.definition;
       graph.push({ repository: repo.name, team: repo.team.id, workflow: a.workflow, strategy: a.strategy,
-        lifecycle: automationAsset({ id: a.id, repo: repo.name, owner: d.team.id, kind: a.strategy,
+        lifecycle: automationAsset({ id: d.id, repo: repo.name, owner: d.team.id, kind: a.strategy,
           version: a.version, dependencies: d.dependencies, backlog: [...a.faults.keys()], disabled: a.abandoned }),
         definition: d.id, implementation: a.implementation, owner: d.team.id, configuration: a.configuration, execution: a.execution,
         authorization: a.authorization, dependencies: d.dependencies, version: a.version, latest: d.version,
@@ -726,7 +726,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
     }
     return { graph, history, costs, causes, ...(learning && { knowledge: learning.inspect() }),
       teams: teams.map(t => ({ id: t.id, hours: t.hours, product: t.product,
-      net: t.gross * p.wage - t.cost - t.loss - platform.cost / teams.length })) };
+      net: investmentReturn(t.gross, t.hours, p.wage, t.cost).netValue - t.loss - platform.cost / teams.length })) };
   }
   return { step, inspect, read: () => timeline.at(-1), history, ...(learning && { intervene: learning.intervene }) };
 }

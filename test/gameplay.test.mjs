@@ -4,6 +4,7 @@ import { createGameplay, replayWorkshop } from "../src/engine/gameplay.js";
 import { defineGames } from "../src/engine/gameplay-definition.js";
 import { delivery, productChecks } from "../src/engine/gameplay-delivery.js";
 import { gradeStrategies } from "../src/engine/gameplay-graders.js";
+import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 import catalog from "../src/engine/gameplay.contributes.json" with { type: "json" };
 import { createStudiesService } from "../src/studies/api.mjs";
 import { gameplayFamilies, resolveStudy, studyValue } from "../public/studies.js";
@@ -15,10 +16,19 @@ const automate = { week: 2, task: "tests", action: "prTests" };
 test("every declared campaign game validates and replays with its explicit scenario", () => {
   assert.equal(defineGames(catalog).length, catalog.contributes.length);
   for (const contribution of catalog.contributes) {
-    const report = replayWorkshop({ definition: JSON.stringify(contribution),
-      gameVersion: contribution.game.version, week: 1 }).report;
+    const { model, report } = replayWorkshop({ definition: JSON.stringify(contribution),
+      gameVersion: contribution.game.version, week: 1 });
     assert.equal(report.game.id, contribution.id);
     assert.equal(report.current.week, 1);
+    const rows = model.transactions();
+    const totals = reconcileEconomics([...rows, ...JSON.parse(JSON.stringify(rows))]);
+    assert.equal(totals.transactions, rows.length);
+    assert.equal(totals.unattributed, 0);
+    assert.equal(totals.quantities.humanHours, report.current.human);
+    assert.equal(totals.quantities.runnerHours ?? 0, report.current.runnerHours);
+    assert.ok(Math.abs(totals.currencies.USD.expenditure - report.economics.expenditure) < 1e-8);
+    assert.equal(totals.currencies.USD.revenue, report.economics.revenue);
+    assert.equal(report.economics.realizedSavings, null);
   }
 });
 

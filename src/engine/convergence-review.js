@@ -7,6 +7,7 @@ import { HOUR, simulationStep, TICKS_PER_SECOND } from "./playbooks/calendar.js"
 import { sizeOf } from "./playbooks/settings.js";
 import { completionCounts, measureReviews, reviewKey, reviewPanel, specialistPanels, workingHours } from "./convergence-workload.js";
 import { fail } from "./util.js";
+import { reconcileEconomics } from "./economic-accounting.js";
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
@@ -65,6 +66,7 @@ function native(panel, study = null) {
   if (author.occupiedSeconds || reviewLedger.events.some(e => e.reviewer === "author"))
     fail("Contributor performed independent review");
   return { ...observation, service, authorIdleHours: author.idleSeconds / HOUR,
+    ...panel.arm === "A" && study && { accounting: reconcileEconomics(world.playbooks.transactions()) },
     authorBlockedHours: author.blockedSeconds / HOUR };
 }
 

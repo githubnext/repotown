@@ -722,6 +722,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     for (const row of rows) {
       const job = jobs.get(row.work);
       if (!job) continue;
+      if (job.task) row.task = job.task.id;
       if (job.suite && row.kind === "pr" && row.step === "test") row.automation = job.suite.id;
       if (job.change?.attempt) {
         row.category = "repair";
