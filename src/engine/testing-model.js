@@ -561,8 +561,8 @@ export function createAgentTestingBom(variant = "alpha", overrides = {}) {
 }
 
 /**
- * Compute shared assumption correlation between implementation and testing agents.
- * Uses technology.js root-domain BOM overlap and configurable independence controls.
+ * Simulation hypothesis based on technology.js BOM overlap and policy controls.
+ * This sampling parameter is not evidence that two confirmations are independent.
  */
 export function computeAssumptionCorrelation(authorBom, testBom, independence = {}, hypotheses = {}) {
   if (!authorBom || !testBom) return 0;

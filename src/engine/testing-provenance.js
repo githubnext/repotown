@@ -3,12 +3,12 @@
 const dimensions = Object.entries({
   actorId: ["actorId", "agentId"],
   sessionId: ["sessionId"],
-  organizationId: ["organizationId", "organization", "org"],
+  organizationId: ["organizationId", "orgId", "organization", "org"],
   modelFamily: ["modelFamily", "family"],
   modelId: ["modelId", "model"],
   modelVersion: ["modelVersion", "version"],
-  specificationId: ["specificationId", "instructions"],
-  sharedContextGroupId: ["sharedContextGroupId", "contextId", "context"],
+  specificationId: ["specificationId", "specId", "instructions"],
+  sharedContextGroupId: ["sharedContextGroupId", "contextGroupId", "contextId", "context"],
   oracleId: ["oracleId", "oracle", "rubric"],
   examplesId: ["examplesId", "exampleSetId", "examples", "dataset"],
   toolchainId: ["toolchainId", "toolchain", "library"],
@@ -20,6 +20,9 @@ const dimensions = Object.entries({
   weakOracle: ["weakOracle"],
 });
 
+// A runner label is not the identity of the verifier who wrote its oracle.
+const anonymousActors = new Set(["CI", "ci", "agent", "production", "unknown"]);
+
 /** @returns {Record<string, string> | undefined} */
 export function observationProvenance(observation) {
   const source = observation.provenance ?? observation;
@@ -29,8 +32,7 @@ export function observationProvenance(observation) {
     for (const name of names) {
       const value = source[name] ?? bom?.[name];
       if (typeof value !== "string" || !value.trim() || value === "unknown") continue;
-      // A runner label is not the identity of the verifier who wrote its oracle.
-      if (dimension === "actorId" && (value === "CI" || value === "agent")) continue;
+      if (dimension === "actorId" && anonymousActors.has(value)) continue;
       (known ??= {})[dimension] = value;
       break;
     }
@@ -60,6 +62,10 @@ function detectorKey(row) {
   return JSON.stringify([row.channel, row.strategy, row.assetId ?? null, row.assetId == null ? row.actorId : null]);
 }
 
+function legacyDetectorKey(row) {
+  return `${row.channel ?? "automated"}:${row.strategy ?? "unknown"}:${row.assetId ?? row.actorId ?? "unknown"}`;
+}
+
 function detector(row, provenance) {
   return {
     detectorKey: detectorKey(row),
@@ -87,7 +93,7 @@ export function recordConfirmation(defect, row, observation) {
     index = new Set(defect.confirmedDetectorKeys);
     detectorIndexes.set(defect.confirmedDetectorKeys, index);
   }
-  if (index.has(key)) return;
+  if (index.has(key) || index.has(legacyDetectorKey(row))) return;
   index.add(key);
   defect.confirmedDetectorKeys.push(key);
   const provenance = observationProvenance(row) ?? observationProvenance(observation);
@@ -102,9 +108,7 @@ function confirmingDetectors(defect, newest = null) {
   const byKey = new Map();
   for (const row of defect.evidence ?? []) {
     if (row === newest || row.confirmedAt == null) continue;
-    const key = keys.length
-      ? `${row.channel ?? "automated"}:${row.strategy ?? "unknown"}:${row.assetId ?? row.actorId ?? "unknown"}`
-      : detectorKey(row);
+    const key = keys.length ? legacyDetectorKey(row) : detectorKey(row);
     if (!byKey.has(key)) byKey.set(key, detector(row, observationProvenance(row)));
   }
   return keys.length ? keys.map(key => byKey.get(key) ?? { detectorKey: key }) : [...byKey.values()];
@@ -159,7 +163,7 @@ export function detectorAssessments(defect) {
   const prior = sourceHistory();
   return confirmingDetectors(defect).map((record, index) => {
     const provenance = observationProvenance(record) ?? {};
-    if (record.actorId && record.actorId !== "CI" && record.actorId !== "agent") provenance.actorId ??= record.actorId;
+    if (record.actorId && !anonymousActors.has(record.actorId)) provenance.actorId ??= record.actorId;
     const implementationComparison = implementation.compare(provenance);
     const lineage = record.assetId ? { ...provenance, duplicateOf: provenance.duplicateOf ?? record.assetId } : provenance;
     const detectorComparison = index ? prior.compare(lineage) : null;
@@ -173,6 +177,8 @@ export function detectorAssessments(defect) {
 }
 
 function confirmationTotals(archived) {
+  // v1 retained only the excess detector count. Do not retroactively assign
+  // those confirmations a provenance classification that was never observed.
   const historical = archived?.distinctConfirmations == null ? archived?.independentConfirmations ?? 0 : 0;
   return {
     totalConfirmations: archived?.totalConfirmations ?? historical,
