@@ -3,6 +3,41 @@ import { readFile } from "node:fs/promises";
 import { cityTest } from "./city-browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 
+cityTest("reactive rendering preserves keyed edits and refreshes handlers until teardown", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, location }) => {
+    const { render, state } = await import(new URL("/engine/modules/ui/reactive.js", location.href).href);
+    const root = document.createElement("div");
+    document.body.append(root);
+    const owner = new AbortController();
+    const rows = state(["a", "b"]);
+    const clicks = [];
+    render(root, h => rows.get().map((id, index) => h("div", { "data-key": id },
+      h("input", { "aria-label": id }),
+      h("select", { value: index }, h("option", { value: 0 }, "First"), h("option", { value: 1 }, "Second")),
+      h("button", { onclick: () => clicks.push([id, index]) }, id, ": ", index)
+    )), { signal: owner.signal });
+    const row = root.lastElementChild;
+    const input = row.querySelector("input");
+    const button = row.querySelector("button");
+    const select = row.querySelector("select");
+    const initial = select.value;
+    input.value = "draft";
+    input.focus();
+    rows.set(["b", "c"]);
+    button.click();
+    owner.abort();
+    rows.set([]);
+    return {
+      retained: root.firstElementChild === row && row.querySelector("button") === button,
+      focused: document.activeElement === input, value: input.value,
+      selection: [initial, select.value], labels: [...root.querySelectorAll("button")].map(el => el.textContent), clicks,
+    };
+  });
+  assert.deepEqual(result, {
+    retained: true, focused: true, value: "draft", selection: ["1", "0"], labels: ["b: 0", "c: 1"], clicks: [["b", 0]],
+  });
+});
+
 cityTest("closing or reopening an issue from its editor announces that, not a generic save", async ({ evaluate }) => {
   const out = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
