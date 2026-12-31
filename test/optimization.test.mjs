@@ -28,6 +28,17 @@ const fixture = {
 };
 const grade = ({ load, cost }, cell) => ({ gain: load * (cell.split === "development" ? 1 : -1) + cost, cost });
 
+test("a high-scoring gameplay proposal cannot compensate for a failed or missing gate", async () => {
+  const spec = { ...fixture, grader: "going-viral", objectives: [fixture.objectives[0],
+    { metric: "gameAccepted", direction: "max", weight: 0 }] };
+  for (const gate of [0, -1]) {
+    const result = await optimize(spec, ({ load }, { split }) =>
+      ({ gain: load * 100, gameAccepted: split === "heldOut" ? gate : 1 }), { source });
+    assert.ok(result.proposal.comparisons.heldOut.metrics.score.delta > 0);
+    assert.equal(result.proposal.status, "rejected");
+  }
+});
+
 test("a held-out resource regression rejects a positive frozen score without changing the selected vector", async () => {
   const spec = structuredClone(fixture);
   spec.objectives[1].maxRegression = 0;

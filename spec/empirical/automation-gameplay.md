@@ -64,3 +64,14 @@ reviews/runners vs 3.83 manual, but Local only 2.67 despite worse delivery.
 Queue counts alone cannot attribute the loss to verification. Early discovery
 buys one week, not a long-horizon counterfactual. These are bundled policies
 on six synthetic towns, not evidence against automation in general.
+
+## Prospective second panel
+
+Freeze the policies and gates in `strategic-diversity` before the next
+comparison. The first held-out seasonal business had no viable arms; retain
+that result. Test **a different question**, transfer to an established
+customer base, not a replacement or retry of the original. Use seeds
+2011, 2017, 2027, 2029, 2039, 2053, all 16 weeks, both market profiles
+starting with 800 instead of 80 customers, and manual, conservative,
+disciplined and reliability. No further selection. Require three distinct
+policies to pass all gates on at least half the seeds in each profile.

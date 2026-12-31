@@ -33,6 +33,7 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
   const definitionSha256 = studyDefinitionFingerprint({
     templateId: definition.template,
     studyId: definition.id,
+    gameplay: definition.gameplay,
     measurementVersion: definition.version ?? 1,
     model: design.model,
     steps: design.steps,

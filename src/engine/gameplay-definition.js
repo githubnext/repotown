@@ -63,7 +63,7 @@ export function defineGame(contribution) {
   fields(scenario, ["customers", "growth", "developers", "runners", "credits", "automation", "quality", "features",
     "market", "repositories", "opening", "technology"], "scenario");
   if (scenario.repositories != null) whole(scenario.repositories, 1, 2, "repositories");
-  if (scenario.market) {
+  if (scenario.market !== undefined) {
     const market = scenario.market;
     fields(market, ["capital", "price", "demand", "turn", "competition"], "market");
     whole(market.capital, 0, 10000000, "capital");
@@ -72,15 +72,19 @@ export function defineGame(contribution) {
     whole(market.turn, 1, 52, "demand turn");
     whole(market.competition, 0, 1000, "competition");
   }
-  if (scenario.technology) {
+  if (scenario.technology !== undefined) {
     fields(scenario.technology, ["practices", "infrastructure", "actions", "agents"], "technology");
     let previous = 0;
     for (const stage of ["practices", "infrastructure", "actions", "agents"])
       previous = whole(scenario.technology[stage], previous, 10000, stage);
   }
-  if (scenario.opening) {
+  if (scenario.opening !== undefined) {
     fields(scenario.opening, ["notes", "triage", "digest", "links", "archive"], "opening");
-    for (const mode of Object.values(scenario.opening)) oneOf(mode, ["assist", ...templates], "opening mode");
+    for (const mode of Object.values(scenario.opening)) {
+      oneOf(mode, ["assist", ...templates], "opening mode");
+      if (!game.actions.includes(mode) || mode !== "assist" && !game.actions.includes("production"))
+        fail("Opening assignments require available technology and rollout");
+    }
   }
   if (scenario.repositories === 1 && (game.actions.includes("shared") || game.capabilities.some(c => c.repo === "platform") ||
       Object.values(scenario.opening ?? {}).includes("shared"))) fail("Shared workflows and platform duties require two repositories");

@@ -2080,6 +2080,7 @@ export function createStudiesService(config = {}) {
     const recomputedDefSha = studyDefinitionFingerprint({
       templateId: manifest.templateId,
       studyId: manifest.studyId,
+      gameplay: manifest.protocol.gameplay,
       measurementVersion: manifest.protocol.measurementVersion,
       model: manifest.design.model,
       steps: manifest.design.steps,

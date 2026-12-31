@@ -1,13 +1,13 @@
 import { fields } from "./engine/modules/playbooks/manifest.js";
 import { fail } from "./engine/modules/util.js";
 import { directorConfig } from "./gameplay-director.js";
+import { defineGame, goingViralDefinition } from "./engine/modules/gameplay-definition.js";
 import director from "./cracktro/studies/optimize-director.json" with { type: "json" };
 import rollout from "./cracktro/studies/optimize-rollout.json" with { type: "json" };
 import observability from "./cracktro/studies/optimize-observability.json" with { type: "json" };
 import change from "./cracktro/studies/optimize-change.json" with { type: "json" };
 import automation from "./cracktro/studies/optimize-automation.json" with { type: "json" };
 import viral from "./cracktro/studies/optimize-going-viral.json" with { type: "json" };
-import viralStudy from "./cracktro/studies/going-viral.json" with { type: "json" };
 import centralization from "./cracktro/studies/optimize-centralization.json" with { type: "json" };
 import deliberation from "./cracktro/studies/optimize-deliberation.json" with { type: "json" };
 import testingAllocation from "./cracktro/studies/optimize-testing-allocation.json" with { type: "json" };
@@ -75,12 +75,14 @@ export function benchmarkGrader(run) {
     const model = name => new URL(`./cracktro/studies/${name}.js`, import.meta.url).href;
     if (grader === viral.grader) {
       fields(parameters, Object.keys(viral.parameters), "game pacing");
-      fields(settings, ["growth"], "game scenario");
+      fields(settings, ["growth", "developers", "definition"], "game scenario");
       if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown player: ${population}`);
       fields(inputs.populations[population], ["policy"], "player");
-      const config = { gameVersion: viralStudy.arms.Manual.gameVersion, ...inputs.populations[population], ...settings, ...parameters };
-      const { state, position } = await run({ model: model(grader), config, arm, seed, steps: viralStudy.steps });
-      if (position.step !== viralStudy.steps || state.reachability < 0 || state.accountingViolations) fail("Invalid gameplay attempt");
+      const definition = settings.definition ?? goingViralDefinition;
+      const game = defineGame(JSON.parse(definition));
+      const config = { gameVersion: game.version, definition, ...inputs.populations[population], ...settings, ...parameters };
+      const { state, position } = await run({ model: model(grader), config, arm, seed, steps: game.pacing.weeks });
+      if (position.step !== game.pacing.weeks || state.reachability < 0 || state.accountingViolations) fail("Invalid gameplay attempt");
       const { score: gamePoints, ...metrics } = state;
       return { ...metrics, gamePoints };
     }

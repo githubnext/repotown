@@ -4,7 +4,7 @@ import { agenticDuty, automationEconomics, customerDemand, investmentOptions } f
 import { productChecks } from "./gameplay-delivery.js";
 import { toMarkdown } from "./workflow.js";
 import { defineGame, developers, gameDefinition, gameSettings, goingViral, satisfies, staffingModes, templates } from "./gameplay-definition.js";
-import { gameplayGraders, gateVersion, gradeAttempt, participantEvidence } from "./gameplay-graders.js";
+import { gameplayGraders, gateVersion, gradeAttempt, participantEvidence, policyVersion } from "./gameplay-graders.js";
 import { fields, whole } from "./playbooks/manifest.js";
 import { fail, oneOf, random } from "./util.js";
 
@@ -48,7 +48,7 @@ export function previewWorkflow(task, kind, draft = undefined) {
 function pressure(scenario, row) {
   const customers = customerDemand(scenario, row.week);
   return { customers, workforce: scenario.roster.length + Number(scenario.roster.length > 1 && row.vendorCost > 0), changes: row.product,
-    revenue: customers * 10, enterpriseCustomers: Math.floor(customers / 200), contracts: Math.floor(customers / 200),
+    revenue: customers * (scenario.market?.price ?? 10), enterpriseCustomers: Math.floor(customers / 200), contracts: Math.floor(customers / 200),
     exposure: row.exposure + row.incidents, repositories: scenario.repositories ?? 2 };
 }
 
@@ -58,8 +58,8 @@ function policyMove(policy, options, week, weeks, draw, current, scoring) {
     const t = options[Math.floor(draw() * options.length)];
     return { task: t.id, action: t.choices[Math.floor(draw() * t.choices.length)] };
   }
-  const move = (action, match = t => !!t) => {
-    const t = options.find(t => t.choices.includes(action) && match(t));
+  const move = (action, match = undefined) => {
+    const t = options.find(t => t.choices.includes(action) && (!match || match(t)));
     return t && { task: t.id, action };
   };
   const backlog = t => t.asset?.backlog.length;
@@ -148,7 +148,7 @@ export function createGameplay(seed, config = {}) {
   const objectives = () => [chapter().objective, ...game.objectives].map(rule => ({
     ...rule, value: observed()[rule.metric], met: satisfies(observed()[rule.metric], rule),
   }));
-  function opportunities(snapshot = sim.snapshot()) {
+  function opportunities(snapshot = sim.snapshot(), includeDeferred = false) {
     const assignments = staffingModes.filter(mode => developers.includes(mode) ? roster.includes(mode) : mode !== "vendor" || roster.length > 1);
     const tech = scenario.technology;
     const shipped = observed().product;
@@ -162,7 +162,7 @@ export function createGameplay(seed, config = {}) {
         sim.choices(t.id).filter(k => ["maintain", "disable", "retire"].includes(k)) : t.requests >= repeat ? ["prTests"] : [] :
         asset ? sim.choices(t.id) : [...assignments.filter(m => m !== mode), ...(t.requests >= repeat ? templates : []),
           ...!t.process && t.hours > 1 ? ["simplify"] : [], ...roster.length < developers.length ? ["hire"] : []];
-      const choices = (!t.requests && !asset) || !remaining || used.has(t.id) || finished() || t.process === "pending" ? [] :
+      const choices = (!t.requests && !asset) || (!includeDeferred && !remaining) || used.has(t.id) || finished() || t.process === "pending" ? [] :
         available.filter(action => game.actions.includes(action) && (asset || unlocked(action)));
       const task = { ...t, repo: t.repo ?? "parcel", mode, asset, choices, week: rows.length, roster,
         template: platform?.id ?? `template-${rows.length}`,
@@ -207,7 +207,7 @@ export function createGameplay(seed, config = {}) {
       }
     }
     const before = observed();
-    const available = opportunities();
+    const available = opportunities(sim.snapshot(), true);
     const waiting = !!(before.outstanding || before.deliveryQueue) && remaining === slots && !available.some(t => t.choices.length);
     const delay = Math.max(0, ...available.flatMap(t => t.investment.plans.map(p => p.delay ?? 0)));
     const signals = pressure(scenario, before);
@@ -221,7 +221,7 @@ export function createGameplay(seed, config = {}) {
     const active = assets.filter(a => a.head && !a.disabled).map(a => a.id);
     // Payroll already includes the vendor. Asset costs are attribution, not another invoice.
     const spend = m.staffCost + m.runnerCost + pool.spent / 100;
-    const receipts = (before.receipts ?? 0) + signals.customers * (scenario.market?.price ?? 10) * (m.availableHours - before.availableHours) / 40;
+    const receipts = (before.receipts ?? 0) + signals.revenue * (m.availableHours - before.availableHours) / 40;
     const profit = receipts - spend, cash = capital + profit;
     const row = { ...m, signals, waiting, reviews: awaitingReview, credits: pool.spent, receipts, spend, profit, cash, delay,
       insolvent: Number(before.insolvent || cash < 0),
@@ -263,14 +263,14 @@ export function createGameplay(seed, config = {}) {
   function snapshot() {
     const state = sim.snapshot();
     return structuredClone({ game, seed, policy, remaining: finished() ? 0 : remaining, chapter: chapter().title,
-      settings, roster, gateVersion,
+      settings, roster, gateVersion, policyVersion,
       objectives: objectives(), ...result(), current: observed(), rows, decisions, episodes, tasks: opportunities(state),
       assets: state.assets, deliveries: state.deliveries });
   }
   function measures() {
     const { grades, checks } = result(), m = observed();
     const { uptime, featureVelocity, ...otherGrades } = grades;
-    return { measurementVersion: 3, gameVersion: game.version, gateVersion, week: rows.length, score: m.score ?? 0,
+    return { measurementVersion: 3, gameVersion: game.version, gateVersion, policyVersion, week: rows.length, score: m.score ?? 0,
       cash: m.cash, profit: m.profit, savings: m.savings, capacityReleased: m.net, paybackWeeks: m.breakEven,
       uptime: uptime ?? -1, featureVelocity: featureVelocity ?? -1,
       week16Uptime: rows[15]?.uptime ?? -1, week16FeatureVelocity: rows[15]?.featureVelocity ?? -1,
@@ -286,7 +286,7 @@ export function createGameplay(seed, config = {}) {
       testCost: m.testCost, automationCost: m.cost, staffHours: m.human, runnerHours: m.runnerHours,
       staffCost: m.staffCost, runnerCost: m.runnerCost, vendorCost: m.vendorCost,
       product: m.product, outstanding: m.outstanding, credits: m.credits, incidents: m.incidents,
-      gameAccepted: !finished() || checks.some(c => c.pass == null) ? -1 : Number(checks.every(c => c.pass)),
+      gameAccepted: !finished() ? -1 : checks.some(c => c.pass === false) ? 0 : checks.some(c => c.pass == null) ? -1 : 1,
       ...Object.fromEntries(Object.entries(otherGrades).map(([key, value]) =>
         [key, value ?? (key === "investmentReturn" ? -2 : key === "tailMargin" ? -1e12 : -1)])) };
   }

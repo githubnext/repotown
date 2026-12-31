@@ -508,7 +508,7 @@ export function evaluateScientificOutcome(params) {
   return {
     ...endpoints[0],
     decision: /** @type {ScientificDecision} */ ("abstain"),
-    reason: `No composite winner. Separate endpoint decisions: ${endpoints.map(e => `${e.primaryMetric}: ${e.decision}`).join("; ")}. Inspect both paired intervals for the same arm.`,
+    reason: `No composite winner. Separate endpoint decisions: ${endpoints.map(e => `${e.primaryMetric}: ${e.decision}`).join("; ")}. Inspect paired intervals and gates for the same arm.`,
     primaryMetric: null,
     referenceArm: params.referenceArm,
     bestCandidateArm: null,

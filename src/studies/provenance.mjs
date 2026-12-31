@@ -78,6 +78,7 @@ export function studyDefinitionFingerprint(definition) {
     templateId: definition.templateId,
     studyId: definition.studyId,
     measurementVersion: definition.measurementVersion,
+    ...definition.gameplay && { gameplay: definition.gameplay },
     model: definition.model,
     steps: definition.steps,
     batchSteps: definition.batchSteps,
@@ -148,6 +149,7 @@ export function buildProvenanceManifest({
     templateId: studyDef.template,
     studyId: studyDef.id,
     measurementVersion: studyDef.version ?? 1,
+    ...studyDef.gameplay && { gameplay: studyDef.gameplay },
     model: design.model,
     steps: design.steps,
     batchSteps: design.batchSteps ?? design.steps,
@@ -193,6 +195,7 @@ export function buildProvenanceManifest({
       oddPath: studyDef.odd?.path ?? null,
       oddSha256,
       measurementVersion: studyDef.version ?? 1,
+      ...studyDef.gameplay && { gameplay: studyDef.gameplay },
       referenceArm: studyDef.arms?.referenceArm ?? Object.keys(design.arms)[0] ?? null,
     },
     design: {

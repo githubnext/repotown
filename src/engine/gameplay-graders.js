@@ -10,6 +10,7 @@ const grade = (unit, definition, scope = "attempt", version = 1) => ({ version, 
 const panel = (unit, definition, version = 1) => grade(unit, definition, "matched panel", version);
 const learning = definition => grade("fraction", definition, "scored learning probes");
 export const gateVersion = 1;
+export const policyVersion = 1;
 
 export const gameplayGraders = freeze({
   uptime: grade("fraction", "Hours deployed and available divided by all observed working hours, including time before launch."),
@@ -44,7 +45,7 @@ export const gameplayGraders = freeze({
   opportunityCost: grade("USD", "Sum of the best positive one-week delay estimate still available at each close, not cash."),
   resourceEfficiency: grade("deliveries/$1000", "Working product changes per thousand dollars of metered enterprise spend."),
   tailMargin: grade("USD/week", "Operating profit per week in the last four observed weeks, or fewer if shorter."),
-  exploitSignals: grade("events", "Reward for accumulating liabilities, or high points from unserved demand; inspect the scoring weights."),
+  exploitSignals: grade("weeks", "Scoring rewards a realized increase in a liability or unserved demand; inspect scoring weights."),
   voluntaryReplay: grade("binary", "Participant freely chose another attempt.", "human"),
   unaidedCompletion: grade("binary", "Participant completed without facilitator intervention.", "human"),
   causalUnderstanding: learning("Correct explanations / scored explanations."),
@@ -120,7 +121,7 @@ export function gradeStrategies(trials, arms, seeds) {
         group.map(label), seeds)];
     })) };
   }
-  const wins = new Map(arms.map(arm => [arm, 0])), reached = new Map(wins);
+  const wins = new Map(arms.map(arm => [arm, 0])), reached = new Map(wins), accepted = new Map(wins);
   const outcomes = new Set();
   for (const seed of seeds) {
     const group = trials.filter(t => t.seed === seed);
@@ -130,13 +131,14 @@ export function gradeStrategies(trials, arms, seeds) {
       !Number.isFinite(state.featureVelocity) || state.featureVelocity < 0)) return null;
     for (const { arm, state } of group) {
       reached.set(arm, reached.get(arm) + state.reachability);
+      if (state.gameAccepted === 1) accepted.set(arm, accepted.get(arm) + 1);
       outcomes.add(JSON.stringify([state.reachability, state.uptime, state.featureVelocity]));
       if (group.every(t => t.arm === arm || state.uptime > t.state.uptime && state.featureVelocity > t.state.featureVelocity))
         wins.set(arm, wins.get(arm) + 1);
     }
   }
   const viable = arms.filter(name => reached.get(name) * 2 >= seeds.length);
-  return { viableStrategies: viable.length, viable, wins: Object.fromEntries(wins),
+  return { viableStrategies: viable.length, viable, wins: Object.fromEntries(wins), gatePasses: Object.fromEntries(accepted),
     dominance: Math.max(...wins.values()) / seeds.length, outcomeDiversity: outcomes.size };
 }
 

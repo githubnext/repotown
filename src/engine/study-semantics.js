@@ -416,7 +416,8 @@ export function compareStudyArms(study, rows, options = {}) {
         direction: "neutral",
         meanDelta: null,
         pairedCi95: null,
-        rationale: "No composite winner. Compare service uptime and working features per week separately for the same policy.",
+        rationale: entry.primary ? `Inspect ${entry.primary} and gameplay gates within the same scenario. No composite winner.` :
+          "No composite winner. Compare service uptime and working features per week separately for the same policy.",
         caveats: [],
       };
     } else if (overallDecision.status === "supported" && regressions.length) {

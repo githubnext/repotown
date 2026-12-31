@@ -261,7 +261,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     }
     if (a && e.type === "ci") {
       a.runnerHours++;
-      charge(a, e.kind === "agent" ? "execution" : e.kind === "deploy" ? "deployment" : "validation", p.price);
+      charge(a, e.kind === "agent" ? "execution" : workshop && e.kind === "deploy" ? "deployment" : "validation", p.price);
       if (e.kind === "pr" && a.pending === e.work) a.stage = "testing";
     }
     if (a && e.type === "work" && e.credits) {

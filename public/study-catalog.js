@@ -1,4 +1,5 @@
 import { elements } from "./engine/modules/dom.js";
+import { gradeStrategies } from "./engine/modules/gameplay-graders.js";
 import { meanBarData } from "./engine/modules/ui/dashboard-data.js";
 import { meanBars } from "./engine/modules/ui/boxplot.js";
 import { responsibilityText } from "./organization.js";
@@ -116,6 +117,9 @@ function results(study, rows, summary = dashboard(study, rows)) {
       plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
     modelLimitations(entry),
+    entry.id === "going-viral" ? h("details", {}, h("summary", {}, "Strategy viability and quality gates"),
+      h("p", {}, "Viability requires reaching the objective on at least half the seeds. Gate passes also require every configured check. Neither measures enjoyment."),
+      h("pre", {}, JSON.stringify(gradeStrategies(rows, Object.keys(design.arms), design.seeds), null, 2))) : null,
     study.entry.id === "cost-of-automation" ? automationResults(study, rows) : null,
     h("div", { class: "grid" }, cards),
     h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count, armFilter, seedFilter)),

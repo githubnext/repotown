@@ -12,6 +12,9 @@
   "objectives": [
     { "metric": "featureVelocity", "direction": "max", "weight": 1, "maxRegression": 0 },
     { "metric": "uptime", "direction": "max", "weight": 0, "maxRegression": 0 },
+    { "metric": "gameAccepted", "direction": "max", "weight": 0, "maxRegression": 0 },
+    { "metric": "financialSurvival", "direction": "max", "weight": 0, "maxRegression": 0 },
+    { "metric": "waitingWeeks", "direction": "min", "weight": 0, "maxRegression": 0 },
     { "metric": "maintenanceHours", "direction": "min", "weight": 0, "maxRegression": 0 },
     { "metric": "downstreamQueue", "direction": "min", "weight": 0, "maxRegression": 0 },
     { "metric": "incidents", "direction": "min", "weight": 0, "maxRegression": 0 }

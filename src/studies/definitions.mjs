@@ -7,6 +7,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trust.js";
 import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
+import { gameplayGraders, gateVersion, policyVersion } from "../engine/gameplay-graders.js";
 import {
   catalog, convergenceArmError, gameplayEntry, gameplayFamilies, gameplaySpec, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
 } from "../../public/studies.js";
@@ -756,7 +757,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     });
   }
 
-  const rawArms = overrides.arms && gameplayFamilies.has(id) && Array.isArray(overrides.arms)
+  const family = gameplayFamilies.has(id) && templateId === "going-viral" && spec.arms && !Array.isArray(spec.arms);
+  const rawArms = family && Array.isArray(overrides.arms)
     ? Object.fromEntries(overrides.arms.map(name => [name, spec.arms[name]]))
     : overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
   const paramOverrides = {
@@ -958,6 +960,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     source: loaded.source,
     version: entry.measurementVersion ?? 1,
     recipeId: recipe.id ?? templateId,
+    ...gameplay && { gameplay: { gateVersion, policyVersion, graders: gameplayGraders } },
     title: spec.title ?? entry.title,
     question: spec.question ?? entry.question,
     interpretation: entry.interpretation ?? recipe.evidence ?? null,
@@ -988,7 +991,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       unitOfReplication: "seed",
       seedCount: effectiveSeeds.length,
       seeds: [...effectiveSeeds],
-      defaultSeeds: [...recipe.seeds],
+      defaultSeeds: [...(family ? spec.seeds ?? recipe.seeds : recipe.seeds)],
       initialization: odd.sections.initialization ?? "Deterministic seeded initial state per arm.",
       warmUp: odd.sections.initialization?.toLowerCase().includes("no burn-in") ? 0 : null,
     },
@@ -1002,14 +1005,14 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
         maxTrials: HARD_MAX_TRIALS,
         minSteps: 1,
         maxSteps: recipe.steps,
-        defaultSteps: recipe.steps,
+        defaultSteps: family ? spec.steps : recipe.steps,
         batchSteps,
       },
     },
     arms: {
       referenceArm,
       names: Object.keys(resolvedArms),
-      templateArms: Object.keys(recipe.arms),
+      templateArms: Object.keys(family ? spec.arms : recipe.arms),
       count: Object.keys(resolvedArms).length,
       definitions: resolvedArms,
     },
