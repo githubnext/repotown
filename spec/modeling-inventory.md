@@ -176,14 +176,10 @@ must be checked against seeded trajectories. Record the simulation time unit,
 cutoff and treatment pairing for each comparison rather than assuming they
 match across hosts.
 
-Town work snapshots retain the economy, quality and Actions stream states, but
-not the NPC script stream. NPC scripts and their coroutines restart on restore,
-and their draws resume from the initial seed rather than the pre-save stream
-position. Persisting the stream alone does not preserve a continuous
-trajectory: restarted scripts consume different numbers of draws. Full
-script-state and stream restoration needs a separately characterized change.
-Production also restarts on restore, including its fractional script-capacity
-credit. Portal availability queries no longer consume that credit; a resident
+Board-only snapshots retain economy, quality and Actions stream states, but
+not NPC execution or production. Use the [Phase 2F host cut](#phase-2f-continuation-contract)
+to resume script locals, waits, draws and fractional production capacity
+together. Portal availability queries do not consume that credit; a resident
 with less than full published production capacity cannot leave through a portal.
 
 The browser and Node study summaries use linearly interpolated medians and
@@ -342,9 +338,9 @@ Historical `#604` review-ledger snapshots, pre-2C testing defect snapshots
 (`migrateSavedTestingDefect` with `historicalAttributionUnknown: true`), and
 v1 testing ledgers without charge IDs load without fabricating unobserved
 timestamps, actors, or IDs, while `validateRestoredTestingReferences` rejects
-forged or dangling cross-references. Two documented restart boundaries remain
-intentional: NPC script coroutines/RNG restart on city restore (`world.js`),
-and the city `productionHost` restarts at `0` while standalone
+forged or dangling cross-references. Two historical restart boundaries apply
+to a board-only import: NPC scripts/RNG restart (`world.js`), and the city
+`productionHost` restarts at `0` while standalone
 `production.save()`/`restoreProduction()` replays exact command journals.
 Repeated calls to `inspect`, `reviewEligibility`, `status`, `flow`, `snapshot`,
 `testingSnapshot`, `qualitySummary`, `inspectTestingDefect`, `inspectTestingCheck`,
@@ -777,6 +773,95 @@ No gameplay retuning, historical metric rewrite or behavioral correction.
 | `public/cracktro/sim.js`, `src/studies/store.mjs` | Bounded in-worker seek points include PRNG, inputs and model data. Durable runs atomically write SHA-256 checked completed trial records by index and fold in plan order. | Resume reruns interrupted trials; it does not deserialize a worker stack. Research, optimization and forecast caches memoize completed units, not towns. |
 | `net/server.js` | Server owns normalized rows, lots, revisions, tombstones, per-client acknowledgment watermarks, bounded event ring and world. | Replica deltas cannot recover authority. New subscriptions require a fresh cut, not persisted connections. |
 
+### Phase 2F continuation contract
+
+`checkpoint.js` seals an independent JSON copy with schema 1, model/version,
+configuration fingerprint, clock unit and position, command/observation
+cursors, parent/intervention, random policy, migrations and a content ID.
+Only the host composes domains. No shared mutable simulation object or
+second scheduler. `openCheckpoint` checks the envelope and required domains;
+domain constructors restore into a new host, never patch a running authority.
+The 32-bit canonical fingerprint detects accidental changes, **not** forgery.
+Treat files as private trusted state, never as authorization, public replica
+frames or participant evidence. Reject missing/incompatible domains, model
+versions, unknown migrations, divergent journals and nonportable values.
+No migration exists in schema 1 (`migrations: []`). A future migration must
+name its source version and preserve the old artifact, not infer missing draws.
+
+| Host cut | How to continue | Ordering and ownership |
+| --- | --- | --- |
+| `world.checkpoint()` | `createWorld(null, game, { checkpoint, ...sameHostOptions })` | Between complete frames: dispatch the previous FIFO, run workflows then board and checks, resume scripts, move, advance frame/time, aggregate due slots, expire issues, advance production and ecosystem. Events emitted during dispatch wait for the next drain. Preserve accumulator, stopped attempts and original work timeline offset. |
+| Board, Actions, economy | Inside the world, not separate restore commands | Calendar seconds and fractional ticks, active human claims and routes, supervision, focus, payroll and review obligations rejoin the same repository identities. `work` owns runner jobs/needs, factory attempts, adoptions, wallet and serial. The host restores agent travel, private safe-output parcels, reserved lots, pending comment provenance and deadlines; delivery does not rerun or charge the factory. Retain ledger IDs, causal receipts and pending obligations even when display histories roll over. |
+| Production and TownByte | Worker or synchronous production replays commands; `createMachine(source, revision, checkpoint)` | Apply commands at the saved quarter-hour in insertion order, with no publication of old charges, follow-ups or telemetry. Restore fractional credit and observer cursor. Wait for browser settlement; no mid-message cut. TownByte relinks source offsets and restores instruction budget, inputs and both buffers. Stateless triggers run to completion. |
+| Detailed enterprise | `restorePortfolio(snapshot)` | The slot coordinator restores actions, community, pools, pending work and native town cuts with matching lease authority. No save inside a lease. One hour of native service is 25 frames; do not grant another lease on restore. Old board-only town entries are not full cuts. |
+| Reduced enterprise | `restoreTwin(cut, { reviewers: 6 })` or `restoreCampaign(cut)` | Replay self-contained inputs privately, then verify the reconstructed cut. Twin: at most 366 daily boundaries, 24 hourly cycles/day, dated reviewer changes for future service only. Campaign: at most 12 monthly boundaries of four weeks each. No callback sampler or external receipts. |
+| Workshop | `replayWorkshop({ checkpoint, week, branch })` | Replay through the saved week and verify before applying an optional decision. At most 52 weeks and 416 player decisions. Game owns objective/crisis rules; the automation engine alone reconstructs work, deployed/retired assets, failures and transactions. An absolute cutoff never rewinds a parent. |
+| Multiplayer | `createServer(null, game, { checkpoint, ...sameHostOptions })` | Nested authoritative town plus row ordinals, revisions, lots, paused flag, bounded event ring, observation cursor and client watermarks including rejected requests. Resume on a fresh full subscription, not a saved socket, prediction, tombstone or credit window. Use the same client ID to retry a sequence. |
+| Studies | Existing `resume`, `retry`, `verify` | Durable unit is a completed trial, not a worker stack. Recompute interrupted work from its assigned seed; fold SHA-256 checked records in plan order. Never rewrite archived inputs, measurement versions or fingerprints. |
+
+**Randomness.** `town/1` pins the historical Mulberry32 state words for
+NPCs (including script developers), economy, quality and Actions, plus
+per-resident presentation streams where applicable. Board decisions use
+`["playbooks",1,...key]`; developer exposure, defect introduction and
+detection keep existing worker, workload, attempt, evidence and time addresses.
+AI demand retains `ai-demand-v1`. Production reconstructs weather, failure,
+recovery, responder and trace streams by ordered replay. Twin demand and
+enterprise events use hour/repository/worker keys; campaign draws use
+week/cohort keys. Workshop records the policy generator word and week cursors
+for demand, customers, defects and crises. For keyed streams the position is
+the next logical address, not a count of calls. Do not split historical shared
+draws retroactively or advance behavior from diagnostics. `preserve` means
+same keys match, not that a changed staffing policy sees the same queue.
+
+**Limits.** No exact continuation of live GitHub/history, external inference
+or assessment providers, callback-driven treatments, active card matches,
+external shared ecosystems, portal transfers or transient players. Deterministic
+board focus is not an external cognition session. City `/3` stores the cut;
+`/2` is a restart import, not a migration. Defer transient autosaves. A worker
+error cannot be certified as a successful cut. Keep the last 512 workflow
+observations; retain the sequence cursor independently. Production rejects
+saves beyond 65,536 commands instead of silently dropping a replay prefix.
+Compact reduced models to inputs, decisions and evidence digest. There is
+a 16 MiB UTF-8 limit per canonical envelope payload before its ID. Charge IDs,
+client watermarks, repository size and pending work affect size. Do not
+prune them as if they were UI history.
+
+### Phase 2F matched scorecard
+
+Linux, Node 26.15.1, Phase 2E `88248eb` vs `265e49d`. Counts are scoped
+to the listed paths, not a count of all JSON writers. The
+[continuation Study](empirical/deterministic-continuation.md) uses three
+synthetic seeds, six arms and eight fixtures. A three-second budget paused
+after 1/18 trials. Resuming with one worker and running fresh with two gave
+identical ordered trial payloads. No statistical power claim.
+
+| Metric | Phase 2E | Phase 2F |
+| --- | --- | --- |
+| Independent native cut assembly (picker, leased town) | 2 | 1 world coordinator |
+| Duplicate native export lists outside the world (data + lots + board) | 2 | 0 |
+| Unsupported exact paths among eight fixtures | 5 (town, server, machine, twin, campaign; interactive trace already replayable) | 0 at declared boundaries |
+| Native frame after 95 + 145 ticks with save | 145, divergent | 240, matching uninterrupted |
+| Exact cut/terminal mismatches | No panel | 0 / 375 comparisons, largest cut 232,840 bytes |
+| Duplicate Workshop postings / human residual / observed pending-work differences | No panel | 0 / 0 seconds / 0 |
+| Seed 7 AI Trust picker bytes / median restore | 134,944 / 5.46 ms (restart) | 138,411 / 10.52 ms |
+| Seed 7 Workshop week 8 bytes / median restore | 95 / 22.08 ms (trace) | 523 / 26.31 ms |
+| RPC wall ms, median (range) | 1,006 (984–1,040) | 985 (965–1,009) |
+| RPC round p50 / p95 ms, median (range) | 9.946 (9.640–10.242) / 12.065 (11.715–12.383) | 9.596 (9.381–9.814) / 11.086 (11.026–12.249) |
+| Peak RSS KiB, median (range) | 201,296 (200,984–205,160) | 206,416 (205,736–207,628) |
+
+Use the Study town configuration and frame 95, or human Going Viral with
+`notes:actions` at week 4 through week 8. Measure UTF-8 JSON and parse plus
+construct (one warmup, eleven repetitions in one process per revision).
+Native restore now copies and checks the full cut; reduced replay includes
+evidence validation and grows with horizon. Uninterrupted native frame-240
+observations and week-12 Workshop results matched the base ($18,225.75 cash).
+For RPC, three sequential runs per revision of `npm run --silent perf --
+--seed 42 --repos 10 --clients 2 --rounds 100`, 2,000 transactions each.
+Same 4,300 upstream and 16,074 downstream median bytes/round. Round times
+overlap, peak RSS rose about 2.5%; these whole-process data do not isolate
+allocator effects or measure autosave frequency. No extrapolation to WAN,
+arbitrary town sizes or different JS math implementations.
+
 ### Tracked follow-up consolidation sequence
 
 | Increment | Scope | Priority | Status |
@@ -789,6 +874,6 @@ No gameplay retuning, historical metric rewrite or behavioral correction.
 | **2D.1** | Reviewer occupation, inspection and verification | P0 | Attributed fixed replay; structural sensitivity only, no calibration |
 | **2D.1b** | Work transitions and geography | P0 | Explicit native policy, paired sensitivity and legacy reproduction |
 | **2E** | Economic transactions, durable reservations and gameplay | P1 | Shared receipts and conditional service comparisons; no claim of forecast equivalence |
-| **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |
+| **2F** | Deterministic continuation and snapshot consolidation | P1 | Implemented for the declared cuts above |
 | **2G** | Scientific limitation propagation and model comparability | P1 | Planned |
 | **2H** | Remaining duplicate implementation removal | P1 | Planned |

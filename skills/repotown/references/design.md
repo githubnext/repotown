@@ -694,6 +694,17 @@ and confirm the reminder stays outside the message.
 
 ## Modify the engine
 
+For deterministic continuation, compose private domains in the host, not in
+a viewer, game definition or Study. Use `world.checkpoint()` and
+`createWorld(null, game, { checkpoint })` with matching host capabilities.
+Keep locals that survive a yield in the script's serializable program object;
+set its next phase **before** yielding. Retain the original draw addresses
+and pending effects. Never replay an external write or charge to reconstruct
+locals. Test a JSON cut during actual work against a continuous control, with
+and without extra inspection. Run `./repotown studies run deterministic-continuation`
+from a built checkout. The [cut matrix](../../../spec/modeling-inventory.md#phase-2f-continuation-contract)
+lists supported boundaries and clocks.
+
 Use Node.js 26.15.1+. If you are not already in a RepoTown source checkout,
 clone it into a separate directory; do not overlay the project that
 installed the skill. To contribute without write access, use a

@@ -6,6 +6,11 @@ server, see the [RepoTown C4 architecture](../architecture-c4.md).
 For model ownership, execution-path approximations and the consolidation
 sequence, see the [modeling inventory](../modeling-inventory.md).
 
+[Deterministic continuation](deterministic-continuation.md) compares complete
+cuts against uninterrupted execution and pairs interventions at a common
+Workshop checkpoint. `studies resume` recovers a persisted run, not a
+player decision; use `studies workshop` to branch a saved game.
+
 For probabilistic paths, paired sensitivities and held-out intervention
 tests, see the [forecast contract, examples and ODD](forecast/README.md).
 `./repotown studies forecast review` uses the same Review Gates worker.

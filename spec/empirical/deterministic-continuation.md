@@ -2,13 +2,13 @@
 
 ## ODD
 
-**Purpose and hypotheses.** H1: inserting a supported checkpoint and JSON
+**Purpose and patterns.** H1: inserting a supported checkpoint and JSON
 round trip changes neither the cut nor the terminal evidence. A single
 counterexample rejects the implementation, regardless of statistical power.
 H2 (exploratory): a decision after a common week-four checkpoint changes
 week-12 product or closing cash. Differences here are not replay errors.
 
-**Entities, time and observation.** One worker step executes the following
+**Entities, state and scales.** One worker step executes the following
 bounded paired cases using the production engines, not a new time base.
 `Single` uses the named cut; `Repeated` also cuts after the first and
 penultimate steps; `Random` takes three interior draws with replacement,
@@ -25,7 +25,13 @@ coalescing duplicates. `placement:<seed>:<case>` is diagnostic only.
 | Enterprise twin | 5 / 10 days | Daily observations and inspection, including hourly dispatch |
 | Campaign portfolio | 2 / 4 months | Monthly outcomes and detailed weekly cohort traces |
 
-**Process and inputs.** Run two fresh instances per case. Advance both
+**Initialization.** Run two fresh instances per case with the same scenario
+and seed. The control never restores. No browser storage or live API inputs.
+
+**Inputs.** Seeds 7, 19 and 41; placement and action as declared in the
+recipe. No fitted distributions or inference calls.
+
+**Processes and scheduling.** Advance both
 through the boundary, serialize only the treatment, replace it before the
 next step, and compare canonical portable values without epsilon. Any
 different pending work, reservation, settlement or evidence in these
@@ -33,12 +39,15 @@ comparisons fails the trial. Check runner invariants, scheduled less
 occupied, blocked and idle seconds, reserved payroll against active jobs,
 and distinct Workshop postings after repeated delivery. Record the largest
 JSON cut in UTF-8 bytes. Keep physical latency and memory out of results.
+
+**Submodels.** Each adapter calls its own step, save and restore. See the
+[host contracts](../modeling-inventory.md#phase-2f-continuation-contract).
 The transport test separately compares a fresh process and actual Chrome
 to Node. Native exponential learning can differ by one floating-point unit
 between engines: require exact transfer there, exact suffix on matched
 engines only. Never round away scientific differences.
 
-**Branching.** Independently recreate the Going Viral week-four parent for
+**Decisions and emergence.** Independently recreate the Going Viral week-four parent for
 each seed. Single, Repeated and Random leave it alone. Staffing, Automation
 and Policy apply exactly one `notes` decision (`hire`, `actions`, `assist`)
 before continuing to week 12. Evidence identifies the parent, intervention,
