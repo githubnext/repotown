@@ -848,7 +848,8 @@ export function createCloverStudiesController({
           ? { measurementVersion: baseStudy.spec.measurementVersion } : {}),
         seeds: overrides.seeds ?? baseStudy.design.seeds,
         steps: overrides.steps ?? baseStudy.design.steps,
-        arms: overrides.arms ?? Object.keys(baseStudy.design.arms),
+        arms: mod.gameplayFamilies.has(baseStudy.spec.id) ? Object.fromEntries((overrides.arms ?? Object.keys(baseStudy.design.arms))
+          .map(name => [name, baseStudy.design.arms[name]])) : overrides.arms ?? Object.keys(baseStudy.design.arms),
       };
       const resolved = await mod.resolveStudy(customSpec);
       return { ...resolved, displayId: baseStudy.spec.id };
@@ -1270,7 +1271,7 @@ export function createCloverStudiesController({
     }
 
     if (sub === "list" && !rest.length) {
-      const lines = mergeTestingCatalog([...mod.catalog.values()]).map(entry => `${entry.id}: ${entry.title}`);
+      const lines = mergeTestingCatalog([...mod.catalog.values(), ...mod.gameplayFamilies.values()]).map(entry => `${entry.id}: ${entry.title}`);
       if (hasBrowserStorage()) {
         try {
           for (const saved of mod.savedStudies()) lines.push(`${saved.id}: ${saved.template} (local)`);
@@ -1288,7 +1289,7 @@ export function createCloverStudiesController({
       const query = rest.join(" ").trim();
       if (!query) throw new Error("Usage: /studies search <keyword>");
       const needle = query.toLowerCase();
-      const allEntries = mergeTestingCatalog([...mod.catalog.values()]);
+      const allEntries = mergeTestingCatalog([...mod.catalog.values(), ...mod.gameplayFamilies.values()]);
       const matches = allEntries.filter(entry =>
         [entry.id, entry.title, entry.question, entry.odd, entry.summary, entry.category, ...(entry.arms ?? []), ...(entry.keywords ?? []), ...entry.metrics]
           .some(v => String(v ?? "").toLowerCase().includes(needle)),

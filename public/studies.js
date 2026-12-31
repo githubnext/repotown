@@ -1,4 +1,5 @@
 import entries from "./studies.json" with { type: "json" };
+import viral from "./cracktro/studies/going-viral.json" with { type: "json" };
 import { observeTrial, trials } from "./cracktro/studies/study.js";
 import { studyMetricValue } from "./study-metrics.js";
 
@@ -11,6 +12,48 @@ for (const entry of entries) {
       !metrics.length || new Set(metrics).size !== metrics.length ||
       !assets.every(file => /^[a-z0-9-]+\.(js|json|html)$/.test(file))) throw new Error(`Invalid or duplicate study: ${id}`);
   catalog.set(id, entry);
+}
+
+// These are named variants of one trusted worker, not new simulation models.
+export const gameplayFamilies = new Map(Object.entries(viral.families).map(([id, family]) => {
+  const base = catalog.get("going-viral");
+  return [id, { ...base, id, template: base.id, title: family.title, question: family.question,
+    odd: "automation-gameplay.md", primary: family.metric,
+    interpretation: "Synthetic gameplay only. Compare policies within each scenario prefix on matched seeds. Inspect gates separately.",
+    metrics: [family.metric, ...base.metrics.filter(m => m !== family.metric)] }];
+}));
+
+export function gameplaySpec(id, gameDefinition) {
+  const family = viral.families[id];
+  const { weeks: steps, seeds = viral.seeds } = family;
+  const arms = {};
+  for (const [name, settings] of Object.entries(family.scenarios ?? { Base: {} })) {
+    const contribution = JSON.parse(gameDefinition(family.game));
+    const { game } = contribution;
+    const { frequency, hours = 14, demand, turn, capital, decisions, automation, ...scenario } = settings;
+    Object.assign(game.scenario, scenario);
+    if (automation) Object.assign(game.scenario.automation, automation);
+    if (demand) Object.assign(game.scenario.market, { demand, turn });
+    if (capital != null) game.scenario.market.capital = capital;
+    if (decisions) game.pacing.decisions = decisions;
+    if (frequency != null) game.capabilities.push({ id: "integration", title: "Reconcile integration reports",
+      pressure: "customers", at: 1, hours, frequency, repo: "parcel" });
+    if (steps < game.pacing.weeks) {
+      game.pacing.weeks = steps;
+      game.chapters = game.chapters.filter(c => c.until <= steps);
+    }
+    if (id === "strategic-diversity") game.objectives.push({ metric: "insolvent", max: 0 });
+    Object.assign(game.graders, { accountingViolations: { max: 0 }, exploitSignals: { max: 0 }, waitingWeeks: { max: 4 } });
+    for (const policy of family.policies) arms[`${name}/${policy}`] = {
+      policy, gameVersion: game.version, definition: JSON.stringify(contribution),
+    };
+  }
+  return { id, template: "going-viral", steps, seeds, arms };
+}
+
+export function gameplayEntry(spec, base) {
+  const family = gameplayFamilies.get(spec.id);
+  return family && spec.template === family.template ? { ...family, id: base.id } : base;
 }
 
 /** @param {{ archive?: string, historicalDoc?: string } | null | undefined} entry */
@@ -46,12 +89,16 @@ export function convergenceArmError(recipe, name, config) {
 
 // Shared entries can select trials, never supply a worker URL or executable code.
 export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials = MAX_HOST_TRIALS } = {}) {
-  const spec = typeof input === "string" ? { id: input } : input;
+  let spec = typeof input === "string" ? { id: input } : input;
+  if (gameplayFamilies.has(spec?.id) && !spec.template) {
+    const { gameDefinition } = await import("./engine/modules/gameplay-definition.js");
+    spec = { ...gameplaySpec(spec.id, gameDefinition), ...spec };
+  }
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new Error("Expected a study entry.");
   const { id, template = id } = spec;
   const catalogEntry = catalog.get(template);
   if (!catalogEntry) throw new Error(`Unknown study: ${template}`);
-  const entry = studyEntryForSpec(spec, catalogEntry);
+  const entry = gameplayEntry(spec, studyEntryForSpec(spec, catalogEntry));
   if (typeof id !== "string" || !studyId.test(id) ||
       (catalog.has(id) && Object.keys(spec).some(key => key !== "id" && key !== "measurementVersion")) ||
       Object.keys(spec).some(key => !["id", "template", "seeds", "steps", "arms", "measurementVersion"].includes(key))) {

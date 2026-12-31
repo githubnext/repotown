@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, normalize, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { developerCounts, goingViral } from "../engine/gameplay-definition.js";
+import { developerCounts, games } from "../engine/gameplay-definition.js";
 import { ADVANCED_OPERATIONS } from "../studies/advanced.mjs";
 import {
   createStudiesService,
@@ -149,13 +149,14 @@ export function buildMcpToolDefinitions() {
   return [
     {
       name: "study_workshop",
-      description: "Inspect synthetic Going Viral and replay player choices in isolation. Read tasks[].choices; add {week, task, action, draft?} decisions to the previous input and increase week to advance. Compare current.uptime and current.featureVelocity; inspect deliveries for testing and repair outcomes. No live writes.",
+      description: "Inspect an enterprise game, investment quotes and quality gates. Read tasks[].choices; append {week, task, action, draft?} decisions and increase week to advance. Compare a matching Studies run using runId. No live writes.",
       inputSchema: {
         type: "object", additionalProperties: false,
         properties: {
           seed: { type: "integer", minimum: 0, maximum: 4294967295, default: 7 },
           week: { type: "integer", minimum: 0, maximum: 52, default: 2 },
-          gameVersion: { type: "integer", minimum: 1, maximum: 65535, default: goingViral.version },
+          gameId: { type: "string", enum: games.map(g => g.id) },
+          gameVersion: { type: "integer", minimum: 1, maximum: 65535 },
           definition: { type: "string", description: "JSON-encoded campaign.games contribution." },
           settings: { type: "object", additionalProperties: false, properties: {
             developers: { type: "integer", enum: [...developerCounts] },

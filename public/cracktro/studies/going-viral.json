@@ -5,6 +5,51 @@
   "steps": 52,
   "seeds": [7, 19, 23, 31, 43, 53],
   "reference": "Manual",
+  "families": {
+    "automation-break-even": {
+      "title": "Automation break-even", "question": "When does a recurring integration pay back its build and upkeep?",
+      "metric": "savings", "weeks": 16, "policies": ["manual", "focused", "focusedAgent"],
+      "scenarios": {
+        "Rare": { "frequency": 10 }, "Recurring": { "frequency": 95 },
+        "Mature": { "frequency": 95, "hours": 32, "developers": 4,
+          "automation": { "churn": 4, "evolution": 4, "complexity": 4, "capability": 98 } }
+      }
+    },
+    "viral-growth": {
+      "title": "Viral growth", "question": "Which staffing decisions preserve delivery after a customer surge?",
+      "metric": "featureVelocity", "weeks": 16, "policies": ["manual", "growth", "flow", "adaptive"],
+      "scenarios": { "Launch": { "demand": "viral", "turn": 5, "growth": 200 } }
+    },
+    "bottleneck-migration": {
+      "title": "Bottleneck migration", "question": "Do tests and local workflows displace delivery or shift queues to review?",
+      "metric": "migrations", "weeks": 16, "policies": ["manual", "tests", "heuristic", "flow"],
+      "scenarios": { "Constrained": { "runners": 1 }, "Capacity": { "runners": 4 } }
+    },
+    "automation-portfolio": {
+      "title": "Automation portfolio", "question": "Can local, central or hybrid ownership unwind inherited automation debt?",
+      "metric": "maintenanceHours", "game": "automation-overload", "weeks": 16,
+      "policies": ["manual", "heuristic", "shared", "hybrid", "disciplined"]
+    },
+    "financial-survival": {
+      "title": "Financial survival", "question": "Does hiring before recurring revenue arrives jeopardize a founder's runway?",
+      "metric": "financialSurvival", "game": "from-zero", "weeks": 52,
+      "policies": ["manual", "conservative", "growth", "disciplined", "enthusiast"],
+      "scenarios": { "Bootstrapped": { "capital": 12000 }, "Funded": { "capital": 60000 } }
+    },
+    "gameplay-pacing": {
+      "title": "Gameplay pacing", "question": "Do more decision slots improve warning coverage and reduce passive waiting?",
+      "metric": "waitingWeeks", "game": "automation-overload", "weeks": 16,
+      "policies": ["reliability", "adaptive", "random"],
+      "scenarios": { "One": { "decisions": 1 }, "Three": { "decisions": 3 } }
+    },
+    "strategic-diversity": {
+      "title": "Strategic diversity", "question": "Which distinct strategies meet service and financial targets on unseen towns?",
+      "metric": "reachability", "weeks": 16, "seeds": [1009, 1031, 1061, 1091, 1103, 1117],
+      "policies": ["manual", "conservative", "growth", "disciplined", "reliability", "adaptive", "adversarial", "random"],
+      "scenarios": { "Seasonal": { "demand": "seasonal", "turn": 8, "growth": 80, "developers": 4, "capital": 65000 },
+        "Surge": { "demand": "viral", "turn": 4, "growth": 120, "developers": 4, "capital": 65000 } }
+    }
+  },
   "arms": {
     "Manual": { "policy": "manual", "gameVersion": 3 },
     "Tests": { "policy": "tests", "gameVersion": 3 },

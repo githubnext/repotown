@@ -4,7 +4,7 @@ import { meanBars } from "./engine/modules/ui/boxplot.js";
 import { responsibilityText } from "./organization.js";
 import { automationResults, inspectAutomation } from "./cracktro/studies/automation-results.js";
 import {
-  catalog, consumeStudiesToken, dashboard, isSnapshotExplore, lastRun, loadStudyRun,
+  catalog, consumeStudiesToken, dashboard, gameplayFamilies, isSnapshotExplore, lastRun, loadStudyRun,
   registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyHistoricalDoc, studyLink, studyValue,
 } from "./studies.js";
 
@@ -158,8 +158,8 @@ async function render() {
       h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director, progressive deployments and software architecture"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);
-    for (const spec of [...Array.from(catalog.keys(), id => ({ id })), ...saved]) {
-      const entry = catalog.get(spec.template ?? spec.id);
+    for (const spec of [...Array.from([...catalog.keys(), ...gameplayFamilies.keys()], id => ({ id })), ...saved]) {
+      const entry = gameplayFamilies.get(spec.id) ?? catalog.get(spec.template ?? spec.id);
       grid.append(h("article", {}, h("code", {}, spec.id), h("h2", {}, h("a", { href: studyLink(spec) }, entry.title)),
         h("p", {}, entry.question), h("small", {}, entry.metrics.map(label).join(" · "))));
     }
@@ -274,7 +274,7 @@ async function render() {
   } }, "Copy study link")] : []), download("Download entry", `${spec.id}.json`, spec));
   if (entry.id === "calibrated-enterprise") actions.append(h("a", { href: "#calibration" }, "Inspect calibration evidence"));
   if (entry.id === "reconstructed-enterprise") actions.append(h("a", { href: "#calibration-reconstruction" }, "Inspect rolling forecasts"));
-  if (!catalog.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {
+  if (!catalog.has(spec.id) && !gameplayFamilies.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {
     const save = h("button", { async onclick() {
       try {
         await registerStudy(spec);
@@ -285,7 +285,12 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
-  if (entry.id === "going-viral") actions.append(h("a", { href: "./going-viral.html" }, "Open Automation Workshop"));
+  if (entry.id === "going-viral") {
+    const { definition, policy, gameVersion, ...settings } = runs[0].config;
+    const trace = { definition, gameVersion, settings, seed: runs[0].seed };
+    actions.append(h("a", { href: `./going-viral.html#${encodeURIComponent(JSON.stringify(trace))}` }, "Play these settings"),
+      h("a", { href: "#optimize" }, "Optimize variants"));
+  }
   const exercise = entry.id === "security-campaigns" ?
     await (await import("./cracktro/studies/security-operations.js")).securityOperations(runs[0], download) :
     entry.id === "campaign-portfolio" ?

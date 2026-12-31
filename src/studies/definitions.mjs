@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trust.js";
 import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
 import {
-  catalog, convergenceArmError, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
+  catalog, convergenceArmError, gameplayEntry, gameplayFamilies, gameplaySpec, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
 } from "../../public/studies.js";
 import { completionEstimand } from "./convergence-report.mjs";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
@@ -394,11 +394,11 @@ export async function listStudyCatalog(options = {}) {
 
   const items = [];
   if (sourceFilter === "all" || sourceFilter === "builtin") {
-    for (const entry of catalog.values()) {
+    for (const entry of [...catalog.values(), ...gameplayFamilies.values()]) {
       const historicalDoc = studyHistoricalDoc(entry);
       items.push({
         id: entry.id,
-        template: entry.id,
+        template: entry.template ?? entry.id,
         title: entry.title,
         question: entry.question,
         odd: entry.odd,
@@ -503,6 +503,10 @@ export async function loadStudySpecInput(idOrSpec, context = {}) {
 
   if (catalog.has(trimmed)) {
     return { spec: { id: trimmed, template: trimmed }, source: "builtin", filePath: null };
+  }
+  if (gameplayFamilies.has(trimmed)) {
+    const { gameDefinition } = await import("../engine/gameplay-definition.js");
+    return { spec: gameplaySpec(trimmed, gameDefinition), source: "builtin", filePath: null };
   }
 
   if (!STUDY_ID_PATTERN.test(trimmed)) {
@@ -635,7 +639,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   }
   let entry;
   try {
-    entry = studyEntryForSpec(spec, catalogEntry);
+    entry = gameplayEntry(spec, studyEntryForSpec(spec, catalogEntry));
   } catch (error) {
     errors.push({ path: "$.measurementVersion", message: error.message });
     return { valid: false, errors, warnings, normalized: null, resolved: null };
@@ -752,7 +756,9 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     });
   }
 
-  const rawArms = overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
+  const rawArms = overrides.arms && gameplayFamilies.has(id) && Array.isArray(overrides.arms)
+    ? Object.fromEntries(overrides.arms.map(name => [name, spec.arms[name]]))
+    : overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
   const paramOverrides = {
     ...(spec.parameters && typeof spec.parameters === "object" ? spec.parameters : {}),
     ...(overrides.parameters && typeof overrides.parameters === "object" ? overrides.parameters : {}),

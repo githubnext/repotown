@@ -180,7 +180,7 @@ export const studiesCommand = {
     {
       name: "workshop",
       category: "Research",
-      summary: "Inspect Going Viral or replay a local automation decision trace with optional human evidence",
+      summary: "Inspect enterprise game investments or replay a local automation decision trace with optional human evidence",
       positionals: [{ name: "trace", required: false, description: "Workshop JSON file (omit for seed 7, week 2)" }],
       examples: ["repotown studies workshop --json", "repotown studies workshop trace.json --json"],
       async run({ positionals: [trace], values, cwd, repoRoot, stdout }) {

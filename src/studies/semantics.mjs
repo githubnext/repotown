@@ -147,6 +147,7 @@ export function detectSentinel(entry, metric) {
  * @param {{
  *   id: string,
  *   template?: string,
+ *   primary?: string,
  *   metrics: string[],
  *   interpretation?: string,
  *   limitations?: Array<Record<string, any>>
@@ -181,6 +182,10 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
     const wireType = Array.isArray(spec) ? String(spec[1]) : "double";
     const unit = baseDef.unit;
     let role = inferMetricRole(name, index, direction);
+    if (entry.primary && entry.id === "going-viral") {
+      if (name === entry.primary) role = "primary";
+      else if (role === "primary") role = "diagnostic";
+    }
     if ((entry.template ?? entry.id) === "cross-model-convergence") {
       if (name === completionEstimand.metric) role = "primary";
       else if (role === "primary") role = "diagnostic";

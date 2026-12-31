@@ -111,6 +111,15 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
 export function gradeStrategies(trials, arms, seeds) {
   if (arms.length < 2 || !seeds.length || distinct(arms) !== arms.length || distinct(seeds) !== seeds.length ||
       trials.length !== arms.length * seeds.length) return null;
+  if (arms.every(name => /^[^/]+\/[^/]+$/.test(name))) {
+    const scenarios = [...new Set(arms.map(name => name.split("/")[0]))];
+    return { scenarios: Object.fromEntries(scenarios.map(scenario => {
+      const group = arms.filter(name => name.startsWith(`${scenario}/`));
+      const label = name => name.split("/")[1];
+      return [scenario, gradeStrategies(trials.filter(t => group.includes(t.arm)).map(t => ({ ...t, arm: label(t.arm) })),
+        group.map(label), seeds)];
+    })) };
+  }
   const wins = new Map(arms.map(arm => [arm, 0])), reached = new Map(wins);
   const outcomes = new Set();
   for (const seed of seeds) {
@@ -126,7 +135,8 @@ export function gradeStrategies(trials, arms, seeds) {
         wins.set(arm, wins.get(arm) + 1);
     }
   }
-  return { viableStrategies: [...reached.values()].filter(n => n * 2 >= seeds.length).length,
+  const viable = arms.filter(name => reached.get(name) * 2 >= seeds.length);
+  return { viableStrategies: viable.length, viable, wins: Object.fromEntries(wins),
     dominance: Math.max(...wins.values()) / seeds.length, outcomeDiversity: outcomes.size };
 }
 
