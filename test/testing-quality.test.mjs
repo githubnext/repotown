@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { findDefects, revise } from "../src/engine/playbooks/quality.js";
+import { findDefects, revise, validateDefects } from "../src/engine/playbooks/quality.js";
+import { isContributor } from "../src/engine/playbooks/review-requirements.js";
 import { indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
 import { sanitizeTestingState, testingCommandReply } from "../src/engine/clover.js";
 import {
@@ -39,6 +41,12 @@ import {
   testingSnapshot,
 } from "../src/engine/playbooks/testing.js";
 import { createTestingLedger } from "../src/engine/testing-model.js";
+import {
+  TESTING_VALIDATION_DISCREPANCIES,
+  VALIDATION_DISCREPANCY_CAUSES,
+  reassessValidationDiscrepancies,
+  verifyEvidenceCatalog,
+} from "../src/engine/testing-validation.js";
 import { QUALITY_METRIC_DEFINITIONS, metricDefinition } from "../public/study-metrics.js";
 import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
 
@@ -1288,5 +1296,269 @@ test("quality measurements, metric semantics, right-censoring, and Section 14 / 
   assert.equal(townExplained.conservesQualityEconomics().conserved, true);
   assert.equal(townExplained.conservesDefectPopulation().epistemicRestricted, true);
 });
+
+test("scientific validation discrepancy reassessment classifies all 4 post-#597 discrepancies and resolves weak-oracle-coverage-gap without tuning (Phase 2C.7)", () => {
+  assert.deepEqual(VALIDATION_DISCREPANCY_CAUSES, [
+    "identity-error",
+    "duplicate-detection",
+    "missing-exposure",
+    "incorrect-attribution",
+    "measurement-limitation",
+    "parameter-uncertainty",
+    "structural-model-inadequacy",
+  ]);
+  assert.equal(TESTING_VALIDATION_DISCREPANCIES.length, 4);
+
+  const catalog = JSON.parse(
+    readFileSync(new URL("../spec/empirical/testing-evidence.json", import.meta.url), "utf8"),
+  );
+  const catalogCheck = verifyEvidenceCatalog(catalog);
+  assert.equal(catalogCheck.valid, true);
+  assert.equal(catalogCheck.discrepancyCount, 4);
+
+  const reassessment = reassessValidationDiscrepancies();
+  assert.equal(reassessment.beforeSummary.patternsPassedCount, 4);
+  assert.equal(reassessment.afterSummary.patternsPassedCount, 5);
+  assert.deepEqual(reassessment.resolvedIds, ["weak-oracle-coverage-gap"]);
+  assert.deepEqual(reassessment.unresolvedIds, [
+    "interface-volatility-maintenance",
+    "maintenance-starvation-decay",
+    "independent-review-plus-exploration-for-agents",
+  ]);
+
+  const byId = new Map(reassessment.discrepancies.map(d => [d.id, d]));
+  const weakOracle = byId.get("weak-oracle-coverage-gap");
+  assert.equal(weakOracle.diagnostics.passedAfterConsolidation, true);
+  assert.equal(
+    weakOracle.diagnostics.after.generativeActualDetection <
+      weakOracle.diagnostics.after.exploratoryActualDetection,
+    true,
+  );
+
+  const volatility = byId.get("interface-volatility-maintenance");
+  assert.equal(volatility.diagnostics.passedAfterConsolidation, false);
+  assert.equal(volatility.diagnostics.exogenousIntroducedDefectDelta > 0, true);
+  assert.equal(volatility.diagnostics.unpaidBacklogDeltaUsd > 0, true);
+
+  const starvation = byId.get("maintenance-starvation-decay");
+  assert.equal(starvation.diagnostics.passedAfterConsolidation, false);
+  assert.equal(
+    starvation.diagnostics.equalizedBudgetStarvedEscapedDefects >
+      starvation.diagnostics.rawStarvedEscapedDefects,
+    true,
+  );
+
+  const agentIndep = byId.get("independent-review-plus-exploration-for-agents");
+  assert.equal(agentIndep.diagnostics.passedAfterConsolidation, false);
+  assert.equal(agentIndep.diagnostics.unconfoundedDirectionMatched, true);
+  assert.equal(agentIndep.diagnostics.unconfoundedHeldOutEscapedDelta < 0, true);
+});
+
+test("Section 13 invariant matrix: deterministic non-redrawing, failed repair, reviewer-to-fixer eligibility, false-positive/flaky checks, mid-repair restore, and observational purity (Phase 2C.7)", () => {
+  const baseCfg = settings({ developerModel: true });
+  const ctx = {
+    seed: 17,
+    now: 500,
+    model: { name: "repo", byId: new Map([["pr-s13", { id: "pr-s13", size: 100, work: { coupling: 0 } }]]), debt: null },
+    items: new Map(),
+    roster: () => ["author", "bob", "carol"],
+    config: {
+      ...baseCfg,
+      testing: testingSettings({
+        defaultStrategy: "traditional-ci",
+        initialAssets: [
+          // Deterministic suite covering "ui" only; misses "backend" defect on unchanged revision across reruns:
+          {
+            id: "det-ui",
+            strategy: "traditional-ci",
+            componentIds: ["ui"],
+            codeCoverage: 1,
+            behavioralCoverage: 1,
+            assertionStrength: 1,
+            scenarioBreadth: 1,
+            flakiness: 0,
+            oracleQuality: 1,
+          },
+        ],
+      }),
+      repair: {
+        ...baseCfg.repair,
+        repairQuality: 0, // force incomplete/failed repair on first attempt
+        dispersion: 0,
+        sigma: 0.1,
+        componentFactor: 0,
+        couplingFactor: 0,
+        debtFactor: 0,
+        scopeFactor: 0,
+        blockingPercent: 100,
+        categories: [{ kind: "logic", category: "functional", weight: 100, meanMinutes: 20 }],
+      },
+      defects: { ...baseCfg.defects, densityPerKloc: 0, experienceFactor: 0, historyFactor: 0 },
+    },
+    suites: { correctness: { reach: 100, assertion: 100, notice: 100, repair: 0 } },
+    ledger: { correctness: { initial: 1, regressions: 0, removed: 0, escaped: 0, pending: 1, test: 0, review: 0, knownPending: 0, failed: 0 } },
+  };
+  initializeOrganization(ctx, undefined, []);
+  initializeTesting(ctx);
+
+  // 1. Repeated unchanged deterministic test -> No artificial detection opportunity:
+  const p = {
+    kind: "pull",
+    id: "pr-s13",
+    repo: "repo",
+    episode: 1,
+    key: "pr-s13",
+    domain: "backend",
+    regions: ["backend"],
+    revision: 0,
+    history: [],
+    author: "author",
+    contributors: ["author"],
+    reviewers: [],
+    votes: [],
+    bugs: [{
+      id: "b-main",
+      pr: "pr-s13",
+      type: "correctness",
+      kind: "logic",
+      category: "functional",
+      components: ["backend"],
+      severity: 2,
+      blocking: true,
+      initialMinutes: 20,
+      remainingMinutes: 20,
+      units: 120000,
+      attempts: 0,
+      found: null,
+      detectedBy: null,
+      origin: 0,
+      assigned: false,
+      resolved: false,
+      resolvingRevision: null,
+    }],
+    resolved: [],
+    quality: 80,
+    repair: {
+      initialSize: 100, initialQuality: 80, initialObservedQuality: 100, observedQuality: 100,
+      attempts: [], requestedAt: null, firstRequest: null, lastSubmission: null,
+      repairWaitSeconds: 0, reviewWaitSeconds: 0, ciSeconds: 0, flowSeconds: 0, reviewSeconds: 0,
+      humanSeconds: 0, agentSeconds: 0, preparationSeconds: 0, verificationSeconds: 0,
+      activeMinutes: 0, completedUnits: 0, reviews: 0, escalations: 0, implementationSeconds: 0,
+    },
+  };
+  ctx.items.set(p.id, p);
+  produceTestingDefects(ctx, p);
+  for (let s = 1; s <= 3; s++) {
+    assert.equal(evaluateTestingOnPRCheck(ctx, p, { serial: s, seconds: 20 }), null);
+  }
+  assert.equal(ctx.testing.defects.get(p.key)[0].status, "latent");
+
+  // 2. False-positive check & flaky failure followed by success -> No fabricated defect, preserved evidence & uncertainty:
+  const cleanPr = {
+    kind: "pull", id: "pr-clean", repo: "repo", key: "pr-clean", domain: "ui", regions: ["ui"],
+    revision: 0, author: "author", contributors: ["author"], reviewers: [], votes: [],
+    bugs: [], resolved: [], repair: { initialQuality: 100, observedQuality: 100 },
+  };
+  ctx.items.set(cleanPr.id, cleanPr);
+  ctx.testing.assets.push({
+    ...ctx.testing.assets[0],
+    id: "flaky-ui",
+    flakiness: 1,
+  });
+  const flakyRun = { serial: 1, seconds: 15 };
+  assert.equal(evaluateTestingOnPRCheck(ctx, cleanPr, flakyRun), "flake");
+  // Zero fabricated software defects:
+  assert.equal(cleanPr.bugs.length, 0);
+  assert.equal(ctx.testing.defects.get(cleanPr.key).length, 0);
+  assert.equal(ctx.ledger.correctness.test, 0);
+
+  // Flaky asset stabilizes on retry -> passing check, while earlier flaky failure remains preserved in history:
+  ctx.testing.assets.at(-1).flakiness = 0;
+  const passRun = { serial: 2, seconds: 15 };
+  assert.equal(evaluateTestingOnPRCheck(ctx, cleanPr, passRun), null);
+  const recentPubChecks = testingSnapshot(ctx, false).recentChecks;
+  assert.equal(recentPubChecks.some(c => c.checkId === flakyRun.testingCheckId && c.conclusion === "failure"), true);
+  assert.equal(recentPubChecks.some(c => c.checkId === passRun.testingCheckId && c.conclusion === "success"), true);
+  assert.equal(testingSnapshot(ctx, true).qualityMeasurements.censoring.pendingDiagnoses >= 1, true);
+
+  // 3. Restore during mid-repair -> Stable identities and remaining work:
+  p.bugs[0].found = "review";
+  p.bugs[0].detectedBy = "bob";
+  p.bugs[0].assigned = true;
+  p.bugs[0].units = 60000;
+  p.bugs[0].remainingMinutes = 10;
+  p.repair.humanSeconds = 600;
+  p.repair.activeMinutes = 10;
+  p.repair.completedUnits = 60000;
+  ctx.ledger.correctness.review = 1;
+  ctx.ledger.correctness.knownPending = 1;
+  validateDefects(p);
+  const midSavedTesting = JSON.parse(JSON.stringify(saveTesting(ctx.testing)));
+  const midSavedPull = JSON.parse(JSON.stringify(p));
+  initializeTesting(ctx, midSavedTesting);
+  validateDefects(midSavedPull);
+  assert.equal(midSavedPull.bugs[0].identity.defectId, "pr-s13:bug:b-main");
+  assert.equal(midSavedPull.bugs[0].remainingMinutes, 10);
+  assert.equal(ctx.testing.defects.get(p.key)[0].id, "pr-s13:bug:b-main");
+
+  // 4. Failed repair + Reviewer becomes fixer -> Original defect remains outstanding, bob becomes ineligible on rev 1:
+  assert.equal(isContributor(p, "bob"), false);
+  p.bugs[0].units = 0;
+  p.bugs[0].remainingMinutes = 0;
+  revise(ctx, p, { id: "bob" }, { findings: ["b-main"], changedLines: 0, productiveSeconds: 600, assisted: false });
+  produceTestingDefects(ctx, p);
+  assert.equal(p.bugs.length, 1);
+  assert.equal(p.bugs[0].identity.defectId, "pr-s13:bug:b-main");
+  assert.equal(p.bugs[0].resolved, false);
+  assert.equal(p.repair.attempts[0].incompleteDefectIds.includes("pr-s13:bug:b-main"), true);
+  assert.equal(ctx.ledger.correctness.failed, 1);
+  // Reviewer bob pushed rev 1 -> bob is now a contributor on rev 1 and ineligible to self-approve:
+  assert.equal(isContributor(p, "bob"), true);
+  // Unexercised suite ("ui" only) cannot verify a "backend" repair:
+  evaluateTestingOnPRCheck(ctx, p, { serial: 4, seconds: 20 });
+  assert.equal(p.repair.attempts[0].verificationStatus, "pending");
+  // Exercised backend check verifies the incomplete repair -> "failed":
+  findDefects(ctx, p);
+  assert.equal(p.repair.attempts[0].verificationStatus, "failed");
+
+  // Carol pushes successful fix on rev 2 -> carol is contributor on rev 2, bob becomes eligible again (most-recent-push rule):
+  ctx.config.repair.repairQuality = 100;
+  ctx.suites.correctness.repair = 100;
+  p.bugs[0].assigned = true;
+  p.bugs[0].units = 0;
+  p.bugs[0].remainingMinutes = 0;
+  revise(ctx, p, { id: "carol" }, { findings: ["b-main"], changedLines: 0, productiveSeconds: 600, assisted: false });
+  produceTestingDefects(ctx, p);
+  assert.equal(p.bugs.length, 0);
+  assert.equal(p.resolved.length, 1);
+  assert.equal(isContributor(p, "carol"), true);
+  assert.equal(isContributor(p, "bob"), false);
+
+  // 5. Repeated observation -> Zero mutation across testing/org/pull state:
+  const stateBeforeObs = JSON.stringify({
+    testing: saveTesting(ctx.testing),
+    pull: p,
+    org: organizationSnapshot(ctx),
+  });
+  for (let i = 0; i < 4; i++) {
+    testingSnapshot(ctx, false);
+    testingSnapshot(ctx, true);
+    qualitySummary(ctx, false);
+    qualitySummary(ctx, true);
+    inspectTestingDefect(ctx, "pr-s13:bug:b-main", false);
+    inspectTestingDefect(ctx, "pr-s13:bug:b-main", true);
+    inspectTestingCheck(ctx, flakyRun.testingCheckId, false);
+    inspectTestingCheck(ctx, flakyRun.testingCheckId, true);
+    inspectActorQualityBeliefs(ctx, "bob");
+    organizationSnapshot(ctx);
+  }
+  const stateAfterObs = JSON.stringify({
+    testing: saveTesting(ctx.testing),
+    pull: p,
+    org: organizationSnapshot(ctx),
+  });
+  assert.equal(stateAfterObs, stateBeforeObs);
+});
+
 
 

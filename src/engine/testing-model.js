@@ -744,7 +744,9 @@ export function evaluateConditionalDetection(defect, context) {
     : hash(`${keyPrefix}|O|${context.executionOrdinal ?? 0}`);
   // Correlated oracle blind spots across redundant tests: weak/assertion-free suites share oracle limitations on the same defect,
   // whereas strong independent assertions (`oracleQuality > 0.55`) contribute distinct behavioral checks.
-  const oracleChannelKey = deterministicScenario && oracleQuality < 0.50
+  const sharedWeakOracle =
+    (deterministicScenario || strategy.execution !== "human") && oracleQuality < 0.50;
+  const oracleChannelKey = sharedWeakOracle
     ? `oracle-shared|${context.seed ?? 1}|${strategy.evaluation}|${defect.id}|${defect.codeRevision}`
     : `${keyPrefix}|R${deterministicScenario ? "" : `|${context.executionOrdinal ?? 0}`}`;
   const uRecognize = hash(oracleChannelKey);
