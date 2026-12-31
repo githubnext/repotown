@@ -42,6 +42,7 @@ export { QUALITY_METRIC_DEFINITIONS, seededPrng, sortedQuantile };
  *   denominator: string,
  *   version: number,
  *   sourceMechanism: string,
+ *   dependsOn?: string[],
  *   wireType: string,
  *   description: string,
  *   limitations?: Array<Record<string, any>>
@@ -193,9 +194,7 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       if (name === completionEstimand.metric) role = "primary";
       else if (role === "primary") role = "diagnostic";
     }
-    const limitations = declaredLimitations.filter(limitation =>
-      Array.isArray(limitation?.measurements) && limitation.measurements.includes(name),
-    );
+    const limitations = baseDef.limitations ?? [];
     return {
       id: name,
       name,
@@ -213,6 +212,7 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       denominator: baseDef.denominator,
       version: baseDef.version,
       sourceMechanism: baseDef.sourceMechanism,
+      ...(baseDef.dependsOn && { dependsOn: baseDef.dependsOn }),
       wireType,
       description: baseDef.description ?? `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
       ...(limitations.length ? { limitations } : {}),
@@ -235,10 +235,13 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
 export function metricSemanticMismatches(a, b) {
   /** @type {(keyof MetricMetadata)[]} */
   const fields = ["id", "unit", "direction", "population", "denominator", "observationInterval",
-    "aggregation", "version", "epistemicStatus", "sentinel", "censoredWhenSentinel", "missingData", "sourceMechanism"];
+    "aggregation", "version", "epistemicStatus", "sentinel", "censoredWhenSentinel", "missingData", "sourceMechanism",
+    "dependsOn"];
   return fields.flatMap(field => {
     const left = a[field], right = b[field];
     if (left === undefined || right === undefined || left === right) return [];
+    if (Array.isArray(left) && Array.isArray(right) &&
+        JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())) return [];
     return [`${a.name ?? a.id ?? "metric"} ${field} "${String(left)}" vs "${String(right)}"`];
   });
 }

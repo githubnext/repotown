@@ -120,6 +120,19 @@ test("cross-run adoption comparisons require matching input tapes, not only seed
   assert.throws(() => requireMatchingAdoptionInputs(left, [], [seed]), /Missing adoption input evidence/);
 });
 
+test("adoption cutoff caveats follow declared quality dependencies", async () => {
+  const { entry } = await resolveStudy(template);
+  const metadata = buildMetricsMetadata(entry);
+  const escape = metadata.find(item => item.name === "escapeProbability");
+  const cost = metadata.find(item => item.name === "costPerCleanMergeUsd");
+  const waiting = metadata.find(item => item.name === "reviewWaitingHours");
+  assert.ok(escape && cost && waiting);
+  assert.deepEqual(escape.limitations.find(item => item.id === "adoption-cutoff-quality").propagatedFrom,
+    ["introducedDefects", "escapedDefects"]);
+  assert.deepEqual(cost.limitations.find(item => item.id === "adoption-cutoff-quality").propagatedFrom, ["cleanMerges"]);
+  assert.ok(!waiting.limitations?.some(item => item.id === "adoption-cutoff-quality"));
+});
+
 function trial(arm, settings, trialSeed = seed) {
   const config = { mask: arms.indexOf(arm), ...settings };
   const row = adoptionObservation(trialSeed, config);

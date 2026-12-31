@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMetricsMetadata, metricSemanticMismatches } from "../src/studies/semantics.mjs";
+import { metricDefinition } from "../public/study-metrics.js";
 
 test("measurement caveats apply only to explicitly named Study metrics", () => {
   const scoped = {
@@ -40,6 +41,10 @@ test("comparison semantics distinguish effort, waiting, verdicts and clean deliv
   assert.match(metricSemanticMismatches(waiting, { ...waiting, denominator: "completed requests" }).join(), /denominator/);
   assert.match(metricSemanticMismatches({ id: "verdicts" }, { id: "cleanMerges" }).join(), /id/);
   assert.match(metricSemanticMismatches(waiting, { ...waiting, version: 2 }).join(), /version/);
+  assert.deepEqual(metricSemanticMismatches({ ...waiting, dependsOn: ["a", "b"] },
+    { ...waiting, dependsOn: ["b", "a"] }), []);
+  assert.match(metricSemanticMismatches({ ...waiting, dependsOn: ["a"] },
+    { ...waiting, dependsOn: ["b"] }).join(), /dependsOn/);
 });
 
 test("declared measurement descriptions survive metadata projection", () => {
@@ -49,4 +54,29 @@ test("declared measurement descriptions survive metadata projection", () => {
     metricDefinitions: { reviewWaitingHours: { unit: "hours", description: "Request-hours waiting, not labor." } },
   });
   assert.equal(metric.description, "Request-hours waiting, not labor.");
+});
+
+test("declared metric dependencies propagate only relevant limitations transitively", () => {
+  const entry = {
+    id: "dependency-contract",
+    metrics: ["defects", "rate", "cost", "waiting"],
+    metricDefinitions: {
+      rate: { dependsOn: ["defects"] },
+      cost: { dependsOn: ["rate"] },
+    },
+    limitations: [{ id: "censored", measurements: ["defects"] }],
+  };
+  const metadata = buildMetricsMetadata(entry);
+  for (const name of ["rate", "cost"]) {
+    const metric = metadata.find(item => item.name === name);
+    assert.deepEqual(metric.limitations[0].propagatedFrom, ["defects"]);
+    assert.deepEqual(metric.limitations, metricDefinition(entry, name).limitations);
+  }
+  assert.equal(metadata.find(item => item.name === "waiting").limitations, undefined);
+  assert.throws(() => buildMetricsMetadata({
+    ...entry, metricDefinitions: { rate: { dependsOn: ["missing"] } },
+  }), /Invalid metric dependencies/);
+  assert.throws(() => buildMetricsMetadata({
+    ...entry, metricDefinitions: { rate: { dependsOn: ["cost"] }, cost: { dependsOn: ["rate"] } },
+  }), /Cyclic metric dependency/);
 });

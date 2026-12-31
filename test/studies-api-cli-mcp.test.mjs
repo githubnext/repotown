@@ -483,8 +483,11 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.ok(adoption.fidelityProfile.basis.endsWith("agent-adoption-verification.md"));
   const quote = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "requestedInspectionHours");
   const supervision = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "supervisionHours");
+  const cost = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "costPerCleanMergeUsd");
   assert.ok(quote.limitations.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
   assert.ok(!supervision.limitations?.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
+  assert.deepEqual(cost.limitations.find((/** @type {any} */ item) => item.id === "adoption-cutoff-quality").propagatedFrom,
+    ["cleanMerges"]);
   assert.ok(adoption.limitations.some((/** @type {any} */ item) => item.id === "adoption-empirical-validation-gap"));
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");

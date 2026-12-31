@@ -37,8 +37,8 @@
       "reviewWaitingHours": { "unit": "hours", "description": "Request-hours waiting, not labor." },
       "introducedDefects": { "unit": "defects", "epistemicStatus": "latent", "description": "Distinct defects introduced through cutoff." },
       "escapedDefects": { "unit": "defects", "direction": "lower", "epistemicStatus": "latent", "description": "Latent escapes at merge." },
-      "escapeProbability": { "unit": "fraction", "direction": "lower", "epistemicStatus": "latent", "description": "Escaped / introduced through cutoff, undefined without introductions." },
-      "costPerCleanMergeUsd": { "unit": "USD", "direction": "lower", "epistemicStatus": "latent", "description": "Modeled cost per clean acceptance, undefined without clean delivery." },
+      "escapeProbability": { "unit": "fraction", "direction": "lower", "epistemicStatus": "latent", "dependsOn": ["escapedDefects", "introducedDefects"], "description": "Escaped / introduced through cutoff, undefined without introductions." },
+      "costPerCleanMergeUsd": { "unit": "USD", "direction": "lower", "epistemicStatus": "latent", "dependsOn": ["cleanMerges"], "description": "Modeled cost per clean acceptance, undefined without clean delivery." },
       "verdicts": { "unit": "items", "description": "Completed reviews, not necessarily approvals." },
       "unfinishedDemand": { "unit": "items", "description": "Open issues at the observation boundary." }
     },
@@ -63,7 +63,7 @@
         "classification": "unidentifiable",
         "quantity": "Eventual clean delivery and defect escape",
         "basis": "Unfinished work is censored at cutoff; latent simulator truth is not a workplace observation.",
-        "measurements": ["cleanMerges", "introducedDefects", "escapedDefects", "escapeProbability", "costPerCleanMergeUsd"],
+        "measurements": ["cleanMerges", "introducedDefects", "escapedDefects"],
         "applicability": { "population": "simulated changes through cutoff", "operatingRegime": "four-day native adoption", "forecastHorizonDays": 4, "intendedUse": "through-cutoff comparison" }
       },
       {

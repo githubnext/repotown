@@ -75,7 +75,10 @@ profiles now describe adoption, Campaign Surge, Actions Capacity, AI Trust and d
 Studies H–J, and Testing Studies A–G. These profiles are current discovery
 metadata, not historical run provenance. General mechanism-level propagation,
 complete per-measurement coverage and complete per-study fidelity profiles
-remain open. Existing protocols remain authoritative. Where a protocol lacks a
+remain open. Explicit `metricDefinitions.dependsOn` links propagate scoped
+limitations transitively to dependent measurements, preserving the source in
+`propagatedFrom`; undeclared dependencies are unknown, not absent. Cycles and
+unknown metric references are rejected. Existing protocols remain authoritative. Where a protocol lacks a
 unit, clock, random-stream owner, observation cutoff, resource constraint or
 validation scope, report it as unknown rather than infer equivalence. A failed
 mechanism validation should eventually qualify only conclusions depending on
