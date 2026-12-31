@@ -91,6 +91,12 @@ lists remaining producer-dependent assumptions. The versioned Study uses
 the convergence execution loop; the run manifest pins the recipe, simulator,
 implementation, ODD, commit and seeds.
 
+The same mechanism inventory records scientific discrepancies D1–D5, their
+owners, evidence requirements, executable investigations and resolution
+criteria. These remain unresolved: the listed synthetic controls are
+investigations, not empirical calibration targets or evidence that the
+resolution criteria have been met.
+
 * Intake matches assigned author, domain, maintenance priority, unique region
   and day. Tasks have no dependencies or extra size variation at release.
   The same seeded skills, initial quality model, repository and CI apply.

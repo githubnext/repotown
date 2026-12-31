@@ -15,6 +15,64 @@
     "parameterScope": "Study inputs, playbook rules and game.simulation paths unless qualified. Empty parameters means no independent knob at this branch. Authority paths are repository-relative; the implementation, not this audit, defines defaults.",
     "evidenceScope": "Names refer to scenario receipts, board offers, jobs, repository events, save state, ledgers or study projections, not necessarily exported columns. Latent truth and evaluation-only joins are not NPC observations."
   },
+  "scientificDiscrepancies": [
+    {
+      "id": "D1",
+      "question": "Is the modeled implementation acceleration credible?",
+      "owner": ["public/cracktro/studies/adoption-workload.js", "src/engine/playbooks/human-accounting.js"],
+      "status": "unresolved",
+      "evidenceRequired": ["Matched task demand and realized human effort and elapsed duration", "Delegation, supervision, integration, testing, review, rework and released capacity", "Independent evidence applicable to the task and population"],
+      "investigations": [
+        { "command": "./repotown studies run agent-adoption-verification --param implementation=matched --jobs 2", "scope": "Synthetic matched nominal implementation demand; does not match human attention, steering, retries or completion time." }
+      ],
+      "resolutionCriteria": "Reconcile activity and elapsed-time exposure by task and attempt, identify omitted or redistributed work, and compare applicable assumptions with independent evidence. A matched-demand contrast alone cannot establish real-world productivity."
+    },
+    {
+      "id": "D2",
+      "question": "Why does defect introduction increase faster than submission volume?",
+      "owner": ["public/cracktro/studies/adoption-workload.js", "public/cracktro/studies/adoption-quality.js", "src/engine/playbooks/testing.js"],
+      "status": "unresolved",
+      "evidenceRequired": ["Defect lineage and generation opportunities by task, revision and attempt", "Change surface, repair and recurrence exposure", "Matched and origin-independent generation controls"],
+      "investigations": [
+        { "command": "./repotown studies run agent-adoption-verification --param defects=matched --jobs 2", "scope": "Synthetic matched initial generation only; repair, detection and later regressions remain endogenous." }
+      ],
+      "resolutionCriteria": "Reconcile distinct introduced defects and exposure denominators, and test competing generation mechanisms without treating sequential ablation differences as independent causal contributions."
+    },
+    {
+      "id": "D3",
+      "question": "Why does review waiting increase despite similar assigned inspection quotes?",
+      "owner": ["src/engine/playbooks/review-ledger.js", "src/engine/playbooks/review-queue-measurement.js", "src/studies/reviewer-service.mjs"],
+      "status": "unresolved",
+      "evidenceRequired": ["Assigned and unassigned offered demand with quotation provenance", "Arrivals, service, eligibility, utilization, waiting and unfinished work at cutoff", "Controlled queue benchmarks and their assumptions"],
+      "investigations": [
+        { "command": "./repotown studies run agent-adoption-verification --param panel=review-ready --arms A,C,E,G --jobs 2", "scope": "Matched downstream service replay; not an endogenous adoption or quality comparison." },
+        { "command": "./repotown studies run cross-model-convergence --jobs 2", "scope": "Synthetic fixed review-service comparison and separate native endogenous panel." }
+      ],
+      "resolutionCriteria": "Reconcile offered and remaining demand, including unassigned seats, and characterize queue sensitivity against applicable nonstationary benchmarks without treating estimated quotations as realized draws."
+    },
+    {
+      "id": "D4",
+      "question": "Is the reviewer-capacity interaction stable across populations and horizons?",
+      "owner": ["src/engine/adoption-factorial.js", "src/engine/adoption-report.js", "public/cracktro/studies/adoption-workload.js"],
+      "status": "unresolved",
+      "evidenceRequired": ["Prespecified independent replication cohort, primary contrasts, margins and stopping rules", "Paired-seed precision and computational cost", "Supported population and horizon sensitivity with censoring"],
+      "investigations": [
+        { "command": "./repotown studies run agent-adoption-verification --seeds 3701,3702,3703,3704,3705,3706,3707,3708,3709,3710,3711,3712,3713,3714,3715,3716 --jobs 2 --budget-seconds 300", "scope": "Historical exploratory replication cohort, not fresh confirmatory evidence; current matched and endogenous workloads require four days." }
+      ],
+      "resolutionCriteria": "Complete a separately declared replication with sufficient achieved precision and evaluate supported populations and horizons; preserve unresolved longer-horizon gaps and do not count common-prefix branches as independent seeds."
+    },
+    {
+      "id": "D5",
+      "question": "Can aggregate enterprise models reproduce these mechanisms?",
+      "owner": ["src/studies/convergence-report.mjs", "src/engine/convergence-aggregate.js"],
+      "status": "unresolved",
+      "evidenceRequired": ["Matched endpoint semantics and effective treatment exposure", "Native-to-aggregate approximation error and policy reversals", "Independent empirical and intervention evidence"],
+      "investigations": [
+        { "command": "./repotown studies run cross-model-convergence --jobs 2", "scope": "Synthetic review-service convergence; aggregate paths do not establish adoption, defect production or clean delivery." }
+      ],
+      "resolutionCriteria": "Prespecify comparison contracts and tolerances, quantify supported approximation and decision differences, and report empirical and intervention validation independently."
+    }
+  ],
   "controls": {
     "authority": ["src/engine/adoption-treatment.js", "public/cracktro/studies/adoption-trial.js", "public/cracktro/studies/convergence-verification.js", "public/cracktro/studies/adoption-staffing.js", "public/cracktro/studies/adoption-workload.js", "src/engine/playbooks/review-quotation.js", "public/cracktro/studies/adoption-quality.js", "public/cracktro/studies/adoption-economics.js", "src/engine/adoption-exposure.js", "src/engine/adoption-report.js", "src/engine/adoption-factorial.js"],
     "access": "Check requested available and delegation against effective.delegateIds and effective.interactionStrategy, then exercised.delegations. The default factorial still changes access and strategy together.",
