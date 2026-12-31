@@ -137,7 +137,7 @@ test("cross-training accepts native reviewer order; fixed replay supports servic
     [arm, { mask, reviewEffort: "baseline" }]))), /Inactive/);
 });
 
-test("four-day receipts retain historical output and the exploratory horizon uses matched weekday exposure", () => {
+test("four-day receipts retain historical output and the exploratory horizon uses matched weekday exposure", async () => {
   const hashes = [
     "43cf417fd4e21664cda7a0365df3791232d235f8263aa7e2f54db45071778d10",
     "27ec67cb5758f1d1ff05325b0601b07da41a71a8dcf3303b901348fadc1219f3",
@@ -149,6 +149,10 @@ test("four-day receipts retain historical output and the exploratory horizon use
   });
   const rows = [...arms].map(arm => trial(arm, { horizon: "seven-day-exploratory" }));
   const receipts = rows.map(r => JSON.parse(r.state.evidence));
+  const definition = await createStudiesService().describe({ id: "horizon-test", template, seeds: [seed],
+    parameters: { horizon: "seven-day-exploratory" } });
+  assert.match(definition.fidelityProfile.time, /Seven calendar days/);
+  assert.equal(definition.limitations.find(item => item.id === "adoption-cutoff-quality").applicability.forecastHorizonDays, 7);
   assert.equal(adoptionReport(rows, [seed], [...arms]).protocol, "agent-adoption-verification/horizon-exploratory-v1");
   assert.deepEqual(receipts[0].demand.slice(0, 4), historical[0].demand);
   assert.deepEqual(receipts[1].demand.slice(0, 4), historical[1].demand);

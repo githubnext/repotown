@@ -80,7 +80,20 @@ export const MAX_HOST_TRIALS = 4096;
 export const versionedStudy = template => template === "testing-automation-roi" || template === "cross-model-convergence";
 
 export function studyEntryForDesign(entry, arms) {
-  if (entry.id !== "agent-adoption-verification" || Object.values(arms)[0]?.panel !== "review-ready") return entry;
+  if (entry.id !== "agent-adoption-verification") return entry;
+  const first = Object.values(arms)[0];
+  if (first?.horizon === "seven-day-exploratory") {
+    const limitations = entry.limitations?.map(limitation => limitation.applicability?.forecastHorizonDays === 4 ?
+      { ...limitation, applicability: { ...limitation.applicability, forecastHorizonDays: 7,
+        ...(limitation.id === "adoption-cutoff-quality" && { operatingRegime: "seven-day exploratory native adoption" }) } } : limitation);
+    return { ...entry,
+      fidelityProfile: { ...entry.fidelityProfile,
+        time: "Seven calendar days for exploratory matched adoption, including an unstaffed weekend, without warm-up or queue drain.",
+        workload: "Four synthetic authors and twenty keyed weekday maintenance issues, two runner slots and one independent approval; extra reviewers are review-only by default." },
+      interpretation: `${entry.interpretation} Exploratory seven-day horizon: unequal exposure and right censoring preclude interpreting cumulative counts as rates.`,
+      ...(limitations && { limitations }) };
+  }
+  if (first?.panel !== "review-ready") return entry;
   const limitations = entry.limitations?.flatMap(limitation => {
     if (!Array.isArray(limitation.measurements)) return [limitation];
     const measurements = limitation.measurements.filter(name => reviewReadyMetrics.includes(name));
