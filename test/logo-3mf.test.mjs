@@ -4,22 +4,30 @@ import test from "node:test";
 import { inflateRawSync } from "node:zlib";
 import { markModel } from "../scripts/logo-3mf.mjs";
 
-function model(zip) {
+function entry(zip, name) {
   for (let pos = 0; zip.readUInt32LE(pos) === 0x04034b50;) {
     const start = pos + 30 + zip.readUInt16LE(pos + 26), end = start + zip.readUInt32LE(pos + 18);
-    if (zip.toString("utf8", pos + 30, start) === "3D/3dmodel.model") return inflateRawSync(zip.subarray(start, end)).toString();
+    if (zip.toString("utf8", pos + 30, start) === name) return inflateRawSync(zip.subarray(start, end)).toString();
     pos = end;
   }
-  throw new Error("No 3D model in the archive");
+  throw new Error(`Missing ${name} in the archive`);
 }
 
 test("the printable mark matches the favicon and is one watertight four-color solid", async () => {
   const svg = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
-  const xml = model(readFileSync(new URL("../public/repotown-mark.3mf", import.meta.url)));
-  assert.ok(xml === model(Buffer.from(await (await markModel(svg)).arrayBuffer())), "run node scripts/logo-3mf.mjs");
+  const mark = readFileSync(new URL("../public/repotown-mark.3mf", import.meta.url));
+  const generated = Buffer.from(await (await markModel(svg)).arrayBuffer());
+  for (const name of ["3D/3dmodel.model", "Metadata/project_settings.config"])
+    assert.ok(entry(mark, name) === entry(generated, name), "run node scripts/logo-3mf.mjs");
+  const xml = entry(mark, "3D/3dmodel.model");
+  const settings = JSON.parse(entry(mark, "Metadata/project_settings.config"));
+  assert.deepEqual(settings.filament_colour, ["#0D1117", "#5FED83", "#3FB950", "#BF8700"]);
+  for (const [, index, paint] of xml.matchAll(/<triangle .*? p1="(\d+)".*? paint_color="([^"]+)"/g))
+    assert.equal(paint, ["4", "8", "0C", "1C"][Number(index)]);
 
   const points = [...xml.matchAll(/<vertex x="(.+?)" y="(.+?)" z="(.+?)"/g)].map(m => m.slice(1).map(Number));
   const triangles = [...xml.matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="(\d+)"/g)].map(m => m.slice(1).map(Number));
+  assert.equal(xml.match(/ paint_color=/g)?.length, triangles.length);
   const edges = new Set();
   let volume = 0;
   for (const [a, b, c] of triangles) {

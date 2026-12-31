@@ -1547,7 +1547,8 @@ cityTest("tile explorer downloads the selected tile and state as a multicolor 3M
       const colored = edges.size === 3 * model.split("<triangle ").slice(1).length;
       const top = points.filter(p => p[2] === max[2]);
       const tip = [0, 1].map(i => Math.max(...top.map(p => p[i])) - Math.min(...top.map(p => p[i])));
-      return { filename, parts: Object.keys(parts), palette, used: [...used].sort(), closed, colored, max, volume, tip };
+      const settings = JSON.parse(parts["Metadata/project_settings.config"]);
+      return { filename, settings, palette, used: [...used].sort(), closed, colored, max, volume, tip };
     }
     try {
       const files = {};
@@ -1589,7 +1590,8 @@ cityTest("tile explorer downloads the selected tile and state as a multicolor 3M
     assert.ok(file.palette.length <= 4, `${name}: ${file.palette}`);
     assert.deepEqual(file.used, file.palette.map((_, i) => i), `${name} uses every filament it asks for`);
     assert.equal(file.filename, `repotown-${name}.3mf`);
-    assert.deepEqual(file.parts, ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"]);
+    assert.deepEqual(file.settings.filament_colour, file.palette.map(color => color.slice(0, 7)), name);
+    assert.equal(file.settings.enable_prime_tower, file.palette.length > 1 ? "1" : "0", name);
   }
   const { files } = result;
   assert.deepEqual(files.trees.max.slice(0, 2), [14.5, 14.5]);
