@@ -1,6 +1,6 @@
 import { bootstrapMeanCi95 } from "../../public/study-metrics.js";
 import { mean, sum } from "./experiment-statistics.js";
-import { pairedDifference } from "./paired-difference.js";
+import { draws, pairedDifference } from "./paired-difference.js";
 
 const arms = [..."ABCDEFGH"];
 const primary = ["B-A", "D-C", "C-A", "D-B", "F-B", "E-A"];
@@ -10,7 +10,6 @@ const staffing = "(F-E)-(B-A)";
 const threeWay = "((H-G)-(F-E))-((D-C)-(B-A))";
 const margin = 1;
 const phase2gFamily = [...primary, review, staffing, threeWay];
-const phase2gDraws = 20000;
 const byKey = (keys, read) => Object.fromEntries(keys.map(k => [k, read(k)]));
 const difference = (x, y) => x.map((v, i) => v === null || y[i] === null ? null : v - y[i]);
 
@@ -63,7 +62,7 @@ function planReplication(series) {
  * is exploratory; no stopping or confirmatory decision is inferred from it.
  *
  * Each contrast is composed within seed, then the shared percentile bootstrap
- * resamples those seed-level differences 20,000 times, with alpha 0.05/9.
+ * resamples those seed-level differences 1,000 times, with alpha 0.05/9.
  * Its deterministic key is `adoption-phase-2g:cleanMerges:${contrast}`;
  * the shared helper sorts differences, uses FNV-1a/Mulberry32 and linearly
  * interpolates the 0.05/18 and 1-0.05/18 quantiles of bootstrap means.
@@ -109,7 +108,7 @@ export function adoptionFactorial(rows, expectedSeeds, options = {}) {
       const family = byKey(phase2gFamily, name => {
         const values = series[name].filter(Number.isFinite);
         const ci = !incompleteBlocks && values.length >= 4
-          ? bootstrapMeanCi95(values, `adoption-phase-2g:cleanMerges:${name}`, phase2gDraws, 0.05 / 9)
+          ? bootstrapMeanCi95(values, `adoption-phase-2g:cleanMerges:${name}`, draws, 0.05 / 9)
           : null;
         const decision = !fixedTargetComplete || !ci ? "inconclusive" :
           ci[0] > -margin && ci[1] < margin ? "practically-equivalent" :
@@ -119,7 +118,7 @@ export function adoptionFactorial(rows, expectedSeeds, options = {}) {
       });
       phase2g = { metric, familyAlpha: 0.05, perContrastAlpha: 0.05 / 9,
         confidenceLevel: 1 - 0.05 / 9, method: "paired-seed percentile bootstrap",
-        draws: phase2gDraws, practicalMargin: margin,
+        draws, practicalMargin: margin,
         targetSeeds: 80, observedSeeds: seeds.length, incompleteBlocks, fixedTargetComplete, family };
     }
     if (metric === "cleanMerges" && seeds.length === 4 && seeds.every((seed, i) => seed === 2701 + i))
