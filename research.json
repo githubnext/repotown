@@ -1,37 +1,80 @@
 {
-  "inventory": [],
-  "history": [
-    {
-      "date": "2026-12-27",
-      "candidates": [],
-      "attempt": "First run; stopped before mechanism selection because an open draft's changed-file entries were not visible.",
-      "evidence": "Base 9f51daccdbcbbd4607be8df410449b52605ec443. The grower setup PR #449 merged on 2026-12-26; GitHub returned no formal reviews or review threads. The open PR listing returned draft #483, whose metadata reports two changed files. The GitHub tool withheld both changed-file entries. No research.json was present at start.",
-      "outcome": "Incomplete: could not verify the required open-PR overlap check. No experiment, source edits, or proposal.",
-      "rejected": "None; screening stopped before ranking. No negative mechanism finding."
-    },
-    {
-      "date": "2026-12-28",
-      "candidates": [],
-      "attempt": "Checked recent default-branch commits, grower history and all pages of open pull requests before mechanism selection.",
-      "evidence": "Base 13bd687c1275440a21ac09c75b2cf9eb4f0798b4. The workflow setup PR #449 was confirmed merged on 2026-12-26, with no returned reviews or review threads. The only listed open PR was draft #485, an investigation of the previous incomplete run, not a grower-generated model proposal. Its changed-file list returned no entries, and the diff was explicitly filtered. There were no pending proposals in memory to reconcile.",
-      "outcome": "Incomplete: the mandatory overlap check could not establish which files #485 changes. No experiment, source edits or proposal.",
-      "rejected": "None; screening stopped before ranking. No negative mechanism finding."
-    },
-    {
-      "date": "2026-12-29",
-      "candidates": [],
-      "attempt": "Checked recent main commits, previous grower PRs and all open PR pages, including drafts, before mechanism selection.",
-      "evidence": "Base 5404ce3ce18bf2d79fc9b3683bfef6ce056b9980. The setup PR #449 was merged on 2026-12-26. The visibility investigation #485 closed unmerged on 2026-12-28. Neither returned formal reviews or review threads, and memory had no pending proposal. The open listing showed #562, #564, #565, #566 and draft #567; page 2 was empty. No listed PR matched the grower markers. The GitHub tool filtered all changed-file entries for all five PRs.",
-      "outcome": "Incomplete: PR summaries showed intent but did not establish file overlap. No mechanism was ranked or tested, and no source edits or proposal were made.",
-      "rejected": "None; the overlap gate stopped screening before ranking. No negative mechanism finding."
-    },
-    {
-      "date": "2026-12-30",
-      "candidates": [],
-      "attempt": "Checked recent main commits, previous grower PRs and all open PR pages, including drafts, before mechanism selection.",
-      "evidence": "Base 856e5117383472220dccb67ddca3cfd6a507d41e. GitHub confirmed setup PR #449 merged on 2026-12-26 and investigation #485 closed unmerged on 2026-12-28. Neither returned formal reviews or review threads; memory had no pending proposal. The open listing showed #604 (review ledger and Verification K studies), draft #603 (Buildings navigation), and draft #602 (model ownership and review accounting); page 2 was empty. No grower proposal was identified. GitHub withheld changed-file entries for all three open PRs.",
-      "outcome": "Incomplete: the required open-PR file overlap check could not be verified. No mechanism was selected or tested, and no repository changes or PR were made.",
-      "rejected": "None; screening stopped before ranking. No negative mechanism finding."
-    }
-  ]
+ "inventory": [
+  {
+   "mechanism": "Phase 2 development probe: maintain-event measurement",
+   "gap": "scripts/empirical/continuation.mjs development() counts raw maintain evidence with no maintenance option; observed counts come from the reference adapter (maintain derived from work on maintenance objects). Observed 18 vs simulated 0 is a measurement mismatch, not behavior.",
+   "evidence": "2026-12-31 scratch probe on base 496ea52, seed 123, 4 draws: raw maintain 0 with or without maintenance:true; adapter-style work on maintenance objects 4-6 per draw in both arms; deliveries 32-37 off vs 40-47 on. File is outside grower allowlist; needs maintainer fix to probe or mapping.",
+   "priority": 1
+  },
+  {
+   "mechanism": "Calibrated enterprise upkeep (grower projection)",
+   "gap": "Eight upkeep transitions are impossible in simulation (observed 0.25-27, noise floor up to 2.7), but the fitted family omits upkeep by design and the study already runs a paired upkeep arm (spec/empirical/calibrated-enterprise.md).",
+   "evidence": "calibrate calibrated-enterprise --grower on 496ea52; existing result: upkeep reduced absolute upkeep error 26.42 h on 12 fresh weeks. Do not re-propose without a new mechanism beyond fixed daily tickets.",
+   "priority": 2
+  },
+  {
+   "mechanism": "Condition-driven upkeep arrivals",
+   "gap": "Reconstructed-enterprise Phase 3 reports upkeep arrivals about 35% low at 4 and 12 weeks; the old generator used fixed daily tickets independent of asset condition.",
+   "evidence": "spec/empirical/reconstructed-enterprise.md Phase 3 held-out result (abstain). Holdout: never tune on it.",
+   "priority": 3
+  },
+  {
+   "mechanism": "Fork divergence and backporting",
+   "gap": "No fork or backport model found in src/engine beyond forks in model.js and related.js; literature exists (patch porting for hard forks, doi 10.1145/3650212.3652134, 2024) but findings not yet read.",
+   "evidence": "OpenAlex search 2026-12-31; titles only, not yet checked for findings.",
+   "priority": 4
+  },
+  {
+   "mechanism": "Truck factor and core-developer turnover",
+   "gap": "Already modeled in community-resilience and institutional-memory; revisit calibration against truck-factor algorithm literature (doi 10.1109/icpc.2017.35, 2017; 10.1007/s11219-019-09457-2, 2019).",
+   "evidence": "grep of spec and src; findings not yet read.",
+   "priority": 5
+  }
+ ],
+ "history": [
+  {
+   "date": "2026-12-27",
+   "candidates": [],
+   "attempt": "First run; stopped before mechanism selection because an open draft's changed-file entries were not visible.",
+   "evidence": "Base 9f51daccdbcbbd4607be8df410449b52605ec443. The grower setup PR #449 merged on 2026-12-26; GitHub returned no formal reviews or review threads. The open PR listing returned draft #483, whose metadata reports two changed files. The GitHub tool withheld both changed-file entries. No research.json was present at start.",
+   "outcome": "Incomplete: could not verify the required open-PR overlap check. No experiment, source edits, or proposal.",
+   "rejected": "None; screening stopped before ranking. No negative mechanism finding."
+  },
+  {
+   "date": "2026-12-28",
+   "candidates": [],
+   "attempt": "Checked recent default-branch commits, grower history and all pages of open pull requests before mechanism selection.",
+   "evidence": "Base 13bd687c1275440a21ac09c75b2cf9eb4f0798b4. The workflow setup PR #449 was confirmed merged on 2026-12-26, with no returned reviews or review threads. The only listed open PR was draft #485, an investigation of the previous incomplete run, not a grower-generated model proposal. Its changed-file list returned no entries, and the diff was explicitly filtered. There were no pending proposals in memory to reconcile.",
+   "outcome": "Incomplete: the mandatory overlap check could not establish which files #485 changes. No experiment, source edits or proposal.",
+   "rejected": "None; screening stopped before ranking. No negative mechanism finding."
+  },
+  {
+   "date": "2026-12-29",
+   "candidates": [],
+   "attempt": "Checked recent main commits, previous grower PRs and all open PR pages, including drafts, before mechanism selection.",
+   "evidence": "Base 5404ce3ce18bf2d79fc9b3683bfef6ce056b9980. The setup PR #449 was merged on 2026-12-26. The visibility investigation #485 closed unmerged on 2026-12-28. Neither returned formal reviews or review threads, and memory had no pending proposal. The open listing showed #562, #564, #565, #566 and draft #567; page 2 was empty. No listed PR matched the grower markers. The GitHub tool filtered all changed-file entries for all five PRs.",
+   "outcome": "Incomplete: PR summaries showed intent but did not establish file overlap. No mechanism was ranked or tested, and no source edits or proposal were made.",
+   "rejected": "None; the overlap gate stopped screening before ranking. No negative mechanism finding."
+  },
+  {
+   "date": "2026-12-30",
+   "candidates": [],
+   "attempt": "Checked recent main commits, previous grower PRs and all open PR pages, including drafts, before mechanism selection.",
+   "evidence": "Base 856e5117383472220dccb67ddca3cfd6a507d41e. GitHub confirmed setup PR #449 merged on 2026-12-26 and investigation #485 closed unmerged on 2026-12-28. Neither returned formal reviews or review threads; memory had no pending proposal. The open listing showed #604 (review ledger and Verification K studies), draft #603 (Buildings navigation), and draft #602 (model ownership and review accounting); page 2 was empty. No grower proposal was identified. GitHub withheld changed-file entries for all three open PRs.",
+   "outcome": "Incomplete: the required open-PR file overlap check could not be verified. No mechanism was selected or tested, and no repository changes or PR were made.",
+   "rejected": "None; screening stopped before ranking. No negative mechanism finding."
+  },
+  {
+   "date": "2026-12-31",
+   "candidates": [
+    "1. Fix development probe maintain measurement (fidelity 3, support 3, explanatory 2, emergence 1, education 1, gameplay 0; effort 1, runtime 0) - out of file allowlist, vetoed",
+    "2. Condition-driven upkeep arrivals (fidelity 3, support 2, explanatory 3, emergence 3, education 2, gameplay 2; effort 3, runtime 1) - needs reads of holdout-adjacent results, deferred",
+    "3. Fork divergence and backport (fidelity 2, support 1, explanatory 2, emergence 2, education 2, gameplay 2; effort 3, runtime 1) - weak evidence read so far"
+   ],
+   "attempt": "Verified no grower PR open (known-work snapshot and MCP: open PRs 624 and 625 are unrelated studies); ran both development projections; traced the maintain discrepancy with a scratch probe; no source edits.",
+   "evidence": "Base 496ea5238b7c0bde3d6e3f5ba2f0ed7a6e0be6ac, Node v24.24.0. Phase 2 projection: observed 18, simulated [0,0,0,0]. Probe: raw maintain events 0 in all arms; work on maintenance objects 4-6 per draw regardless of the maintenance option. Open PRs 624/625 touch many src/engine, study and spec files but not scripts/empirical/continuation.mjs. Setup #449 merged; #485 closed unmerged.",
+   "outcome": "Noop: the discrepancy is an observation-mapping artifact in scripts/empirical/continuation.mjs (outside allowlist); the upkeep mechanism already exists as opt-in. No behavior change justified.",
+   "rejected": "Enabling charged upkeep as new behavior: already exists and evaluated; the grower probe falsification says check mapping first. Not retried without new evidence."
+  }
+ ]
 }
