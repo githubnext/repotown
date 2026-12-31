@@ -3,7 +3,7 @@
 import { createEconomy, defineEconomy } from "./economy.js";
 import { transaction, transactionId } from "./economic-accounting.js";
 import { compare, draw, fields, freeze, whole } from "./playbooks/manifest.js";
-import { fail, oneOf, random } from "./util.js";
+import { canonical, fail, oneOf, random } from "./util.js";
 
 const modes = ["review", "live"];
 const count = (n, name) => whole(n, 0, 1e9, name);
@@ -140,7 +140,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     const runtime = host.runtime(link.repo, link.orchestration);
     const workflow = profile.workflow ?? c.id;
     const run = runtime.submit({ type: "workflow_dispatch", repository: link.repo ?? control,
-      actor: c.id, kind: "agent", correlation: dispatch }, workflow,
+      actor: c.id, kind: "agent", correlation: dispatch, ...task && { target: link.target } }, workflow,
     { runsOn: profile.runsOn ?? "ubuntu-latest", jobs: [{ id: "agent", steps: ["agent"], needs: [] }] },
     { durations: { agent: minutes * 60 } });
     c.running++;
@@ -286,6 +286,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
         state.campaigns.length !== states.size || new Set(state.campaigns.map(c => c.id)).size !== states.size)
       fail("Invalid CAO checkpoint");
     ({ time, serial } = state);
+    if (!state.bank || state.bank.wallet + state.bank.spent !== bank.settings.budget) fail("Unbalanced CAO wallet");
     bank.restoreAdoptions([], state.bank);
     for (const event of state.history) history.push(freeze(event));
     for (const bundle of state.bundles) bundles.push(freeze(bundle));
@@ -296,14 +297,19 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     }
     for (const { campaign, run: id, ...job } of state.jobs) {
       const { trace, credits, reservation } = job, c = states.get(campaign);
+      if (!c || !reservation || !!trace.repo !== !!job.task || job.task &&
+          (!c.rows.some(row => row.name === trace.repo && row.enrolled) || !c.active.has(trace.worker) ||
+            c.spec.workers[trace.worker].workflow !== trace.workflow || c.resolve(trace.repo, trace.worker) !== trace.mode))
+        fail("Invalid CAO reservation");
       const run = host.runtime(trace.repo, trace.orchestration).get(id);
-      if (!c || !run || run.event.correlation !== trace.dispatch || run.workflow !== trace.workflow ||
+      if (!run || run.event.correlation !== trace.dispatch || run.workflow !== trace.workflow ||
           run.event.actor !== campaign || run.event.repository !== (trace.repo ?? control) ||
+          run.event.target !== trace.target || job.task?.target !== trace.target || job.task?.worker !== trace.worker ||
           id !== trace.run || jobs.has(trace.dispatch) || trace.dispatch > serial || !Number.isSafeInteger(credits) ||
           credits < 1 || c.spent + c.reserved + credits > c.spec.resources.budget || c.running >= c.spec.resources.concurrency ||
           !Number.isSafeInteger(trace.dispatch) || trace.dispatch < 1 ||
           !Number.isFinite(reservation.time) || reservation.time < 0 || reservation.time > time ||
-          JSON.stringify(reservation) !== JSON.stringify({ ...claim(c, trace, credits, "reserved"), time: reservation.time }))
+          canonical(reservation) !== canonical({ ...claim(c, trace, credits, "reserved"), time: reservation.time }))
         fail("Invalid CAO reservation");
       c.running++;
       c.reserved += credits;

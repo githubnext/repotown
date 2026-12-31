@@ -23,7 +23,7 @@ export function transaction(input) {
 
 // Fold existing domain journals on demand. No second, unbounded event log.
 export function reconcileEconomics(receipts) {
-  const rows = new Map(), cutoffs = new Map();
+  const rows = new Map(), cutoffs = new Map(), stageTimes = new Map();
   for (const input of receipts) {
     const row = transaction(input), prior = rows.get(row.id);
     // A stock includes prior activity. Never add two cutoffs or the
@@ -38,12 +38,21 @@ export function reconcileEconomics(receipts) {
       const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]);
       if (prior.source !== row.source || prior.currency !== row.currency || prior.clock !== row.clock ||
           !same(prior.quantities, row.quantities) || !same(prior.amounts, row.amounts) ||
-          ["organization", "repository", "actor", "automation", "work", "run", "attempt", "incident"].some(k => prior[k] !== row[k]) ||
-          (prior.stage === row.stage && prior.time !== row.time) ||
-          (stages.indexOf(prior.stage) - stages.indexOf(row.stage)) * (prior.time - row.time) < 0 ||
-          (prior.stage !== row.stage && stages.indexOf(prior.stage) >= 2 && stages.indexOf(row.stage) >= 2))
+          ["organization", "repository", "actor", "automation", "work", "run", "attempt", "incident",
+            "center", "allocation", "defect", "repair", "valuation"].some(k => prior[k] !== row[k]))
         fail(`Conflicting economic transaction: ${row.id}`);
-      if (stages.indexOf(prior.stage) >= stages.indexOf(row.stage)) continue;
+      // A terminal receipt can arrive first. Check every observed stage,
+      // not just the one that currently contributes to the balance.
+      const rank = stages.indexOf(row.stage), highest = stages.indexOf(prior.stage);
+      const times = stageTimes.get(row.id) ?? new Map([[highest, prior.time]]);
+      for (const [other, time] of times) {
+        if (rank === other && row.time !== time || rank !== other && rank >= 2 && other >= 2 ||
+            (rank - other) * (row.time - time) < 0)
+          fail(`Conflicting economic transaction: ${row.id}`);
+      }
+      times.set(rank, row.time);
+      stageTimes.set(row.id, times);
+      if (highest >= rank) continue;
     }
     rows.set(row.id, row);
   }
@@ -80,7 +89,7 @@ export function cashPosition(capital, receipts, spend, insolvent = 0) {
 }
 
 export function actionService(run, job, time = job.endedAt ?? run.endedAt) {
-  const { repository, organization, actor, work } = run.event;
+  const { repository, organization, actor, work = run.event.target || run.event.pull } = run.event;
   return transaction({ id: transactionId("actions", repository, run.id, job.key), source: "actions",
     category: "execution", time, clock: "second", repository, organization, actor, work,
     automation: run.workflow, attempt: job.key, run: run.id, quantities: { runnerHours: job.usage / 3600 },

@@ -26,8 +26,10 @@ test("economic receipts supersede holds once, without converting modeled gains i
   assert.equal(currencies.coin.expenditure, 5);
   assert.equal(currencies.USD.expenditure, 90);
   assert.equal(currencies.USD.revenue, 0);
+  for (const earlier of [[hold, { ...hold, time: 2 }], [commitment, { ...hold, time: 3 }]])
+    assert.throws(() => reconcileEconomics([paid, ...earlier]), /Conflicting/);
   for (const other of [released, { ...paid, automation: "other" }, { ...hold, time: 4 },
-    { ...paid, quantities: { humanHours: 3 } }])
+    { ...paid, allocation: "other" }, { ...paid, quantities: { humanHours: 3 } }])
     assert.throws(() => reconcileEconomics([paid, other]), /Conflicting/);
 });
 

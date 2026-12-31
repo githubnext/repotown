@@ -641,10 +641,12 @@ value, other estimates, opportunity cost, avoided cost and counterfactual
 benefit do not offset one another. Compare monetary totals by currency.
 
 An ID can move from reserved to committed to settled or released; immediate
-service can settle directly. Repeated delivery does not spend twice.
-Unsettled quantities remain outstanding, not consumed. CAO saves the grant
-and rejoins the separately restored Actions attempt; a cancellation before
-start releases it. Testing reuses its durable entry IDs. A cutoff projection
+service can settle directly. Repeated delivery does not spend twice. Stage
+timestamps must agree and follow lifecycle order even on out-of-order replay.
+Unsettled quantities remain outstanding, not consumed. CAO verifies the
+restored wallet and rejoins each grant to its Actions attempt and work
+target; a cancellation before start releases it. Testing reuses its durable
+entry IDs. A cutoff projection
 of native intervals/payroll or fiscal periods is **not** an event stream:
 use one cutoff, or difference successive totals. The reducer rejects mixed
 cutoffs for a repository or center, and a native payroll balance mixed
