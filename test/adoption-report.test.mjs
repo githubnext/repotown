@@ -153,7 +153,9 @@ test("four-day receipts retain historical output and the exploratory horizon use
     parameters: { horizon: "seven-day-exploratory" } });
   assert.match(definition.fidelityProfile.time, /Seven calendar days/);
   assert.equal(definition.limitations.find(item => item.id === "adoption-cutoff-quality").applicability.forecastHorizonDays, 7);
-  assert.equal(adoptionReport(rows, [seed], [...arms]).protocol, "agent-adoption-verification/horizon-exploratory-v1");
+  const report = adoptionReport(rows, [seed], [...arms]);
+  assert.ok("protocol" in report);
+  assert.equal(report.protocol, "agent-adoption-verification/horizon-exploratory-v1");
   assert.deepEqual(receipts[0].demand.slice(0, 4), historical[0].demand);
   assert.deepEqual(receipts[1].demand.slice(0, 4), historical[1].demand);
   for (const row of receipts) {
