@@ -45,7 +45,7 @@ test("native continuation cuts preserve real pending review, payroll, live-state
     }
 
     const saved = clone(savedWorld.playbooks.save());
-    const cut = savedWorld.checkpoint();
+    const cut = clone(savedWorld.checkpoint());
     const openPullIds = savedWorld.model.entities
       .filter(entity => entity.kind === "pull" && (entity.state === "open" || entity.state === "draft"))
       .map(entity => entity.id);
@@ -72,7 +72,7 @@ test("native continuation cuts preserve real pending review, payroll, live-state
     assert.equal(saved.jobs.filter(([, job]) =>
       ["answer", "delegate", "supervise", "session"].includes(job.action) ||
       ["answer", "delegate", "supervise", "session"].includes(job.phase)).length, 0,
-      `seed ${expected.seed} has no constructible live supervision session`);
+      `seed ${expected.seed} has no matching supervision-session job at this cut`);
 
     assert.ok(cut.domains.execution.streams.npc >= 0);
     const work = cut.domains.playbooks?.work ?? cut.domains.actions;
@@ -81,11 +81,8 @@ test("native continuation cuts preserve real pending review, payroll, live-state
     assert.ok(work?.streams?.actions >= 0);
 
     assert.ok(saved.humanAccounting.pendingTransitions == null,
-      "this fixture does not contain an interrupted work transition");
-    assert.equal(saved.waiting.length, 0, "this fixture does not contain an organizational decision");
-    assert.equal(saved.testing?.entriesCharged ?? 0, 0,
-      "this fixture has no active testing charge to construct defect/repair coverage");
-
+      "no pending human-accounting transition is recorded at this cut");
+    assert.equal(saved.waiting.length, 0, "the playbook waiting list is empty at this cut");
     const scenario = aiTrustTown(expected.seed, {
       policy: "open",
       minutes: 20,
@@ -112,6 +109,65 @@ test("native continuation cuts preserve real pending review, payroll, live-state
       Array.from({ length: 5 }, () => control.random()),
       `seed ${expected.seed} random-stream suffix matches`,
     );
+  }
+});
+
+test("native JSON continuation preserves active delegation, supervision and defect repair", async t => {
+  const cases = [
+    { seed: 7, frame: 1, phase: "edit" },
+    { seed: 19, frame: 4, phase: "verify", owner: "bea" },
+    { seed: 41, frame: 3, phase: "ask", owner: "ada" },
+    { seed: 19, frame: 9, phase: "repair" },
+  ];
+
+  for (const { seed, frame, phase, owner } of cases) {
+    await t.test(`seed ${seed}, frame ${frame}: ${phase}`, () => {
+      const fixture = continuationCases(seed).town;
+      const control = fixture.start();
+      const checkpointed = fixture.start();
+      for (let i = 0; i < frame; i++) {
+        control.step();
+        checkpointed.step();
+      }
+
+      const cut = clone(checkpointed.checkpoint());
+      const saved = cut.domains.playbooks;
+      const jobs = saved.jobs.map(([, job]) => job);
+      if (phase === "repair") {
+        const job = jobs.find(job => job.action === "repair" && job.left > 0);
+        assert.ok(job, "repair assignment is active");
+        assert.equal(job.target, "day0-0-pr-2");
+        assert.ok(job.findings.includes("1:0:2"));
+        const item = saved.items.find(([id]) => id === job.target)?.[1];
+        const finding = item?.bugs.find(bug => bug.id === "1:0:2");
+        assert.ok(finding?.assigned && !finding.resolved && finding.remainingMinutes > 0);
+        const defect = saved.testing.defects.flatMap(([, defects]) => defects)
+          .find(defect => defect.id === finding.identity.defectId);
+        assert.equal(defect?.id, "day0-0-pr-2:bug:1:0:2");
+        assert.equal(defect.status, "confirmed");
+        assert.equal(defect.identity.originatingChangeId, job.target);
+        assert.ok(defect.evidence.some(evidence => evidence.defectId === defect.id && evidence.confirmedAt != null));
+      } else {
+        const sessions = jobs.filter(job => job.action === "delegate" && job.phase === phase && job.left > 0);
+        assert.ok(sessions.length > 0, `unfinished ${phase} session exists`);
+        if (phase === "edit") assert.equal(sessions.length, 2);
+        if (phase === "ask") assert.ok(sessions.some(job => job.clarify === true));
+        if (owner) {
+          assert.ok(sessions.some(job => job.owner === owner), `${owner} owns the unfinished session`);
+          assert.ok(checkpointed.playbooks.status(owner).sessions.some(session => session.phase === phase),
+            `${owner}'s live status exposes the ${phase} session`);
+        }
+      }
+
+      const restored = fixture.restore(cut);
+      assert.deepEqual(portable(restored.checkpoint()), cut, "the JSON cut restores exactly");
+      for (let i = frame; i < fixture.horizon; i++) {
+        control.step();
+        restored.step();
+      }
+      assert.deepEqual(portable(restored.checkpoint()), portable(control.checkpoint()),
+        "the restored and uninterrupted native suffixes match");
+    });
   }
 });
 
