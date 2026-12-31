@@ -62,10 +62,8 @@
   .section-head p { margin:4px 0 0; max-width:70ch; color:var(--muted) }
   .toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
   .toolbar .chips { margin:16px 0 }
-  input[type=search], #connect-path { min-width:min(100%,240px); min-height:32px; padding:5px 12px; border:1px solid var(--border); border-radius:6px;
+  input[type=search] { min-width:min(100%,240px); min-height:32px; padding:5px 12px; border:1px solid var(--border); border-radius:6px;
     background:var(--canvas); color:var(--body); font:14px var(--sans) }
-  #connect-path { flex:1; font-family:var(--mono) }
-  #connect-link { font-size:14px }
   [role=status] { display:block; min-height:1.5em; margin:8px 0; color:var(--muted); font-size:14px }
   #pieces .preview { aspect-ratio:1 }
   #pieces .body { padding:10px 12px 12px }
@@ -220,16 +218,6 @@
     <p>After <a href="https://github.com/githubnext/repotown/blob/main/skills/repotown/references/tiles.md#print-from-the-command-line">CLI setup</a>, run from the RepoTown checkout with the downloaded file. Replace <strong>desk</strong> with your printer profile.</p>
     <code id="print-command"></code>
     <p><strong>--print starts the job immediately.</strong> Omit it to preview the tray mapping offline. Check the reels and clear the bed before printing.</p>
-    <h3>Open in Bambu Connect</h3>
-    <p>To confirm the print in <a href="https://wiki.bambulab.com/en/software/bambu-connect">Bambu Connect</a> instead, replace <strong>p1s</strong> with your printer model. This uses Studio to slice but doesn’t require a LAN profile.</p>
-    <code id="connect-command"></code>
-    <p id="connect-hint">Add <strong>--link-only</strong> to generate a deep link without opening the app. Already sliced? Paste the full local path below. No file is uploaded.</p>
-    <div class="toolbar">
-      <label for="connect-path">Sliced file</label>
-      <input id="connect-path" type="text" autocomplete="off" spellcheck="false" aria-describedby="connect-hint" placeholder="/path/to/model.gcode.3mf">
-      <span id="connect-link" aria-live="polite"></span>
-    </div>
-    <p>Choose the printer and check the plate and AMS mapping in Connect, then select <strong>Send</strong>.</p>
   </div>
 </section>
 
