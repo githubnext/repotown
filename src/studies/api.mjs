@@ -1225,6 +1225,7 @@ export function createStudiesService(config = {}) {
       interpretation: summary.interpretation,
       ...(summary.limitations?.length ? { limitations: summary.limitations } : {}),
       ...(summary.factorialEffects ? { factorialEffects: summary.factorialEffects } : {}),
+      ...(summary.convergence && { convergence: summary.convergence }),
       ...(summary.templateId === "going-viral" && { gameplay: summary.gameplay }),
       historical: Boolean(loaded.historical),
       ...(loaded.historical ? {
@@ -1412,7 +1413,7 @@ export function createStudiesService(config = {}) {
         };
       });
 
-      const outcome = recA.historical
+      const outcome = recA.historical || sumA.convergence
         ? {
           ...sumA.scientificOutcome,
           referenceArm: refArm,
@@ -1450,6 +1451,7 @@ export function createStudiesService(config = {}) {
         studyId: sumA.studyId,
         referenceArm: refArm,
         candidateArms: targetArms,
+        ...(sumA.convergence && { convergence: sumA.convergence }),
         comparability: { comparable: true, reasons: [] },
         comparisons,
         regressions: fullComparisons.flatMap((/** @type {any} */ c) =>
@@ -1610,6 +1612,9 @@ export function createStudiesService(config = {}) {
         observedPairedSeeds: maxObservedPairs,
         guardrailViolations: [],
       };
+    } else if (sumA.convergence || sumB.convergence) {
+      outcome = { ...sumA.scientificOutcome, decision: "abstain", bestCandidateArm: null,
+        reason: "Cross-model contrasts describe internal consistency only; no composite policy winner." };
     } else if (recA.historical || recB.historical) {
       const maxObservedPairs = primaryMeta
         ? Math.max(0, ...comparisons.map(c => c.metrics[primaryMeta.name]?.nPairs ?? 0))

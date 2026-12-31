@@ -947,6 +947,7 @@ export const studiesCommand = {
             const lines = [
               `${r.title} (${r.runId}) — execution: ${r.executionStatus}, decision: ${r.scientificOutcome?.decision ?? "n/a"}`,
               ...(r.scientificOutcome?.reason ? [`  Reason: ${r.scientificOutcome.reason}`] : []),
+              ...(r.convergence ? [r.convergence.headline, "  Inspect: --fields convergence --json"] : []),
             ];
             if (r.arms) {
               for (const [arm, mMap] of Object.entries(r.arms)) {

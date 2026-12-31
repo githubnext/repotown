@@ -1,11 +1,11 @@
 import { bootstrapMeanCi95, sortedQuantile } from "../../public/study-metrics.js";
+import { mean } from "../engine/experiment-statistics.js";
 
 const arms = ["A", "B", "C", "D"];
 const contrasts = ["B-A", "C-A", "D-C", "D-B", "B-C", "D-A", "interaction"];
 const minPairedSeeds = 4;
 const draws = 1000;
 const byKey = (keys, value) => Object.fromEntries(keys.map(key => [key, value(key)]));
-const mean = xs => xs.length ? xs.reduce((sum, x) => sum + x, 0) / xs.length : null;
 const numeric = (a, b) => a - b;
 
 function panel(rows) {
@@ -50,10 +50,12 @@ function series(columns, seeds, metric) {
   return { data, effects };
 }
 
-function paired(left, right, tolerance, key) {
+export function pairedDifference(left, right, tolerance, key) {
+  if (left.length !== right.length) throw new Error("Unmatched series");
   const x = [], y = [], diffs = [], relative = [];
   for (let i = 0; i < left.length; i++) {
-    if (left[i] === null || right[i] === null) continue;
+    if (left[i] == null || right[i] == null) continue;
+    if (!Number.isFinite(left[i]) || !Number.isFinite(right[i])) throw new Error("Invalid paired observation");
     x.push(left[i]);
     y.push(right[i]);
     const delta = left[i] - right[i];
@@ -80,7 +82,7 @@ function paired(left, right, tolerance, key) {
     relativeDelta: relative.length === nPairs ? mean(relative) : null, undefinedAtZero: nPairs - relative.length,
     medianShift: shift(0.5), p95Shift: shift(0.95),
     wasserstein1: mean(x.map((v, i) => Math.abs(v - y[i]))),
-    exact: !missing && diffs.every(d => d === 0), decision,
+    exact: nPairs > 0 && !missing && diffs.every(d => d === 0), decision,
   };
 }
 
@@ -101,7 +103,7 @@ function summarize({ data, effects }, direction, tolerance, key) {
   }
   return { arms: levels, ranking, effects: byKey(contrasts, contrast => {
     const { left, right } = effects[contrast];
-    const result = paired(left, right, tolerance, `${key}:${contrast}`);
+    const result = pairedDifference(left, right, tolerance, `${key}:${contrast}`);
     if (direction !== "neutral" && contrast !== "interaction" && ["increase", "decrease"].includes(result.decision)) {
       const preferLeft = (direction === "higher") === (result.decision === "increase");
       result.preferred = contrast.split("-")[preferLeft ? 0 : 1];
@@ -126,7 +128,7 @@ export function compareConvergence(rows, metrics) {
     const byModel = byKey(models, model => summarize(samples[model], direction, tolerance, JSON.stringify([metric, model])));
     const comparisons = [];
     for (const [i, reference] of models.entries()) for (const candidate of models.slice(i + 1)) {
-      const compare = name => paired(samples[candidate].data[name], samples[reference].data[name],
+      const compare = name => pairedDifference(samples[candidate].data[name], samples[reference].data[name],
         tolerance, JSON.stringify([metric, reference, candidate, name]));
       const levels = byKey(arms, compare), effects = byKey(contrasts, compare);
       const all = [...Object.values(levels), ...Object.values(effects)];

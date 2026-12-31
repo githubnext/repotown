@@ -2,6 +2,7 @@
 // intervals, scientific outcome decisions, and audience-tailored explanations.
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
 import { gradeStrategies } from "../engine/gameplay-graders.js";
+import { convergenceReport } from "./convergence-report.mjs";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
@@ -1296,6 +1297,7 @@ export function reduceStudyResults(input) {
     arms: armSummaries,
     comparisons,
     scientificOutcome: outcome,
+    ...(templateId === "cross-model-convergence" && { convergence: convergenceReport(trials, seeds) }),
     ...(templateId === "going-viral" && { gameplay: versionMismatchCount ? null : gradeStrategies(trials, armNames, seeds) }),
     ...(limitations.length ? { limitations } : {}),
     ...(factorialEffects ? { factorialEffects } : {}),
@@ -1330,6 +1332,7 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
   let headline = `${summary.title}: ${outcome.decision.toUpperCase()} — ${outcome.reason}`;
   /** @type {string[]} */
   const takeaways = [];
+  if (summary.convergence) takeaways.push(summary.convergence.headline);
   /** @type {string[]} */
   const caveats = [
     "Simulated RepoTown trials evaluate mechanism trade-offs on matched synthetic seeds, not empirical production forecasts.",

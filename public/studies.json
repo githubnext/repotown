@@ -9,6 +9,44 @@
     "assets": []
   },
   {
+    "id": "cross-model-convergence",
+    "title": "Cross-model review convergence",
+    "question": "Does the effect of more admissions or qualified reviewers survive a change in simulation resolution?",
+    "odd": "cross-model-convergence.md",
+    "exploreMode": "aggregate",
+    "interpretation": "A/B/C/D: baseline, more admissions, more reviewers, both. Review service is not acceptance. Separately, Study H tests access plus delegation strategy instead of fixed admissions. Compare paired effects, not seed-matched forecasts.",
+    "assets": ["ownership-schema.js", "convergence-verification.js", "ai-trust-town.js", "ai-trust-design.json"],
+    "metrics": ["nativeCompleted", "twinCompleted", "portfolioCompleted", "completionSpread", "requestedHours", "eligibleHours",
+      "nativeUnfinishedHours", "twinUnfinishedHours", "portfolioUnfinishedHours", "authorIdleHours", "competingAssignmentHours", "cleanMerges", "escapedDefects"],
+    "metricDefinitions": {
+      "nativeCompleted": { "unit": "items", "description": "Fixed: native first verdicts by cutoff." },
+      "twinCompleted": { "unit": "items", "description": "Fixed: reviews fully serviced by the fluid pool." },
+      "portfolioCompleted": { "unit": "items", "description": "Fixed: fully charged review jobs, not deployments." },
+      "completionSpread": { "unit": "items", "direction": "neutral", "description": "Largest minus smallest fixed completion count within seed." },
+      "requestedHours": { "unit": "hours", "description": "Fixed: admitted pull quotes, including unstarted work." },
+      "eligibleHours": { "unit": "hours", "description": "Fixed: independent scheduled reviewer-hours." },
+      "nativeUnfinishedHours": { "unit": "hours", "direction": "lower", "description": "Fixed: remaining quoted inspection including in-service pulls." },
+      "twinUnfinishedHours": { "unit": "hours", "direction": "lower", "description": "Fixed: remaining pooled review demand at cutoff." },
+      "portfolioUnfinishedHours": { "unit": "hours", "direction": "lower", "description": "Fixed: remaining team review budget demand at cutoff." },
+      "authorIdleHours": { "unit": "hours", "description": "Endogenous only: idle author-hours, not qualified review supply." },
+      "competingAssignmentHours": { "unit": "hours", "direction": "lower", "description": "Endogenous only: on-shift request-hours blocked by competing assignments." },
+      "cleanMerges": { "unit": "items", "description": "Endogenous only: managed merges less defective merges at four days." },
+      "escapedDefects": { "unit": "defects", "description": "Endogenous only: simulated latent escapes at four days." }
+    },
+    "factorial": {
+      "factors": [
+        { "id": "intake", "bit": 0, "name": "Fixed admissions / separate endogenous delegation bundle", "low": "baseline", "high": "increased" },
+        { "id": "staffing", "bit": 1, "name": "Independent review staffing", "low": "baseline", "high": "increased" }
+      ],
+      "metrics": ["nativeCompleted", "twinCompleted", "portfolioCompleted", "completionSpread"]
+    },
+    "limitations": [
+      { "id": "internal-consistency", "classification": "unidentifiable", "quantity": "Organizational productivity or empirical treatment effect",
+        "basis": "One review-ready cohort, no matched upstream or downstream policies. Weekly portfolio receipts lack intraperiod timing; Study H feedback runs in native only.",
+        "applicability": { "population": "synthetic review replay", "operatingRegime": "one review shift", "forecastHorizonDays": 7, "intendedUse": "internal consistency only" } }
+    ]
+  },
+  {
     "id": "enterprise-campaign-surge",
     "title": "Enterprise Campaign Surge",
     "question": "Which interacting campaign assumptions change congestion, team displacement and recovery after a surge?",

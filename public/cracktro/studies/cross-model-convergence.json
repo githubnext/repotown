@@ -1,0 +1,14 @@
+{
+  "id": "cross-model-convergence",
+  "model": "./cross-model-convergence.js",
+  "question": "Does the effect of more admissions or qualified reviewers survive a change in simulation resolution?",
+  "steps": 1,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 223],
+  "reference": "A",
+  "arms": {
+    "A": { "mask": 0 },
+    "B": { "mask": 1 },
+    "C": { "mask": 2 },
+    "D": { "mask": 3 }
+  }
+}

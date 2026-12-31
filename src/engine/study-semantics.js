@@ -400,7 +400,10 @@ export function compareStudyArms(study, rows, options = {}) {
     ];
 
     let overallDecision = primary.decision;
-    if (separateEndpoints) {
+    if (templateId === "cross-model-convergence") {
+      overallDecision = { ...primary.decision, ...DECISION_META.abstain,
+        rationale: "Compare review completions across resolutions separately from native adoption. No composite winner or empirical forecast." };
+    } else if (separateEndpoints) {
       overallDecision = {
         ...primary.decision,
         ...DECISION_META.abstain,
