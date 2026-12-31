@@ -8,6 +8,8 @@ const statuses = ["open", "completed", "withdrawn", "superseded"];
 // Quotes are initial assigned-attempt scheduler work, not remaining work:
 // inspection is a wall clock and need not be in the same service units.
 // readyAt is first readiness, not proof the request is still dispatchable.
+// Native seat receipts lack a repository, so concatenated snapshots with
+// matching keys must preserve each seat's repositoryId or repo explicitly.
 export function measureVerificationDemand(ledger, attempts) {
   if (!ledger || !Array.isArray(ledger.requests) || !Array.isArray(ledger.obligations) || !Array.isArray(ledger.events) ||
       !Array.isArray(attempts)) fail("Missing verification demand receipts");
@@ -17,17 +19,25 @@ export function measureVerificationDemand(ledger, attempts) {
   const requests = new Map(), byKey = new Map(), seenSeats = new Set(), seenAttempts = new Set();
   for (const request of ledger.requests) {
     const id = identity(request.repo, request.key);
-    if (!request.repo || !request.key || requests.has(id) || byKey.has(request.key) ||
+    if (!request.repo || !request.key || requests.has(id) ||
         !statuses.includes(request.status)) fail("Invalid verification demand request");
     const row = { repositoryId: request.repo, requestKey: request.key, status: request.status,
       readyAt: request.lifecycle?.revisionReadyAt ?? null, seats: { open: 0, completed: 0, withdrawn: 0, superseded: 0 },
       attempts: [], assignedSeats: 0, unassignedSeats: 0 };
     requests.set(id, { row, source: request });
-    byKey.set(request.key, row);
+    const matches = byKey.get(request.key) ?? [];
+    matches.push(row);
+    byKey.set(request.key, matches);
   }
   for (const seat of ledger.obligations) {
-    const row = byKey.get(seat.requestKey);
-    const id = JSON.stringify([seat.requestKey, seat.seatIndex]);
+    const matches = byKey.get(seat.requestKey) ?? [];
+    const repo = seat.repositoryId ?? seat.repo;
+    if (seat.repositoryId != null && seat.repo != null && seat.repositoryId !== seat.repo)
+      fail("Conflicting verification demand seat repository");
+    const row = repo == null ? matches.length === 1 ? matches[0] : null :
+      matches.find(request => request.repositoryId === repo);
+    if (!row && repo == null && matches.length > 1) fail("Ambiguous verification demand seat repository");
+    const id = JSON.stringify([row?.repositoryId, seat.requestKey, seat.seatIndex]);
     if (!row || !Number.isInteger(seat.seatIndex) || seat.seatIndex < 1 ||
         seenSeats.has(id) || !statuses.includes(seat.status)) fail("Invalid verification demand seat");
     seenSeats.add(id);
