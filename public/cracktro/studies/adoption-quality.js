@@ -219,6 +219,9 @@ function defectLineage(testing, records, taskReceipts = {}) {
     ])));
   const unreconciledRepairIntroductions = repairIntroductions.filter(row =>
     !repairIntroductionsWithoutAttempt.includes(row) && !linkedRepairIntroductions.includes(row));
+  const repairIntroductionAttributionComplete = missingIdentityCount === 0 &&
+    repairIntroductionsWithoutAttempt.length === 0 && unreconciledRepairIntroductions.length === 0 &&
+    repairExposureRows.every(row => row.introductionReconciled);
   const carriedForwardDefects = identityRows.filter(row => row.carriedForwardToLaterRevision === true);
   const observationCountsComplete = missingIdentityCount === 0 &&
     identityRows.every(row => row.observationCount != null);
@@ -295,7 +298,7 @@ function defectLineage(testing, records, taskReceipts = {}) {
       unqualifiedAttemptCount: repairReceiptsObserved ? unqualifiedRepairAttempts : null,
       complete: repairHistoryComplete,
       attemptDenominator: repairHistoryComplete ? testingRepairs.length : null,
-      introductionsPerAttempt: repairHistoryComplete
+      introductionsPerAttempt: repairHistoryComplete && repairIntroductionAttributionComplete
         ? ratio(linkedRepairIntroductions.length, testingRepairs.length) : null,
       linkedIntroductions: linkedRepairIntroductions.length,
       introductionsWithUnobservedAttempt: repairIntroductionsWithoutAttempt.length,
@@ -305,8 +308,11 @@ function defectLineage(testing, records, taskReceipts = {}) {
         ? repairExposureRows.reduce((count, row) => count + row.inheritedTargetCount, 0) : null,
       unresolvedTargetReferences: repairReceiptsObserved ? unresolvedRepairTargets : null,
       byAttempt: repairReceiptsObserved ? repairExposureRows : null,
-      reason: repairHistoryComplete ? null :
-        "The complete repair-attempt denominator is unavailable because attempt receipts are missing, capped, archived, or unqualified.",
+      reason: !repairHistoryComplete
+        ? "The complete repair-attempt denominator is unavailable because attempt receipts are missing, capped, archived, or unqualified."
+        : !repairIntroductionAttributionComplete
+          ? "The repair-introduction numerator is incomplete because defect identities or attempt attribution do not reconcile."
+          : null,
     },
     observations: {
       count: observationCountsComplete

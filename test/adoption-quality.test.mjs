@@ -159,6 +159,28 @@ test("missing task and attempt joins remain unknown instead of becoming zero exp
   assert.equal(missingRepairReceipts.repairAttemptExposure.attemptDenominator, null);
 });
 
+test("repair introduction rate requires a fully reconciled numerator", () => {
+  const repair = {
+    repairId: "repair-1", repositoryId: "repo-1", targetId: "pull-1",
+    fromRevision: 0, resultingRevision: 1, targetDefectIds: [], introducedDefectIds: [],
+  };
+  const cases = [
+    { open: [defect({ id: "pull-1:bug:unlinked", repairId: "repair-missing" })], repair },
+    { open: [defect({ id: "pull-1:bug:unreconciled", repairId: "repair-1" })], repair },
+    { open: [{ status: "suspected", introducedAt: 100, severity: .45 }], repair },
+    { open: [], repair: { ...repair, introducedDefectIds: ["pull-1:bug:missing-record"] } },
+    { open: [], repair: { ...repair, introducedDefectIds: undefined } },
+  ];
+  for (const { open, repair: attempt } of cases) {
+    const { repairAttemptExposure } = observe({
+      open, values: { introducedDefects: open.length }, repairs: [attempt], includeLineage: true,
+    }).lineage;
+    assert.equal(repairAttemptExposure.attemptDenominator, 1);
+    assert.equal(repairAttemptExposure.introductionsPerAttempt, null);
+    assert.match(repairAttemptExposure.reason, /numerator is incomplete/);
+  }
+});
+
 test("empty denominators are missing; truncated histories cannot masquerade as zero exposure", () => {
   const { values } = observe({});
   for (const key of ["escapedDefectsPerAcceptedChange", "escapedDefectsPerDeliveredUnit", "escapeProbability",
