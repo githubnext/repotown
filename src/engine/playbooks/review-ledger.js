@@ -614,7 +614,7 @@ export function recordReviewLifecycle(ledger, ctx, pull, stage, { reason = null,
   if (job && ctx.reviewStudy?.reviewStage) {
     ctx.reviewStudy.reviewStage({
       stage, at: now, actorId: job.owner, repositoryId: req.repo, requestKey: req.key,
-      ...(stage === "assigned" && { pull: req.pull, head: req.head, revision: req.revision,
+      ...(stage === "assigned" && { pull: req.pull, head: req.head, revision: req.revision, episode: req.episode,
         ...reviewAssignment(ctx, pull, entity, job, size) }),
     });
   }

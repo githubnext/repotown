@@ -596,6 +596,38 @@ This does not establish an optimal
 adoption rate, simultaneous individual availability, or an aggregate
 quality prediction. The shorter inspection policy affects routing too.
 
+### Phase 2D.1: what a reviewer-hour measures
+
+On the original eight seeds, the fixed native hours partition as follows.
+Preparation **includes** the parenthesized initial concentration time.
+Scheduled = occupied + blocked + idle; all occupied hours here are reviews.
+
+| Arm | Scheduled | Occupied | Travel | Preparation (focus) | Inspection | Blocked | Idle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 6 | 6 | 2.991 | 0.085 (0.035) | 2.924 | 0 | 0 |
+| B | 6 | 6 | 3.000 | 0.087 (0.037) | 2.913 | 0 | 0 |
+| C | 12 | 10.101 | 4.000 | 0.116 (0.049) | 5.986 | 0.486 | 1.413 |
+| D | 12 | 12 | 5.944 | 0.164 (0.064) | 5.892 | 0 | 0 |
+
+Recovery, competing work, validation overhead, off-shift service, unexplained
+time and inspection-clock disagreement were zero here, **not assumed zero**
+in the adoption town. Rounded columns need not sum. D's unrounded gap is
+5.944167 hours transit + 0.100000 setup + 0.064167 focus. Canceling transit
+raises D completions from 4 to 6.375; remote also yields 6.375, explicit
+15-minute coordination 6.000. Removing setup or focus alone gives 4.000.
+Released minutes can fund partial jobs rather than verdicts. Do not sum
+these separate effects or adopt the simulated transit charge as a real cost.
+
+The native adoption bundle instead spends 41.752 → 50.280 reviewer-hours
+on reviews at the same 64 scheduled. Preparation grows 14.418 → 29.235,
+travel 6.923 → 14.231, recovery 0.372 → 0.171 and validation 1.385 → 3.286.
+Inspection falls 18.654 → 3.357. Agent verification has shorter quotes;
+returning to baseline effort changes dispatch, completions and quality too.
+More discoveries (1 → 2.5) coexist with more latent escapes (0.5 → 2.375).
+Neither indicates detector sensitivity without accounting for introduced
+defects, exposure and censoring. The [service protocol](empirical/cross-model-convergence.md#phase-2d1-reviewer-service-protocol)
+describes the evidence, controls, held-out design and unsupported endpoints.
+
 ### Tracked follow-up consolidation sequence
 
 | Increment | Scope | Priority | Status |
@@ -605,6 +637,7 @@ quality prediction. The shorter inspection policy affects routing too.
 | **2C** | Defect identity and evidence | P0 | Merged ([#613](https://github.com/githubnext/repotown/pull/613)) |
 | **2C.10** | Quality evidence hardening | P0 | Merged ([#619](https://github.com/githubnext/repotown/pull/619)) |
 | **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Matched review service; upstream and quality transfer unresolved |
+| **2D.1** | Reviewer occupation, inspection and verification | P0 | Attributed fixed replay; structural sensitivity only, no calibration |
 | **2E** | Economic transaction reconciliation and durable reservations | P1 | Planned |
 | **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |
 | **2G** | Scientific limitation propagation and model comparability | P1 | Planned |

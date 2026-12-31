@@ -4,6 +4,7 @@ import { attentionProbes, reviewTreatments } from "../engine/convergence-service
 import { fingerprint, reviewKey, reviewPanel, specialistPanels, workingHours } from "../engine/convergence-workload.js";
 import { group, mean, ratio, sum } from "../engine/experiment-statistics.js";
 import { HOUR } from "../engine/playbooks/calendar.js";
+import { reviewRequestKey } from "../engine/playbooks/review-ledger.js";
 import { reconcileReviewerTime } from "../engine/playbooks/reviewer-occupation.js";
 import { canonical } from "../engine/util.js";
 import { compareConvergence, pairedDifference } from "./convergence.mjs";
@@ -32,6 +33,8 @@ function auditService(service, reviewers, revisions, hours, inspection, complete
   for (const a of attempts) {
     const key = canonical([id(a), a.attempt]);
     if (seen.has(key) || !reviewers.includes(a.actorId) || !revisions(a) ||
+        a.requestKey !== reviewRequestKey(a.pull, a.revision, a.head, a.episode) ||
+        !count(a.demandSeconds, Number.MAX_SAFE_INTEGER) || !count(a.attempt, 1024) || !a.attempt ||
         !(a.assignedAt >= 0 && a.serviceSeconds >= a.inspectionSeconds && a.inspectionSeconds >= 0) ||
         (a.verdictAt != null) !== (a.verdict != null) ||
         a.verdict != null && (!["approved", "changes"].includes(a.verdict) || a.verdictAt < a.assignedAt))
@@ -52,12 +55,13 @@ function auditService(service, reviewers, revisions, hours, inspection, complete
   }
   const last = new Map();
   for (const r of intervals) {
-    if (!reviewers.includes(r.actorId) || !(r.end > r.start && r.start >= (last.get(r.actorId) ?? 0)) ||
+    if (!reviewers.includes(r.actorId) || !(r.end > r.start) ||
         r.matched && (!close((r.end - r.start) * r.allocatedFraction, r.elapsedSeconds) ||
+          r.start < (last.get(r.actorId) ?? 0) ||
           !attempts.some(a => id(a) === id(r) && a.pull === r.pull && a.head === r.head &&
             a.assignedAt <= r.start && (a.verdictAt ?? a.cancelledAt ?? Infinity) >= r.end)))
       throw new Error("Unmatched reviewer interval identity");
-    last.set(r.actorId, r.end);
+    if (r.matched) last.set(r.actorId, r.end);
   }
 }
 
@@ -121,23 +125,30 @@ function summarize(rows, key) {
   return byKey(Object.keys(rows[0]), name => distribution(rows.map(row => row[name]), `${key}:${name}`));
 }
 
-function productivity(service, completed, verified, offered, unfinished) {
+function productivity(service, v, revisions) {
   const { team: t, intervals, attempts } = service;
+  const completed = v.completed ?? v.reviewEvents;
+  const verdicts = attempts.filter(a => a.verdict != null);
   const scheduled = t.scheduledSeconds / HOUR;
   const inspections = intervals.filter(r => r.category === "inspection");
   const inspected = new Set(inspections.map(id));
+  const covered = revisions ? revisions.filter(r => r.readyAt != null &&
+    inspections.some(i => i.repositoryId === r.repo && i.requestKey === r.key)).length :
+    new Set(inspections.map(r => canonical([r.repositoryId, r.requestKey]))).size;
   const resumed = new Set(intervals.filter(r => r.category === "context").map(id));
   for (const a of attempts) if (a.interruptions.some(i => i.resumedAt != null)) resumed.add(id(a));
   return {
     utilization: ratio(t.occupiedSeconds, t.scheduledSeconds), inspectionFraction: ratio(t.inspectionSeconds, t.occupiedSeconds),
     overheadFraction: ratio(t.reviewSeconds - t.inspectionSeconds, t.reviewSeconds),
     inspectionSupply: ratio(t.inspectionSeconds, t.scheduledSeconds), throughput: ratio(completed, scheduled),
-    verificationThroughput: verified == null ? null : ratio(verified, scheduled),
-    saturation: offered == null ? null : ratio(offered, scheduled), unfinishedHours: unfinished,
+    verificationThroughput: v.repairVerificationOutcomes == null ? null : ratio(v.repairVerificationOutcomes, scheduled),
+    readyRevisionCoverage: ratio(covered, v.readyRevisions ?? v.requested),
+    latentUndetectedPerVerdict: revisions ? ratio(total(verdicts, "undetectedAtVerdict"), completed) : null,
+    saturation: v.requestedHours == null ? null : ratio(v.requestedHours, scheduled), unfinishedHours: v.unfinishedHours ?? null,
     fragmentation: ratio(inspections.length, inspected.size), resumptionHours: ratio(t.contextSeconds / HOUR, resumed.size),
     assigned: attempts.length, meanAssignedHours: ratio(total(attempts, "demandSeconds"), attempts.length * HOUR),
     meanChangeSize: attempts.every(a => Number.isFinite(a.changeSize)) ? ratio(total(attempts, "changeSize"), attempts.length) : null,
-    inspectionPerVerdict: ratio(total(attempts.filter(a => a.verdict != null), "inspectionSeconds"), completed * HOUR),
+    inspectionPerVerdict: ratio(total(verdicts, "inspectionSeconds"), completed * HOUR),
     changesRequested: attempts.filter(a => a.verdict === "changes").length,
   };
 }
@@ -152,9 +163,7 @@ function describe(rows, source, key) {
     summarize(services.map(s => hours(s.actors[actor])), `${key}:${actor}`));
   return {
     time: summarize(services.map(s => hours(s.team)), key), byReviewer,
-    productivity: summarize(observations.map(({ service, values: v }) =>
-      productivity(service, v.completed ?? v.reviewEvents, v.repairVerificationOutcomes, v.requestedHours,
-        v.unfinishedHours ?? null)), key),
+    productivity: summarize(observations.map(o => productivity(o.service, o.values, o.revisions)), key),
   };
 }
 
@@ -186,6 +195,22 @@ function byArm(rows) {
   return {
     fixed: describe(rows, r => r.fixed.models.native, `${key}:fixed`),
     adoption: describe(rows, r => r.endogenous, `${key}:adoption`),
+    byComplexity: byKey([1, 2], size => summarize(rows.map(({ fixed }) => {
+      const batch = fixed.rows.filter(r => r.complexity === size);
+      const attempts = fixed.models.native.service.attempts.filter(a => a.size === size);
+      return { offered: batch.length, assigned: attempts.length, completed: attempts.filter(a => a.verdict).length,
+        inspectionHoursPerAdmission: ratio(total(attempts, "inspectionSeconds"), HOUR * batch.length) };
+    }), `${key}:size:${size}`)),
+    byRepository: byKey(rows[0].fixed.dedicated.map(c => c.repository), repo => summarize(rows.map(({ fixed }) => {
+      const { nativeCompleted, fluid, onsite, eligibleHours } = fixed.dedicated.find(c => c.repository === repo);
+      return { nativeCompleted, fluid, onsite, eligibleHours };
+    }), `${key}:${repo}`)),
+    pools: byKey(["twin", "portfolio"], model => summarize(rows.map(({ fixed }) => {
+      const v = fixed.models[model].values;
+      return { chargedHours: v.deliveredHours, throughput: ratio(v.completed, v.eligibleHours),
+        saturation: ratio(v.requestedHours, v.eligibleHours), unfinishedHours: v.unfinishedHours,
+        inspectionSupply: null, utilization: null, verificationThroughput: null };
+    }), `${key}:${model}`)),
     mechanisms, aggregate: summarize(rows.map(r => r.fixed.aggregate), `${key}:aggregate`),
     interactions: {
       ...summarize(paired, key),

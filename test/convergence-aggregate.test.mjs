@@ -61,6 +61,7 @@ test("paired diagnostics separate quote inflation from charge allocation under s
   assert.equal(d.longCompleted, 8);
   assert.equal(d.fluidCompleted, 6);
   assert.equal(d.lateCompleted, 3);
+  assert.equal(d.lateArrivalOvercreditHours, 3);
   assert.equal(d.translatedCompleted, 6);
   assert.equal(d.openingWaitDeltaHours, 18);
   assert.equal(d.sharedTeamHours, 3);

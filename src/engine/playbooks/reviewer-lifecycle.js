@@ -25,7 +25,10 @@ export function reviewFindings(pull, actorId, at) {
   const confirmations = pull.bugs.filter(b => b.evidence?.some(e =>
     e.actorId === actorId && e.revision === revision && e.confirmedAt === at &&
     ["review", "manual", "exploratory"].includes(e.channel))).length;
-  return { discoveries, confirmations };
+  // Latent, at the end of this pass, including exploratory review. This is
+  // neither a count of distinct escaped defects nor NPC-visible evidence.
+  const undetectedAtVerdict = pull.bugs.filter(b => !b.found && !b.resolved).length;
+  return { discoveries, confirmations, undetectedAtVerdict };
 }
 
 const key = (repo, request) => JSON.stringify([repo, request]);

@@ -124,6 +124,8 @@ export function aggregateDiagnostics(panel) {
   const fluid = twin(panel, reviewers).values;
   const late = twin(shift(720, 900), reviewers).values;
   const translated = twin(shift(720, 1080), reviewers).values;
+  const noon = rows.map(row => ({ ready: 12, hours: row.verificationHours }));
+  const daily = [...twinReviewService(noon, 9, 15, reviewers)].reduce((n, slice) => n + slice.used, 0);
   const sharedRows = rows.map((row, i) => ({
     ...row, repository: `enterprise/r${1 + i % 2}`, verificationHours: 2,
   }));
@@ -135,6 +137,7 @@ export function aggregateDiagnostics(panel) {
     longCompleted: twin(shift(540, 1020), reviewers).values.completed,
     lateCompleted: late.completed, lateEligibleHours: late.eligibleHours, lateDeliveredHours: late.deliveredHours,
     translatedCompleted: translated.completed, openingWaitDeltaHours: translated.waitingHours - fluid.waitingHours,
+    lateArrivalDailyHours: daily, lateArrivalOvercreditHours: daily - late.deliveredHours,
     sharedTeamHours: shared.values.deliveredHours, sharedTeamCompleted: shared.values.completed,
     sharedTeamRepositories: new Set(served.map(row => row.repository)).size,
   };

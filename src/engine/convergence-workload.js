@@ -108,7 +108,7 @@ export function reviewReadiness(revisions) {
 export function measureReviews(panel, received, records, eligibleHours, occupiedHours, timed = true) {
   const digest = verifyReviewInputs(panel.rows, received);
   const log = createLifecycleRecorder({ defaultContext: { stage: "review" } });
-  let deliveredHours = 0, requestedHours = 0, completed = 0, started = 0;
+  let deliveredHours = 0, requestedHours = 0, completed = 0, started = 0, residence = 0;
   for (const row of received) {
     const itemId = reviewKey(row), record = records.get(itemId);
     if (!record || !Number.isFinite(record.delivered) || record.delivered < 0 || record.delivered > row.verificationHours ||
@@ -120,6 +120,7 @@ export function measureReviews(panel, received, records, eligibleHours, occupied
     if (record.complete) completed++;
     if (record.start != null || record.delivered > 0) started++;
     if (!timed) continue;
+    residence += (record.start ?? panel.cutoff) - row.eligible;
     const event = (type, at) => log.record({ itemId, type, at, repositoryId: row.repository,
       organizationId: row.organization, teamId: row.team, campaignId: row.campaign });
     event("queue_entered", row.eligible);
@@ -136,6 +137,7 @@ export function measureReviews(panel, received, records, eligibleHours, occupied
   }
   const items = reconstructItemLifecycles(log.events(), panel.cutoff);
   const queue = timed ? buildOccupancySeries(items.flatMap(item => item.queueIntervals), panel.cutoff) : null;
+  if (queue && Math.abs(queue.integral - residence) > 1e-8) fail("Unreconciled queue residence");
   const outstanding = received.length - completed;
   if (records.size !== received.length || !Number.isFinite(occupiedHours) || occupiedHours < 0 ||
       deliveredHours > occupiedHours + 1e-8 || occupiedHours > eligibleHours + 1e-8 ||
