@@ -215,9 +215,11 @@ probes. `fixed`, `verification` and `probes` are separate estimands.
 The same command runs a separate `economics` v1 panel on A only. Existing
 reviewer-service and endogenous observations retain measurement v1. A
 historical run without this panel is not evidence of zero divergence.
-The reducer checks seed, treatment, job identities, input digest, incident
-evidence and complete controls before comparing *raw* observations. The
-worker does not choose classifications. This is not a randomized estimate
+The reducer checks seed, treatment, job identities, input digest and complete
+controls before comparing *raw* observations. It requires three distinct
+settled CI runs and links production confirmation to the next repair
+revision of the same change. The worker does not choose classifications.
+This is not a randomized estimate
 of workflow effectiveness.
 
 `convergence-economics.js` fixes three weeks of synthetic demand, four

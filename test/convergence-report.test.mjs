@@ -102,6 +102,9 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   };
   assert.throws(() => alter(r => r.economics.inputs[0].hours++), /Unmatched economic/);
   assert.throws(() => alter(r => r.economics.services.pop()), /Unmatched economic/);
+  assert.throws(() => alter(r => r.economics.repair = JSON.stringify(["parcel", "other", "repair", 1, "patch"])), /Unmatched economic/);
+  assert.throws(() => alter(r => r.economics.actions[0].stage = "released"), /Unmatched economic/);
+  assert.throws(() => alter(r => r.economics.twin.debt = -1), /Unmatched economic/);
   assert.throws(() => alter(r => delete r.economics.twin.credits), /Invalid economic/);
   assert.equal(alter(r => r.economics.gameplay.journal.expenditure++).diagnostics.economics.counts["implementation-defect"], 1);
   assert.equal(alter(r => r.economics.services[0].expenditure++).diagnostics.economics.counts["unexplained-divergence"], 1);

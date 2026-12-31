@@ -1,6 +1,7 @@
 import { compareConvergence, contrasts, pairedDifference } from "./convergence.mjs";
 import { reviewerServiceReport } from "./reviewer-service.mjs";
-import { investmentReturn, reconcileEconomics } from "../engine/economic-accounting.js";
+import { defectIdentityId } from "../engine/defect-identity.js";
+import { investmentReturn, reconcileEconomics, transactionId } from "../engine/economic-accounting.js";
 import {
   completionCounts, fingerprint, measureReviews, reviewPanel, reviewReadiness, verifyReviewInputs, workingHours,
 } from "../engine/convergence-workload.js";
@@ -193,17 +194,31 @@ function ablations(rows) {
   };
 }
 
+function matchedIncident({ defect, evidence, repair }) {
+  if (!defect || !evidence || !repair) return false;
+  const [confirmed, revision, channel, strategy, , detector, check] = JSON.parse(evidence);
+  const [repository, change, kind, next, author] = JSON.parse(repair);
+  return channel === "incident" && strategy === "production-incident" && detector === "production" &&
+    check?.startsWith("deployment:") && confirmed === defect && repository === "parcel" &&
+    change && author && kind === "repair" && Number.isSafeInteger(revision) && revision >= 0 &&
+    next === revision + 1 && defectIdentityId(change, revision) === defect;
+}
+
 function economicComparisons(panel, fixed) {
-  const { inputs, services, defect, evidence, repair, actions, twin, enterprise, gameplay: game } = panel;
+  const { inputs, services, actions, twin, enterprise, gameplay: game } = panel;
   const native = fixed.accounting;
   const ids = ["recurring", "assisted", "supervision", "ci", "maintenance", "recovery", "escape",
     "template-0", "links-0", "archive-0"];
   if (panel.version !== 1 || !panel.treatment || panel.digest !== fingerprint(inputs) ||
       inputs.length !== ids.length || services.length !== ids.length ||
       ids.some((id, i) => id !== inputs[i].id || id !== services[i].id) ||
-      !defect || JSON.parse(evidence)[0] !== defect || JSON.parse(repair)[2] !== "repair" ||
+      !matchedIncident(panel) ||
       actions.length !== 3 || reconcileEconomics(actions).transactions !== 3 ||
-      !twin.debt || !enterprise.committed || !(game.cash < 0))
+      new Set(actions.map(a => a.run)).size !== 3 ||
+      actions.some(a => a.stage !== "settled" || a.source !== "actions" || a.automation !== "ci" ||
+        a.repository !== "enterprise/r1" || a.currency !== "runner-cost-unit" ||
+        a.id !== transactionId("actions", a.repository, a.run, a.attempt)) ||
+      !Number.isFinite(twin.debt) || twin.debt <= 0 || !(enterprise.committed > 0) || !(game.cash < 0))
     throw new Error("Unmatched economic panel");
   const [manual, assist, supervise, ci, upkeep, retry, escape, ...shared] = services;
   const allocation = sum(shared.map(r => r.expenditure));
