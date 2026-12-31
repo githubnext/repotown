@@ -492,6 +492,7 @@ function restore(host, step, input) {
     fail("Invalid saved reviewer receipts");
   ctx.observingSince = whole(saved.observingSince, 0, ctx.now, "saved observation start");
   ctx.humanAccounting = restoreHumanAccounting(saved.humanAccounting, ctx.now, ctx.observingSince);
+  if (!!ctx.config.workTransition !== !!ctx.humanAccounting.transitions) fail("Incompatible saved transition accounting");
   if (!!saved.aiTrust !== !!ctx.config.aiTrust) fail("Missing or unexpected saved AI state");
   initializeAI(ctx, saved.aiTrust);
   if (!!saved.testing !== !!(ctx.config.testing && !ctx.history)) fail("Missing or unexpected saved testing state");
@@ -665,9 +666,13 @@ function restore(host, step, input) {
         travelLeft(job) && onSite(ctx, job.owner) === job && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner) ||
         job.response?.phase === "answering" && requiresRoute(ctx, job) && !ctx.meeting?.room?.seats[job.owner] && actors.get(job.owner).lot !== job.target)
       fail("Invalid saved playbook claim");
-    for (const key of ["coordinationLeft", "waitingLeft"]) if (key in job) {
-      if (!ctx.config.workTransition || suspended(job)) fail("Invalid saved work transition");
-      whole(job[key], 1, Number.MAX_SAFE_INTEGER, `saved ${key}`);
+    if ("coordinationLeft" in job || "waitingLeft" in job) {
+      const minutes = ctx.config.workTransition?.minutes;
+      if (!minutes || suspended(job)) fail("Invalid saved work transition");
+      const { waiting = 0, incidentEscalation: _incident, ...effort } = minutes;
+      if ("waitingLeft" in job) whole(job.waitingLeft, 1, waiting * 60, "saved waitingLeft");
+      if ("coordinationLeft" in job)
+        whole(job.coordinationLeft, 1, Object.values(effort).reduce((n, v) => n + v, 0) * 60, "saved coordinationLeft");
     }
     if (job.broadcast !== undefined) {
       fields(job.broadcast, ["to", "expires"], "saved claim broadcast");
@@ -1858,7 +1863,8 @@ export function createPlaybooks(host, saved) {
       blocked.delete(id);
       ctx.dirty = true;
     }
-    for (const id of ctx.held) if (!ids.has(id) && ctx.minds.get(id)?.securityWork == null) ctx.held.delete(id);
+    for (const id of ctx.held) if (!ids.has(id) && ctx.minds.get(id)?.securityWork == null &&
+      !ctx.minds.get(id)?.incidentResponse) ctx.held.delete(id);
     for (const id of ids) {
       if (!host.capacity(id)) blocked.add(id);
       if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }

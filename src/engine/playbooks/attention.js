@@ -553,7 +553,7 @@ export function observeScheduledHumanWork(active, projects, dt, ctx = null) {
     }
   }
   for (const job of active) {
-    if (suspended(job)) continue;
+    if (suspended(job) || job.waitingLeft) continue;
     const travelSeconds = !coordinationLeft(job) && travelLeft(job) ? dt : 0;
     const activity = classifyJobPrimaryActivity(ctx, job);
     const productiveSeconds = !travelSeconds && !coordinationLeft(job) && (!job.left || (job.action === "delegate" && job.phase === "edit")) ? dt : 0;

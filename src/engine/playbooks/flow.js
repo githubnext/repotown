@@ -208,7 +208,8 @@ export function service(ctx, id, job, onTransition) {
   if (!m?.pending.length) return;
   m.pending.sort((a, b) => urgencies.indexOf(b.urgency) - urgencies.indexOf(a.urgency));
   for (const r of [...m.pending]) {
-    if (m.incidentResponse && m.until > ctx.now) break;
+    // A shared interruption deadline cannot attribute overlapping services.
+    if (m.until > ctx.now && (m.incidentResponse || ctx.config.workTransition && r.source === "incident" && r.seconds)) break;
     if (m.until > ctx.now && r.urgency !== "emergency") break;
     observe(ctx, r);
     r.relationship = requestFor(ctx, id, r.source, r.activity, r.target).relationship;
@@ -351,7 +352,8 @@ export function restoreFlow(ctx, people, saved) {
     if (m.incidentResponse) {
       const { owner, action, target, coordinationLeft } = m.incidentResponse;
       if (owner !== id || action !== "incident" || typeof target !== "string" || !ctx.config.workTransition ||
-          !Number.isSafeInteger(coordinationLeft) || !valid(coordinationLeft, m.until - ctx.now))
+          m.securityWork != null || m.until <= ctx.now || !Number.isSafeInteger(coordinationLeft) ||
+          !valid(coordinationLeft, Math.min(m.until - ctx.now, (ctx.config.workTransition.minutes?.incidentEscalation ?? 0) * 60)))
         fail("Invalid saved incident transition");
     }
     if (!people.has(id) || ctx.minds.has(id) || !["available", "concentrating", "recovering", "interrupted", "inFlow"].includes(m.state) ||

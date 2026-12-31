@@ -38,6 +38,11 @@ test("paused coordination, waiting and physical travel survive an emergency and 
   step(w, 1);
   const save = json(saveOf(w)), copy = resume(save, w.game);
   assert.throws(() => resume(save, { step: w.game.step, simulation: {} }), /transition policy/);
+  const corrupt = json(save);
+  corrupt.playbooks.jobs[0][1].coordinationLeft = 901;
+  assert.throws(() => resume(corrupt, w.game), /coordinationLeft/);
+  delete save.playbooks.humanAccounting.transitions;
+  assert.throws(() => resume(save, w.game), /transition/i);
   for (const world of [w, copy]) {
     const { humanAccounting: h } = step(world, 20);
     assert.equal(h.transitions.waitingSeconds, 300);
