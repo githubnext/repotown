@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHumanAccounting, humanAccountingSnapshot, recordHumanWorkIntervals } from "../src/engine/playbooks/human-accounting.js";
+import { createHumanAccounting, humanAccountingSnapshot, reconcileHumanAccounting, recordCancelledHumanWork,
+  recordHumanWorkIntervals, recordPresentation, recordTransition, restoreHumanAccounting } from "../src/engine/playbooks/human-accounting.js";
+import { accountReviewLedgerInterval, createReviewLedger, recordReviewRequest, reviewLedgerSnapshot } from "../src/engine/playbooks/review-ledger.js";
 import { reviewerOccupation } from "../src/engine/playbooks/reviewer-occupation.js";
 import { HOUR, settings } from "../src/engine/playbooks/settings.js";
 
@@ -19,6 +21,100 @@ function fixture() {
     humanAccounting: createHumanAccounting(9 * HOUR), reviewStudy: reviewerOccupation(["ada", "bea"], { ada: "North", bea: "South" }),
   };
 }
+
+test("allocated transitions survive interruption and save/restore without charging waiting or presentation as review", () => {
+  const ctx = fixture();
+  ctx.config = { ...ctx.config, workTransition: { version: 1, mode: "coordination" } };
+  const pull = { id: "p", revision: 2, required: 1 };
+  ctx.items.set("p", pull);
+  ctx.model.byId = new Map([["p", { id: "p", kind: "pull", state: "open" }]]);
+  ctx.reviewLedger = createReviewLedger();
+  const current = { ...job, waitingLeft: 60, coordinationLeft: 120 };
+  ctx.jobs = new Map([["p", current]]);
+  recordReviewRequest(ctx.reviewLedger, ctx, pull);
+  const host = { capacity: () => .5 };
+  const step = active => {
+    recordHumanWorkIntervals(ctx, active, [], 60, host);
+    accountReviewLedgerInterval(ctx, active, 60, host);
+    ctx.now += 60;
+  };
+  recordTransition(ctx, current, { eligible: true, crossRepository: true, waitingSeconds: 60, coordinationSeconds: 120 });
+  recordPresentation(ctx, 120);
+  step([current]);
+  delete current.waitingLeft;
+  step([current]);
+  current.coordinationLeft -= 60;
+  current.parked = true;
+  step([]);
+  ctx.humanAccounting = restoreHumanAccounting(JSON.parse(JSON.stringify(ctx.humanAccounting)), ctx.now);
+  step([]);
+  delete current.parked;
+  step([current]);
+  delete current.coordinationLeft;
+  step([current]);
+  const human = humanAccountingSnapshot(ctx.humanAccounting);
+  const review = reviewLedgerSnapshot(ctx.reviewLedger, ctx.now);
+  const { organization, teams } = ctx.reviewStudy.finish(human, review);
+  assert.equal(organization.coordinationSeconds, 60);
+  assert.equal(teams.North.coordinationSeconds, 60);
+  assert.equal(organization.overheadSeconds, 60);
+  assert.equal(organization.preparationSeconds, 0);
+  assert.equal(organization.inspectionSeconds, 30);
+  assert.equal(organization.serviceInspectionSeconds, 60);
+  assert.equal(organization.serviceSeconds, 180);
+  assert.equal(organization.residualSeconds, 0);
+  assert.equal(review.requests[0].waitingSeconds, 180);
+  assert.equal(human.transitions.byAction.review.waitingSeconds, 30);
+  assert.equal(human.transitions.coordinationSeconds, 60);
+  assert.equal(human.transitions.byAction.review.serviceSeconds, 30);
+  assert.equal(human.transitions.serviceSeconds, human.productiveSeconds);
+  assert.equal(human.transitions.occupiedSeconds, human.occupiedSeconds);
+  assert.equal(human.transitions.unattributedSeconds, 0);
+  assert.equal(human.transitions.presentationSeconds, 120);
+  assert.equal(human.transitions.count, 1);
+  assert.equal(human.transitions.interrupted, 1);
+  assert.equal(human.transitions.crossRepository, 1);
+  assert.equal(reconcileHumanAccounting(human).accountingResidualSeconds, 0);
+});
+
+test("explicit legacy counts only elapsed travel on cancellation; omitted policy keeps historical ledgers", () => {
+  for (const explicit of [false, true]) {
+    const ctx = fixture();
+    if (explicit) ctx.config = { ...ctx.config, workTransition: { version: 1, mode: "legacy" } };
+    const current = { ...job, returning: 3600 };
+    recordTransition(ctx, current, { eligible: true, physicalSeconds: 3600 });
+    recordHumanWorkIntervals(ctx, [current], [], 30);
+    recordCancelledHumanWork(ctx.humanAccounting, current);
+    const human = humanAccountingSnapshot(ctx.humanAccounting);
+    assert.equal(human.byActivity.travel, 30);
+    assert.equal(human.productiveSeconds, 0);
+    if (explicit) {
+      assert.equal(human.transitions.physicalSeconds, 30);
+      assert.equal(human.transitions.serviceSeconds, 0);
+      assert.equal(human.transitions.interrupted, 1);
+    } else {
+      assert.equal("transitions" in human, false);
+      assert.equal("coordination" in human.byActivity, false);
+    }
+  }
+});
+
+test("zero-route actions distinguish productive incident and organization work from local test exposure", () => {
+  const ctx = fixture();
+  ctx.config = { ...ctx.config, workTransition: { version: 1, mode: "remote" } };
+  const local = { ...job, action: "code", phase: "test", left: 60 };
+  ctx.minds.set("bea", { incident: "production" });
+  recordHumanWorkIntervals(ctx, [local], [{ owner: "author", action: "mentor" }], 60,
+    { capacity: id => id === "bea" ? 0 : 1 });
+  const { byAction, physicalSeconds, serviceSeconds, count } = humanAccountingSnapshot(ctx.humanAccounting).transitions;
+  assert.equal(byAction.mentor.serviceSeconds, 60);
+  assert.equal(byAction.incident.serviceSeconds, 60);
+  assert.equal(byAction.testing.occupiedSeconds, 60);
+  assert.equal(byAction.testing.serviceSeconds, 0);
+  assert.equal(serviceSeconds, 120);
+  assert.equal(physicalSeconds, 0);
+  assert.equal(count, 0);
+});
 
 test("review runs reconcile occupied phases without counting security, cognitive limits or non-review work twice", () => {
   const ctx = fixture(), { service, finish } = ctx.reviewStudy;

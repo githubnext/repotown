@@ -26,6 +26,7 @@ export const HUMAN_ACTIVITIES = Object.freeze([
   "meetings",
   "travel",
   "context-reconstruction",
+  "coordination",
 ]);
 
 const IDLE_REASONS = new Set([
@@ -46,11 +47,11 @@ const IDLE_REASONS = new Set([
   "Not an epic",
 ]);
 
-function emptyActivityMap() {
-  return Object.fromEntries(HUMAN_ACTIVITIES.map(key => [key, 0]));
+function emptyActivityMap(withTransitions) {
+  return Object.fromEntries(HUMAN_ACTIVITIES.filter(key => withTransitions || key !== "coordination").map(key => [key, 0]));
 }
 
-function createActorTotals(id) {
+function createActorTotals(id, withTransitions) {
   return {
     actorId: id,
     scheduledSeconds: 0,
@@ -64,15 +65,68 @@ function createActorTotals(id) {
     cognitiveSeconds: 0,
     cancelledProductiveSeconds: 0,
     cancelledJobs: 0,
-    byActivity: emptyActivityMap(),
+    byActivity: emptyActivityMap(withTransitions),
     blockedByReason: {},
   };
 }
 
-export function createHumanAccounting(now = 0, { traceLimit = 0 } = {}) {
+function transitionTotals() {
+  return {
+    count: 0, crossRepository: 0, interrupted: 0,
+    physicalSeconds: 0, coordinationSeconds: 0, waitingSeconds: 0, occupiedSeconds: 0, serviceSeconds: 0,
+    unattributedSeconds: 0,
+  };
+}
+
+function transitionAccounting() {
+  return { ...transitionTotals(), presentationSeconds: 0, byAction: {} };
+}
+
+function transitions(ctx) {
+  if (!ctx.config?.workTransition || !ctx.humanAccounting) return null;
+  return ctx.humanAccounting.transitions ??= transitionAccounting();
+}
+
+const transitionKey = job => JSON.stringify([job.owner, job.action, job.target]);
+
+function addTransition(t, action, key, amount) {
+  t[key] += amount;
+  if (!Object.hasOwn(t.byAction, action) && action in t.byAction) fail("Invalid work transition action");
+  const row = t.byAction[action] ??= transitionTotals();
+  row[key] += amount;
+}
+
+// Decisions count starts, never time. Retain only live transitions so that
+// repeated paused intervals and a save/restore cannot duplicate interruptions.
+export function recordTransition(ctx, job, decision) {
+  const t = transitions(ctx);
+  if (!t || !decision.eligible) return;
+  addTransition(t, job.action, "count", 1);
+  if (decision.crossRepository) addTransition(t, job.action, "crossRepository", 1);
+  if (decision.physicalSeconds || decision.coordinationSeconds || decision.waitingSeconds) {
+    const pending = ctx.humanAccounting.pendingTransitions ??= {};
+    pending[transitionKey(job)] = { interrupted: false };
+  }
+}
+
+export function recordPresentation(ctx, seconds) {
+  const t = transitions(ctx);
+  if (t && seconds > 0) t.presentationSeconds += seconds;
+}
+
+function interruptTransition(ledger, job) {
+  const pending = ledger.pendingTransitions?.[transitionKey(job)];
+  if (pending && !pending.interrupted) {
+    pending.interrupted = true;
+    addTransition(ledger.transitions, job.action, "interrupted", 1);
+  }
+}
+
+export function createHumanAccounting(now = 0, { traceLimit = 0, workTransition = null } = {}) {
   return {
     version: 1,
     since: now,
+    ...(workTransition && { transitions: transitionAccounting() }),
     partialHistory: false,
     traceLimit: Math.max(0, Math.trunc(traceLimit) || 0),
     droppedIntervals: 0,
@@ -91,14 +145,14 @@ export function createHumanAccounting(now = 0, { traceLimit = 0 } = {}) {
       cognitiveSeconds: 0,
       cancelledProductiveSeconds: 0,
       cancelledJobs: 0,
-      byActivity: emptyActivityMap(),
+      byActivity: emptyActivityMap(workTransition),
       blockedByReason: {},
     },
   };
 }
 
 function actorRow(ledger, id) {
-  return ledger.actors[id] ??= createActorTotals(id);
+  return ledger.actors[id] ??= createActorTotals(id, ledger.transitions);
 }
 
 const humanPhase = job => job.returning ? "traveling" : job.response?.phase ?? job.phase;
@@ -106,6 +160,9 @@ const travelRemaining = job => job?.returning || (job && humanPhase(job) === "tr
 
 export function classifyJobPrimaryActivity(ctx, job) {
   if (!job) return "implementation";
+  if (job.waitingLeft > 0) return null;
+  if (job.coordinationLeft > 0)
+    return job.action === "review" && !ctx?.config?.workTransition ? "review-preparation" : "coordination";
   if (travelRemaining(job)) return "travel";
   if (ctx && cognitive(job) && !sufficient(ctx, job)) {
     const state = ctx.minds?.get(job.owner)?.state;
@@ -265,6 +322,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
         end,
         occupation: "occupied",
         activity: "production",
+        ...(ctx.config?.workTransition && ctx.minds?.get(id)?.incident != null && { action: "incident" }),
         repositoryId: repoId,
         allocatedFraction: productionFraction * scale,
         elapsedSeconds: prodSeconds,
@@ -306,6 +364,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
           end,
           occupation: "occupied",
           activity: "inspection",
+          ...(ctx.config?.workTransition && { action: "security-review" }),
           reviewId: String(mind.securityWork),
           repositoryId: repoId,
           allocatedFraction: allocFrac,
@@ -322,6 +381,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
           end,
           occupation: "occupied",
           activity: "production",
+          ...(ctx.config?.workTransition && { action: "incident" }),
           workItemId: mind.last.target ?? null,
           repositoryId: repoId,
           allocatedFraction: allocFrac,
@@ -357,6 +417,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
         end,
         occupation: "occupied",
         activity: "organizational-work",
+        ...(ctx.config?.workTransition && projEntry.project.action && { action: projEntry.project.action }),
         workItemId: projEntry.project.path ?? projEntry.project.action ?? "organization-project",
         repositoryId: repoId,
         allocatedFraction: allocFrac,
@@ -374,15 +435,29 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
       const isAgent = agentJob(job);
       const sessionId = isAgent ? `${job.seat ?? job.target}` : undefined;
       const reviewId = job.action === "review" ? `${job.target}@${job.head ?? "head"}` : undefined;
+      const coordinating = job.coordinationLeft > 0;
+      const transition = ctx.config?.workTransition && (job.waitingLeft > 0 ? "waiting" :
+        coordinating ? "coordination" : travel ? "physical" : null);
       const baseFields = {
         actorId: id,
         workItemId: job.target ?? undefined,
         ...(sessionId && { sessionId }),
         ...(reviewId && { reviewId }),
+        ...(ctx.config?.workTransition && { action: job.action }),
+        ...(transition && { transition }),
         repositoryId: repoId,
       };
 
-      if (!travel && !(cognitive(job) && !sufficient(ctx, job)) && job.left && isAgent) {
+      if (job.waitingLeft > 0) {
+        intervals.push({
+          ...baseFields, start, end, occupation: "blocked", allocatedFraction: allocFrac,
+          elapsedSeconds: remSeconds, productiveSeconds: 0, blockedReasons: ["Waiting for work transition"],
+        });
+        continue;
+      }
+
+      const studyCoordination = coordinating && reviewId && !ctx.config?.workTransition;
+      if (!travel && !coordinating && !(cognitive(job) && !sufficient(ctx, job)) && job.left && isAgent) {
         const reconstructRaw = ctx.config?.developerModel && ctx.org ? Math.min(job.reconstruct ?? 0, dt) : 0;
         const steerRaw = dt - reconstructRaw;
         if (reconstructRaw > 0) {
@@ -423,27 +498,28 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
       const activity = classifyJobPrimaryActivity(ctx, job);
       const inCogFlow = cognitive(job) && sufficient(ctx, job);
       const cogState = ctx.minds?.get(id)?.state;
-      const isProductive = !travel && !(cognitive(job) && !sufficient(ctx, job)) && (
+      const isProductive = !travel && !coordinating && !(cognitive(job) && !sufficient(ctx, job)) && (
         !job.left || (job.action === "delegate" && job.phase === "edit")
       );
       intervals.push({
         ...baseFields,
+        ...(ctx.config?.workTransition && job.phase === "test" && activity === "testing" && { action: "testing" }),
         ...(reviewId && ctx.reviewStudy?.human && {
           ...reviewIdentity(ctx, job),
-          cognitiveLimited: cognitive(job) && !inCogFlow,
+          cognitiveLimited: !coordinating && cognitive(job) && !inCogFlow,
           offShiftSeconds: dt - sched,
-          reviewCoordination: !!job.reviewCoordination,
+          reviewCoordination: !!(job.reviewCoordination || studyCoordination),
         }),
         start,
         end,
         occupation: "occupied",
         activity,
-        phase: humanPhase(job),
+        phase: studyCoordination ? "preparing" : humanPhase(job),
         allocatedFraction: allocFrac,
         elapsedSeconds: remSeconds,
         productiveSeconds: isProductive ? remSeconds : 0,
-        learning: !travel && activity !== "context-reconstruction",
-        cognitiveEngagement: travel ? "routine" : inCogFlow ? "inFlow" : (cogState ?? "routine"),
+        learning: !travel && activity !== "coordination" && activity !== "context-reconstruction",
+        cognitiveEngagement: travel || activity === "coordination" ? "routine" : inCogFlow ? "inFlow" : (cogState ?? "routine"),
       });
       continue;
     }
@@ -496,6 +572,11 @@ export function recordHumanBoardBlocker(ledger, actorId, reason) {
 
 export function recordCancelledHumanWork(ledger, job) {
   if (!ledger || !job?.owner) return;
+  if (ledger.pendingTransitions) {
+    interruptTransition(ledger, job);
+    delete ledger.pendingTransitions[transitionKey(job)];
+    if (!Object.keys(ledger.pendingTransitions).length) delete ledger.pendingTransitions;
+  }
   const cancelledSeconds = Math.max(0, Number(job.productiveSeconds) || 0);
   const actor = actorRow(ledger, job.owner);
   actor.cancelledJobs++;
@@ -504,14 +585,44 @@ export function recordCancelledHumanWork(ledger, job) {
   ledger.totals.cancelledProductiveSeconds += cancelledSeconds;
 }
 
+function accountTransitions(ctx, active, intervals, dt) {
+  const t = transitions(ctx);
+  if (!t) return;
+  const pending = ctx.humanAccounting.pendingTransitions;
+  for (const { transition, action, activity, occupation, actorId, workItemId, elapsedSeconds, productiveSeconds } of intervals) {
+    // Exposure includes nonproductive phases such as local validation. The
+    // service clock is a projection of the existing productive allocation.
+    if (occupation === "occupied") {
+      addTransition(t, action ?? activity, "occupiedSeconds", elapsedSeconds);
+      addTransition(t, action ?? activity, "serviceSeconds", productiveSeconds);
+    }
+    if (!transition) continue;
+    addTransition(t, action, `${transition}Seconds`, elapsedSeconds);
+    if (!pending?.[transitionKey({ owner: actorId, action, target: workItemId })])
+      addTransition(t, action, "unattributedSeconds", elapsedSeconds);
+  }
+  if (pending) {
+    const advancing = new Set(active);
+    for (const job of ctx.jobs?.values() ?? []) {
+      if (!advancing.has(job)) interruptTransition(ctx.humanAccounting, job);
+    }
+    for (const job of active) {
+      const remaining = (job.waitingLeft ?? 0) + (job.coordinationLeft ?? 0) + travelRemaining(job);
+      if (remaining > 0 && remaining <= dt) delete pending[transitionKey(job)];
+    }
+    if (!Object.keys(pending).length) delete ctx.humanAccounting.pendingTransitions;
+  }
+}
+
 export function recordHumanWorkIntervals(ctx, active = [], projects = [], dt = 0, host = null) {
   const ledger = ctx?.humanAccounting;
   if (!ledger || !(dt > 0)) return [];
   const intervals = observeHumanWorkIntervals(ctx, active, projects, dt, host);
+  if (ctx.config?.workTransition) accountTransitions(ctx, active, intervals, dt);
   // Fully off-shift service has no scheduled human row. Send evidence of
   // that calendar gap to the observer only, never to the capacity ledger.
   if (ctx.reviewStudy?.human) for (const job of active) {
-    if (job.action !== "review" || scheduledOverlap(ctx, job.owner, ctx.now, ctx.now + dt) > 0) continue;
+    if (job.action !== "review" || job.waitingLeft > 0 || scheduledOverlap(ctx, job.owner, ctx.now, ctx.now + dt) > 0) continue;
     ctx.reviewStudy.human({
       ...reviewIdentity(ctx, job), actorId: job.owner, start: ctx.now, end: ctx.now + dt,
       occupation: "off-shift", phase: humanPhase(job), offShiftSeconds: dt,
@@ -593,6 +704,7 @@ export function humanAccountingSnapshot(ledger, capacitySeconds = null) {
     cognitiveSeconds: totals.cognitiveSeconds,
     cancelledProductiveSeconds: totals.cancelledProductiveSeconds,
     cancelledJobs: totals.cancelledJobs,
+    ...(ledger.transitions && { transitions: structuredClone(ledger.transitions) }),
     residualSeconds: Math.abs(residualSeconds) <= tol ? 0 : residualSeconds,
     byActivity: { ...totals.byActivity },
     blockedByReason: { ...totals.blockedByReason },
@@ -641,6 +753,7 @@ export function reconcileHumanAccounting(snapshot, { authorIds = [], reviewerIds
     (byAct.diagnosis ?? 0) +
     (byAct["organizational-work"] ?? 0) +
     (byAct.meetings ?? 0) +
+    (byAct.coordination ?? 0) +
     (byAct.travel ?? 0);
 
   const totalScheduled = snapshot.scheduledSeconds;
@@ -710,5 +823,27 @@ export function restoreHumanAccounting(saved, now = 0, observingSince = now) {
     if (row?.actorId !== id || !checkRow(row))
       fail("Invalid saved actor human accounting");
   }
+  const t = saved.transitions;
+  if (t !== undefined) {
+    const keys = Object.keys(transitionTotals());
+    const equal = (a, b) => Math.abs(a - b) <= humanConservationTolerance(b);
+    const valid = row => keys.every(k => validNonNeg(row?.[k])) &&
+      [row.count, row.interrupted, row.crossRepository].every(Number.isSafeInteger) &&
+      row.interrupted <= row.count && row.crossRepository <= row.count &&
+      row.serviceSeconds <= row.occupiedSeconds + humanConservationTolerance(row.occupiedSeconds);
+    if (!valid(t) || !validNonNeg(t.presentationSeconds) || !t.byAction ||
+        typeof t.byAction !== "object" || Array.isArray(t.byAction) ||
+        !Object.values(t.byAction).every(valid) ||
+        !keys.every(k => equal(Object.values(t.byAction).reduce((sum, row) => sum + row[k], 0), t[k])) ||
+        !equal(t.occupiedSeconds, saved.totals.occupiedSeconds) ||
+        !equal(t.serviceSeconds, saved.totals.productiveSeconds) ||
+        !equal(t.physicalSeconds, saved.totals.byActivity.travel ?? 0) ||
+        !equal(t.coordinationSeconds, saved.totals.byActivity.coordination ?? 0))
+      fail("Invalid saved work transition accounting");
+  }
+  if (saved.pendingTransitions !== undefined && (!t || !saved.pendingTransitions ||
+      typeof saved.pendingTransitions !== "object" || Array.isArray(saved.pendingTransitions) ||
+      !Object.values(saved.pendingTransitions).every(row => typeof row?.interrupted === "boolean")))
+    fail("Invalid saved pending work transitions");
   return structuredClone(saved);
 }

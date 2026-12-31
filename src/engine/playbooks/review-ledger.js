@@ -978,9 +978,11 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
 
     const job = reviewJobByTarget.get(req.pull);
     const jobHead = job ? normalizedReviewHead({ head: job.head, revision: item.revision }, entity) : null;
-    if (job && jobHead === req.head && activeSet.has(job) && !job.parked) {
+    const active = job && jobHead === req.head && activeSet.has(job) && !job.parked;
+    const waiting = active && job.waitingLeft > 0;
+    if (active && !waiting) {
       const traveling = Boolean(job.returning || ((job.response?.phase ?? job.phase) === "traveling" && job.left));
-      const inspecting = !traveling && !(cognitive(job) && !sufficient(ctx, job)) && !job.left;
+      const inspecting = !traveling && !job.coordinationLeft && !(cognitive(job) && !sufficient(ctx, job)) && !job.left;
       req.serviceOccupationSeconds += dt;
       if (inspecting) {
         lf.inspectionStartedAt ??= ctx.now;
@@ -1001,7 +1003,9 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
     req.waitingSeconds += dt;
     req.obligationWaitingSeconds = (req.obligationWaitingSeconds ?? 0) + openSeats * dt;
     let blockers;
-    if (job && jobHead === req.head) {
+    if (waiting) {
+      blockers = ["dispatch-delay"];
+    } else if (job && jobHead === req.head) {
       const currentFocus = attention(ctx, job.owner);
       blockers = (job.parked || (currentFocus && currentFocus !== job && agentJob(currentFocus)))
         ? ["competing-assignment"]

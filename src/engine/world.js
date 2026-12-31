@@ -121,6 +121,7 @@ function createWorld(state, gameInput, options = {}) {
   const observed = options.live || options.replay;
   const simulateChanges = !observed && !options.history;
   const simulation = options.playbookState?.config ? settings(options.playbookState.config) : game.simulation;
+  const independentWalks = ["remote", "coordination", "hybrid", "instant"].includes(simulation.workTransition?.mode);
   const queued = simulateChanges && !!simulation.mergeQueue;
   const pooled = simulateChanges && !!simulation.runnerSlots;
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
@@ -234,6 +235,11 @@ function createWorld(state, gameInput, options = {}) {
     }
     return signal(() => job.result !== undefined, () => job.result);
   }
+  function present(n, r, target) {
+    const route = go(n, r, target, false);
+    if (r.walk) r.walk.presentationLeft = HOUR;
+    return route;
+  }
   function makeApi(n, r) {
     const developer = n.script === "developer" || n.script === "reviewer";
     const focused = (ref, action) => {
@@ -277,7 +283,9 @@ function createWorld(state, gameInput, options = {}) {
         }
         n.x = n.px = at.x; n.z = n.pz = at.z; n.seated = null;
       },
-      walkTo: target => go(n, r, target, false),
+      // Only ambient scripts can hand off mid-walk. Finish real scripted work and portal arrivals first.
+      walkTo: target => independentWalks && !r.arriving && ["patrol", "wander", "greeter"].includes(n.script) ?
+        present(n, r, target) : go(n, r, target, false),
       enter: target => go(n, r, target, false, { x: 0, z: 0 }),
       sit: target => go(n, r, target, true),
       stop() { endWalk(n, r, false); },
@@ -1031,12 +1039,31 @@ function createWorld(state, gameInput, options = {}) {
       },
       ready(id) {
         const r = runtime.get(id);
-        return resident(id) && !r.walk && (r.resting || !["developer", "reviewer"].includes(npcs.get(id).script));
+        return resident(id) && (!r.walk || r.walk.presentationLeft > 0) &&
+          (r.resting || !["developer", "reviewer"].includes(npcs.get(id).script));
       },
       say(id, line) { runtime.get(id).api.say(line); },
-      travel(id, target) {
+      travel(id, target, mode) {
         const r = runtime.get(id), signal = go(npcs.get(id), r, target, false);
-        return signal.done() ? signal.value() && 0 : HOUR;
+        if (signal.done()) return signal.value() && 0;
+        const scale = mode === "physical" && simulation.workTransition?.secondsPerTile;
+        return scale ? Math.ceil(r.walk.length * scale) : HOUR;
+      },
+      present(id, target) {
+        const r = runtime.get(id);
+        if (r && !(r.walk?.presentationLeft && r.walk.target === target)) present(npcs.get(id), r, target);
+      },
+      advancePresentation(ids, dt) {
+        let total = 0;
+        for (const id of ids) {
+          const r = runtime.get(id), walk = r?.walk;
+          if (!walk?.presentationLeft) continue;
+          const seconds = Math.min(dt, walk.presentationLeft);
+          move(npcs.get(id), r, seconds, (walk.length - walk.d) / walk.presentationLeft);
+          walk.presentationLeft -= seconds;
+          total += seconds;
+        }
+        return total;
       },
       arrived: (id, target) => npcs.get(id)?.lot === target,
       // Arrive exactly when the board's remaining travel time runs out, even on a route changed mid-trip.
@@ -1064,6 +1091,7 @@ function createWorld(state, gameInput, options = {}) {
         if (![x, z, dx, dz].every(Number.isFinite) || lot && !plan.lots.has(lot) || seated && seated !== lot ||
             walk && (!plan.lots.has(walk.target) || !Array.isArray(walk.path) || walk.path.length < 2 ||
               !walk.path.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.z)) ||
+              walk.presentationLeft !== undefined && (!Number.isSafeInteger(walk.presentationLeft) || walk.presentationLeft <= 0 || walk.presentationLeft > HOUR) ||
               !(walk.length > 0 && walk.d >= 0 && walk.d <= walk.length))) fail("Invalid saved developer position");
         endWalk(n, r, false);
         Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, seated, walking: !!walk, target: walk?.target ?? null });

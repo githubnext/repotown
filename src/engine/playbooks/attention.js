@@ -26,7 +26,8 @@ import { commitAndPush } from "./git.js";
 import { calendarFor, inReviewWindow, nextBoundary, nextReviewBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
 import { developerProductivityMultiplier, retainDeveloperPractice } from "../developer-model.js";
 import { accountSupervision, supervisionDemand } from "./supervision.js";
-import { classifyJobPrimaryActivity, recordHumanWorkIntervals } from "./human-accounting.js";
+import { classifyJobPrimaryActivity, recordHumanWorkIntervals, recordPresentation, recordTransition } from "./human-accounting.js";
+import { requiresRoute, transitionPolicy, workIdentity, workTransition } from "./work-transition.js";
 import { canAdvanceHumanInterval } from "./resource-claims.js";
 import { accountReviewLedgerInterval } from "./review-ledger.js";
 
@@ -267,6 +268,7 @@ export function assignment(ctx, offer) {
     job.speed = job.assisted ? ctx.config.repair.agentSpeed : 40 + .6 * expertise(ctx, person, item) + .3 * offer.familiarity;
     if (offer.escalate) {
       item.repair.escalations++;
+      if (ctx.config.workTransition) job.escalate = true;
       job.left += ctx.config.repair.transferMinutes * 60;
     }
     assignFindings(job, item);
@@ -292,6 +294,7 @@ export function assignment(ctx, offer) {
   } else if (action === "chat") job.template = offer.template;
   else if (action === "code") plan(ctx, job);
   else if (action === "repair") startCoding(ctx, job, item);
+  if (agent && ctx.config.workTransition) beginTransition(ctx, job, null, "brief");
   return job;
 }
 
@@ -402,6 +405,7 @@ function agentPhase(ctx, job) {
     const profile = STEERING[developer(ctx.config, job.owner).proficiency];
     if (job.phase === "ask") job.response = { phase: personal.start };
     else job.left = profile[job.phase] * 60;
+    if (job.phase === "verify" && ctx.config.workTransition) beginTransition(ctx, job, null, "verify");
     if (job.steering) {
       job.steeringRequestedAt = ctx.now;
       const { supervisionLoad, saturated } = supervisionDemand(ctx, job.owner);
@@ -419,46 +423,55 @@ function agentPhase(ctx, job) {
 export const humanPhase = job => job.returning ? "traveling" : job.response?.phase ?? job.phase;
 export const travelLeft = job => job?.returning || (job && humanPhase(job) === "traveling" ? job.left : 0);
 
-const reviewTransit = (ctx, job) => job.action === "review" && ctx.reviewStudy?.transit;
-const remote = mode => mode === "remote" || mode === "coordination";
+export const coordinationLeft = job => job.waitingLeft || job.coordinationLeft || 0;
 
-// Zero still routes and arrives at the real lot. Remote reviews never displace the actor.
-export function travelToJob(ctx, job, host) {
-  const mode = reviewTransit(ctx, job);
-  if (remote(mode)) {
-    if (mode === "remote") ctx.reviewStudy.exposure?.("transit");
-    return 0;
+// Only the board owns the clocks. Retargeting a paused trip is not another handoff.
+export function beginTransition(ctx, job, host, cause, reroute = false) {
+  const { owner } = job;
+  const { mode } = transitionPolicy(ctx, job);
+  const target = destination(job);
+  let route = 0;
+  if (host && requiresRoute(ctx, job)) {
+    route = host.travel(owner, target, mode);
+    if (mode === "instant" && route) {
+      host.move(owner, route, route);
+      if (!host.arrived(owner, target)) route = false;
+    }
+  } else if (host && ctx.config.workTransition) host.present(owner, target);
+  const decision = workTransition(ctx, job, ctx.previousWork?.get(owner), cause, route);
+  if (!decision.eligible) return false;
+  if (!reroute) {
+    if (decision.exposure === "transit") ctx.reviewStudy.exposure?.("transit");
+    if (decision.waitingSeconds) job.waitingLeft = decision.waitingSeconds;
+    if (decision.coordinationSeconds) job.coordinationLeft = decision.coordinationSeconds;
+    if (ctx.previousWork) {
+      ctx.previousWork.set(owner, workIdentity(ctx, job));
+      recordTransition(ctx, job, decision);
+    }
   }
-  const travel = host.travel(job.owner, destination(job));
-  if (mode !== "zero" || !travel) return travel;
-  ctx.reviewStudy.exposure?.("transit");
-  host.move(job.owner, travel, travel);
-  return host.arrived(job.owner, destination(job)) ? 0 : false;
+  return decision.physicalSeconds;
 }
 
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
   if (job.action === "delegate" && ctx.portfolioLease && !ctx.portfolioLease.agentAvailable()) return;
-  if (job.parked || job.returning || job.left || (job.phase === "ci" && (job.ci.due == null || job.ci.due > ctx.now))) return;
+  if (job.parked || coordinationLeft(job) || job.returning || job.left || (job.phase === "ci" && (job.ci.due == null || job.ci.due > ctx.now))) return;
   if (!suspended(job) && (!host.capacity(job.owner) || ctx.minds.get(job.owner)?.until > ctx.now)) return;
   const task = job.response ?? job;
+  if (job.returnArrival) {
+    if (!host.arrived(job.owner, destination(job))) return "route unavailable";
+    delete job.returnArrival;
+  }
   if (task.phase === "preparing") {
     if (!onDutyFor(ctx, job.owner) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
-    if (reviewTransit(ctx, job) === "coordination" && !job.reviewCoordination) {
-      job.reviewCoordination = true;
-      job.left = 15 * 60;
-      ctx.reviewStudy.exposure?.("transit");
-      return;
-    }
-    if (job.reviewCoordination) delete job.reviewCoordination;
-    const travel = travelToJob(ctx, job, host);
+    const travel = beginTransition(ctx, job, host, job.response ? "response" : "assignment");
     if (travel === false) return "route unavailable";
     personal.step(task, "depart");
     job.left = travel;
-    if (travel) return;
+    if (travel || coordinationLeft(job)) return;
   }
   if (task.phase === "traveling") {
-    if (!remote(reviewTransit(ctx, job)) && !host.arrived(job.owner, destination(job))) return "route unavailable";
+    if (requiresRoute(ctx, job) && !host.arrived(job.owner, destination(job))) return "route unavailable";
     ctx.dirty = true;
     if (job.response) {
       personal.step(task, "answer");
@@ -507,6 +520,7 @@ function accountDuty(ctx, dt) {
 
 export function idle(ctx, end, host = null) {
   const dt = end - ctx.now;
+  if (ctx.previousWork && host) recordPresentation(ctx, host.advancePresentation(ctx.held, dt));
   recordHumanWorkIntervals(ctx, [], [], dt, host);
   accountReviewLedgerInterval(ctx, [], dt, host);
   accountDuty(ctx, dt);
@@ -540,7 +554,7 @@ export function observeScheduledHumanWork(active, projects, dt, ctx = null) {
     if (suspended(job)) continue;
     const travelSeconds = travelLeft(job) ? dt : 0;
     const activity = classifyJobPrimaryActivity(ctx, job);
-    const productiveSeconds = !travelSeconds && (!job.left || (job.action === "delegate" && job.phase === "edit")) ? dt : 0;
+    const productiveSeconds = !travelSeconds && !coordinationLeft(job) && (!job.left || (job.action === "delegate" && job.phase === "edit")) ? dt : 0;
     rows.push({
       id: job.owner,
       actorId: job.owner,
@@ -548,7 +562,7 @@ export function observeScheduledHumanWork(active, projects, dt, ctx = null) {
       seconds: dt,
       elapsedSeconds: dt,
       travelSeconds,
-      engineeringSeconds: dt - travelSeconds,
+      engineeringSeconds: coordinationLeft(job) ? 0 : dt - travelSeconds,
       occupation: "occupied",
       activity,
       allocatedFraction: 1,
@@ -572,6 +586,8 @@ export function interval(ctx, end, host) {
     [j.owner, j.recipient].every(id => !id || !ctx.org.actors.get(id).employed ||
       canAdvanceHumanInterval(ctx, id, host.capacity, { allowInvesting: true }))) : [];
   for (const j of projects) dt = Math.min(dt, j.left);
+  const arrival = ctx.meeting?.room?.arrival;
+  if (arrival > ctx.now) dt = Math.min(dt, arrival - ctx.now);
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
     if (job.action === "delegate" && ctx.portfolioLease && !ctx.portfolioLease.agentAvailable()) continue;
@@ -580,6 +596,11 @@ export function interval(ctx, end, host) {
       continue;
     }
     if (job.parked || !suspended(job) && (!canAdvanceHumanInterval(ctx, job.owner, host.capacity) || attention(ctx, job.owner) !== job)) continue;
+    if (coordinationLeft(job)) {
+      dt = Math.min(dt, coordinationLeft(job));
+      active.push(job);
+      continue;
+    }
     if (!job.returning && cognitive(job)) {
       const m = prepare(ctx, job);
       if (!m) { ctx.waiting.add(job.owner); continue; }
@@ -594,6 +615,7 @@ export function interval(ctx, end, host) {
     else dt = Math.min(dt, Math.ceil(job.units / workRate(ctx, job)));
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
+  if (ctx.previousWork) recordPresentation(ctx, host.advancePresentation(ctx.held, dt));
   recordHumanWorkIntervals(ctx, active, projects, dt, host);
   accountReviewLedgerInterval(ctx, active, dt, host);
   accountDuty(ctx, dt);
@@ -607,12 +629,16 @@ export function interval(ctx, end, host) {
   const m = ctx.meeting;
   if (m?.action === "dinner") {
     if (ctx.now >= m.room.leave - HOUR && ctx.now < m.room.leave) {
-      m.diners = m.diners.filter(id => ctx.held.has(id) && host.capacity(id) && host.arrived(id, CAFETERIA));
+      const physical = requiresRoute(ctx, m);
+      m.diners = m.diners.filter(id => ctx.held.has(id) && host.capacity(id) && (!physical || host.arrived(id, CAFETERIA)));
     }
   } else if (m) ctx.stats.meetingSeconds += dt * m.people.length;
   // Walks to and from the meeting room take place inside the meeting, so they never delay work.
   for (const [id, left] of Object.entries(walkers)) {
-    if (ctx.held.has(id)) host.move(id, dt, left);
+    if (ctx.held.has(id)) {
+      host.move(id, dt, left);
+      if (ctx.previousWork) recordPresentation(ctx, dt);
+    }
     if (left > dt) walkers[id] = left - dt;
     else delete walkers[id];
   }
@@ -628,6 +654,12 @@ export function interval(ctx, end, host) {
         clock.humanSeconds += human.engineeringSeconds;
         if (job.action === "repair") clock.reworkSeconds += human.engineeringSeconds;
       }
+    }
+    if (coordinationLeft(job)) {
+      const key = job.waitingLeft ? "waitingLeft" : "coordinationLeft";
+      job[key] -= dt;
+      if (!job[key]) delete job[key];
+      continue;
     }
     if (!travel && ctx.objective) accountChild(ctx, job, dt);
     if (job.action === "review" && !travel && cognitive(job) && sufficient(ctx, job)) {
@@ -646,7 +678,10 @@ export function interval(ctx, end, host) {
     if (travel) {
       ctx.stats.travelSeconds += dt;
       host.move(job.owner, dt, travel);
-      if (job.returning) job.returning -= dt;
+      if (job.returning) {
+        job.returning -= dt;
+        if (!job.returning && ctx.config.workTransition && transitionPolicy(ctx, job).mode === "physical") job.returnArrival = true;
+      }
       else job.left -= dt;
     } else if (cognitive(job) && !accumulate(ctx, job, dt)) {
       if (repair) repair.flowSeconds += dt;
