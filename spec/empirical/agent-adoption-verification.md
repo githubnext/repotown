@@ -122,9 +122,42 @@ the achieved sample and precision without a confirmatory claim. No
 favorable-result stopping is permitted.
 
 This declaration does not change the historical pilot, replication or
-archived measurements. The current workload only supports four days;
-longer horizons and independent intervention validation remain separate
-open requirements.
+archived measurements. Independent intervention validation remains open.
+
+### Exploratory horizon contract v1
+
+The default remains protocol 1's four calendar days, with exactly the same
+receipts. `horizon=seven-day-exploratory` opts the matched panel into a
+separate `agent-adoption-verification/horizon-exploratory-v1` contract.
+It preserves the original issue keys, skills, policies and random addresses;
+the first four days are a common prefix, not independent observations. It
+adds Friday's four keyed issues. Saturday and Sunday admit no issues and
+have no default staffed hours. The endpoint is Monday at 09:00, without
+draining work. The native merge history retains only a week, so this bounded
+window must not be extended without preserving earlier merge receipts.
+All eight arms must have the same
+full input tape within each seed; endogenous and review-ready panels cannot
+use this horizon. Keyed draws for identities created after dispatch can still
+diverge, so equal seeds do not make all subsequent events identical.
+
+Before execution, reserve synthetic seeds 920001 and 920002 for both horizons,
+all eight arms, default guarded policy, native implementation and defects,
+remote movement, review-only staffing, traditional CI and 15-minute perceived
+cost. Do not select arms or seeds based on results. Compare B−A and F−E
+clean merges and unfinished demand by seed and horizon; report arrivals,
+scheduled hours, pending verifications and censored defects as denominators
+and cutoff context. Each seed is one block: neither its eight cells nor
+the two common-prefix horizons are independent replicates. The two-seed
+panel is descriptive only, with no meaningful inference or stationarity
+claim. Cumulative counts have different exposure and are not rates; even
+per-hour rates and through-cutoff escape fractions have different cohort
+ages and right censoring. Neither horizon determines eventual outcomes or
+validates the model against empirical data.
+
+```
+./repotown studies run agent-adoption-verification --seeds 920001,920002 --jobs 2
+./repotown studies run agent-adoption-verification --seeds 920001,920002 --param horizon=seven-day-exploratory --jobs 2
+```
 
 * Intake matches assigned author, domain, maintenance priority, unique region
   and day. Tasks have no dependencies or extra size variation at release.

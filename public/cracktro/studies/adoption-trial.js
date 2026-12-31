@@ -1,7 +1,8 @@
 import { fingerprint, reviewPanel, verifyReviewInputs } from "../../engine/modules/convergence-workload.js";
 import { nativeRun } from "../../engine/modules/convergence-review.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
-import { protocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
+import { protocol, horizonProtocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
+import { availableSeconds, HOUR, WORK_START, DAY } from "../../engine/modules/playbooks/calendar.js";
 import { reinspectionHours, reviewExposure } from "../../engine/modules/adoption-exposure.js";
 import { run } from "./convergence-verification.js";
 import { prepareWorkload } from "./adoption-workload.js";
@@ -36,7 +37,8 @@ function prepare(seed, scenario, treatment) {
         overloadHours: sum(supervisors, a => a.supervision.overloadSeconds) / 3600,
         submissionsPerDay: observation.values.submissions / treatment.horizonDays,
         revisionsPerSubmission: ratio(revisions.length, observation.values.submissions),
-        lostAuthorCapacityHours: 4 * 8 * treatment.horizonDays - observation.values.scheduledAuthorHours,
+        lostAuthorCapacityHours: 4 * (availableSeconds(WORK_START + DAY * treatment.horizonDays, null) -
+          availableSeconds(WORK_START, null)) / HOUR - observation.values.scheduledAuthorHours,
         reinspectionHours: reinspectionHours(attempts),
         cleanUpperBound: observation.values.cleanMerges + observation.values.unfinishedDemand,
       };
@@ -102,6 +104,7 @@ export function adoptionObservation(seed, config) {
     delegations: row.values.delegations ?? null, generatedCandidates: row.values.generatedCandidates ?? null,
     matchedClaims: row.values.matchedImplementationClaims ?? null, matchedDefects: row.values.matchedDefectExposures ?? null,
   };
-  return { protocol, seed, arm: resolved.arm, requested: config, resolved, exercised,
+  return { protocol: resolved.panel === "matched" && resolved.horizonDays === 7 ? horizonProtocol : protocol,
+    seed, arm: resolved.arm, requested: config, resolved, exercised,
     workloadDigest: fingerprint(row.demand), populationDigest: fingerprint(row.population), ...row };
 }
