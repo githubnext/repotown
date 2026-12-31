@@ -93,3 +93,14 @@ test("a presentation walk reloads without changing service or random draws", () 
   assert.deepEqual(json(b), json(a));
   assert.equal(copy.random(), w.random());
 });
+
+test("ambient walking speed cannot advance the scenario random stream", () => {
+  const run = speed => {
+    const w = town.createWorld({ ...data, people: [{ ...data.people[0], script: "wander" }] },
+      { speed, seed: "ambient", simulation: { workTransition: { version: 1, mode: "remote" } } });
+    for (let i = 0; i < 600; i++) w.step();
+    assert.deepEqual(w.errors, []);
+    return w.random();
+  };
+  assert.equal(run(.1), run(20));
+});

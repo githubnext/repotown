@@ -1323,7 +1323,7 @@ export function reduceStudyResults(input) {
     arms: armSummaries,
     comparisons,
     scientificOutcome: outcome,
-    ...(templateId === "cross-model-convergence" && { convergence: convergenceReport(trials, seeds) }),
+    ...(templateId === "cross-model-convergence" && { convergence: convergenceReport(trials, seeds, measurementVersion) }),
     ...(templateId === "going-viral" && { gameplay: versionMismatchCount ? null : gradeStrategies(trials, armNames, seeds) }),
     ...(limitations.length ? { limitations } : {}),
     ...(factorialEffects ? { factorialEffects } : {}),

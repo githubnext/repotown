@@ -2,8 +2,10 @@ import town from "../../engine/modules/index.js";
 import { reviewReadiness } from "../../engine/modules/convergence-workload.js";
 import { attentionProbes, observeReviewerService } from "../../engine/modules/convergence-service.js";
 import { group } from "../../engine/modules/experiment-statistics.js";
+import { handoffs, spatialProtocol } from "../../engine/modules/convergence-spatial.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
 import { observeTownStudyCommon, secondsToHours } from "../../engine/modules/playbooks/study-observations.js";
+import { canonical } from "../../engine/modules/util.js";
 import { advanceTrust, aiTrustTown, arrivals, authors, trustObservation } from "./ai-trust-town.js";
 
 const days = 4;
@@ -118,15 +120,31 @@ function observe(world, demand) {
     inferenceCost: common.inferenceCost, totalExpenditureUsd: expenditure,
     expenditurePerCleanMergeUsd: ratio(expenditure, common.cleanMerges),
   };
+  if (state.config.workTransition) {
+    const { transitions, byActivity } = humanAccounting;
+    const { manualHours, exploratoryHours, maintenanceHours } = testing.organization.hours;
+    const outcomes = {
+      productiveHours: secondsToHours(humanAccounting.productiveSeconds),
+      travelHours: secondsToHours(byActivity.travel), coordinationHours: secondsToHours(byActivity.coordination),
+      contextReconstructionHours: hr.contextReconstructionHours, flowBreaks: stats.flowBreaks,
+      testingHours: secondsToHours(byActivity.testing), manualTestingHours: manualHours, exploratoryHours, maintenanceHours,
+      firstDiscoveries: quality.firstDiscoveries, totalConfirmations: quality.totalConfirmations,
+      detectionFraction: ratio(quality.firstDiscoveries, truth.introducedDefects),
+      escapeFraction: ratio(truth.escapedDefects, truth.introducedDefects),
+      issueLeadHours: ratio(secondsToHours(stats.issueLeadSeconds), stats.issuesDelivered),
+    };
+    return { effective, values, revisions, movement: { policy: state.config.workTransition, transitions, outcomes } };
+  }
   return { effective, values, revisions };
 }
 
-function run(seed, requested, options = null) {
+function run(seed, requested, options = null, workTransition = null) {
   const scenario = aiTrustTown(seed, requested);
   const matchedInputs = structuredClone(inputs(seed, scenario));
   const { data, game, playbooks } = scenario;
   const intendedReviewers = [...playbooks.find(p => p.manifest === "town.review").developers];
   game.simulation.runnerSlots = requested.runnerSlots;
+  if (workTransition) Object.assign(game.simulation, { workTransition });
   if (requested.specialist) {
     const person = game.simulation.developers.eli;
     person.skills = { api: person.skills.api };
@@ -151,6 +169,50 @@ function run(seed, requested, options = null) {
   const snapshot = finish && world.playbooks.snapshot();
   const service = finish?.(snapshot.humanAccounting, snapshot.reviewLedger);
   return { matchedInputs, requested, intendedReviewers, ...observation, service };
+}
+
+// Keep one exact assignment receipt per arm, not a copy of the full service
+// trace per treatment. All cells must match before discarding their receipts.
+export function adoptionTrial(seed, arm, endogenous) {
+  const { requested, matchedInputs, intendedReviewers, effective } = endogenous;
+  const receipt = { seed, arm, requested, matchedInputs, intendedReviewers, effective };
+  if (matchedInputs.seed !== seed || !["A", "B", "C", "D"].includes(arm) ||
+      effective.reviewEffort !== "verification" || effective.verificationMinutes !== 15)
+    throw new Error("Invalid adoption baseline");
+  function cell(mode, handoff = spatialProtocol.adoptionHandoffMinutes) {
+    const policy = { version: 1, mode, ...(mode === "coordination" && { minutes: { handoff } }) };
+    const { values, service, revisions, movement, ...actual } = run(seed, requested, {}, policy);
+    if (canonical({ seed, arm, ...actual }) !== canonical(receipt) || canonical(movement.policy) !== canonical(policy))
+      throw new Error("Unmatched adoption treatment");
+    const { organization: review, intervals, attempts } = service;
+    if (mode === "legacy" && (canonical(values) !== canonical(endogenous.values) ||
+        canonical(revisions) !== canonical(endogenous.revisions) || canonical(attempts) !== canonical(endogenous.service.attempts)))
+      throw new Error("Legacy adoption outcomes changed");
+    const inspections = intervals.filter(r => r.category === "inspection");
+    const inspected = new Set(inspections.map(r => canonical([r.repositoryId, r.requestKey, r.actorId])));
+    const effectiveImplementationHours = secondsToHours(movement.transitions.byAction.code?.serviceSeconds);
+    return {
+      seed, arm, policy: movement.policy, transitions: movement.transitions,
+      values: {
+        ...values, ...movement.outcomes,
+        reviewerIdleHours: secondsToHours(review.idleSeconds), reviewerOccupiedHours: secondsToHours(review.occupiedSeconds),
+        reviewerBlockedHours: secondsToHours(review.blockedSeconds), reviewAllocatedInspectionHours: secondsToHours(review.inspectionSeconds),
+        reviewDisagreementHours: secondsToHours(review.disagreementSeconds),
+        reviewPreparationHours: secondsToHours(review.preparationSeconds), reviewTransitHours: secondsToHours(review.travelSeconds),
+        reviewCoordinationHours: secondsToHours(review.coordinationSeconds), reviewRecoveryHours: secondsToHours(review.contextSeconds),
+        reviewResidualHours: secondsToHours(review.residualSeconds), unattributedIntervals: review.unattributedIntervals,
+        reviewInterruptions: attempts.reduce((n, a) => n + a.interruptions.length, 0),
+        fragmentation: ratio(inspections.length, inspected.size),
+        effectiveImplementationHours, effectiveImplementationHoursPerSubmission: ratio(effectiveImplementationHours, values.submissions),
+      },
+    };
+  }
+  const modes = { legacy: cell("legacy"), remote: cell("remote"), coordination: cell("coordination"), physical: cell("physical") };
+  // The 15-minute cell above is the shared center of the sensitivity grid.
+  const handoff = arm === "A" || arm === "B" ?
+    Object.fromEntries(handoffs.filter(m => m !== spatialProtocol.adoptionHandoffMinutes)
+      .map(minutes => [minutes, cell("coordination", minutes)])) : {};
+  return { receipt, modes, handoff };
 }
 
 export function verificationTrial(seed, arm) {

@@ -450,13 +450,15 @@ export function beginTransition(ctx, job, host, cause, reroute = false) {
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
   if (job.action === "delegate" && ctx.portfolioLease && !ctx.portfolioLease.agentAvailable()) return;
-  if (job.parked || coordinationLeft(job) || job.returning || job.left || (job.phase === "ci" && (job.ci.due == null || job.ci.due > ctx.now))) return;
-  if (!suspended(job) && (!host.capacity(job.owner) || ctx.minds.get(job.owner)?.until > ctx.now)) return;
-  const task = job.response ?? job;
+  if (job.parked || coordinationLeft(job) || job.returning) return;
   if (job.returnArrival) {
+    if (meeting(ctx, job.owner)) return;
     if (!host.arrived(job.owner, destination(job))) return "route unavailable";
     delete job.returnArrival;
   }
+  if (job.left || (job.phase === "ci" && (job.ci.due == null || job.ci.due > ctx.now))) return;
+  if (!suspended(job) && (!host.capacity(job.owner) || ctx.minds.get(job.owner)?.until > ctx.now)) return;
+  const task = job.response ?? job;
   if (task.phase === "preparing") {
     if (!onDutyFor(ctx, job.owner) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
     const travel = beginTransition(ctx, job, host, job.response ? "response" : "assignment");
