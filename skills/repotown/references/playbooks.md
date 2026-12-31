@@ -542,7 +542,7 @@ For a custom Developer Assistance Productivity study, set `"reviewEffort":
 "baseline"` in the relevant arm configuration; leave the original recipe
 unchanged when comparing it with a separately configured counterfactual.
 
-For [agent adoption and verification](../../../spec/empirical/agent-adoption-verification.md),
+In `./repotown studies describe agent-adoption-verification`,
 `"fixed"` prices either origin at `verificationMinutes` per size unit,
 `"matched"` samples by common task and revision, and `"risk-based"` doubles
 the fixed rate once for security, conflict or re-review. `"legacy"` aliases
