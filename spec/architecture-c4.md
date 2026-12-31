@@ -216,6 +216,8 @@ C4Component
     Component(playbooks_npc, "NPC Playbooks, StateByte & Cognition", "playbooks/*, playbooks/*.sb.json, cao.js, director.js", "Declarative NPC rules, executable StateByte machines, canonical human-interval accounting, resource-claim invariants, revision/obligation review ledger, defect/investigation/repair lifecycle conservation, bounded cognition budgets, adaptive campaign director, and CAO allocation.")
     Component(developer_model, "Longitudinal Developer Model", "developer-model.js, playbooks/organization.js, supervision.js, attention.js, human-accounting.js, study-observations.js, ai-trust.js, testing.js", "Opt-in role-attributed learning, confidence, observable-only belief updating and per-owner supervision. Steering competes for the conserved human clock; Studies H–J and K1–K2 observe reconciled town outcomes and score separate assessment replicas.")
     Component(scale_models, "Islands, Portfolio & Enterprise Models", "islands.js, portfolio*.js, ecosystem/*, enterprise*.js, software/*", "Multi-repository cargo islands, shared staffing/runner coordinators, supply-chain security incidents, functional enterprises, and software dependency graphs.")
+    Component(accounting, "Economic and asset observations", "economic-accounting.js, automation-lifecycle.js", "Projects domain receipts, resolves outstanding claims, values service and describes deployed revisions. No scheduler or second wallet.")
+    Component(workshop, "Automation Workshop", "gameplay-definition.js, gameplay.js, automation-economics.js, gameplay-delivery.js", "Game policy selects objectives and interventions. Portfolio execution supplies service, reduced quality evidence and market outcomes.")
     Component(webgl_render, "Isometric WebGL Renderer & Shaders", "render/*, cinematography.js, mosaic.js, weather.js, sound.js", "Procedural isometric meshes, Primer-aligned palettes, X-ray factory shaders, episode road overlays, split-screen camera mosaics, and WebAudio.")
     Component(ui_contribs, "Primer UI, Dashboards & Contributes", "ui/*, levels.contributes.json, mastery.contributes.json, editor.js", "Accessible dialogs, TownSignal dashboards, Planetarium extension validator, tutorial/campaign levels, and keyboard/gamepad navigation.")
     Component(sub_engines, "TownByte, CardGames & SOC 2", "townbyte/*, cards/*, soc2.js, otel*.js", "Playable PR mini-game VM & PromptByte table, RuleByte turn-based card games, local SOC 2 control checker, and simulated OTel collector.")
@@ -233,6 +235,13 @@ C4Component
   Rel(playbooks_npc, developer_model, "Integrates live session demand, completed activity and observable feedback")
   Rel(developer_model, gh_domain, "Changes effort and reliance without reading latent check causes")
   Rel(scale_models, gh_domain, "Coordinates cross-repo dependencies, runners, and incidents")
+  Rel(gh_domain, accounting, "Identifies Actions service and wallet charges by attempt")
+  Rel(playbooks_npc, accounting, "Projects occupied intervals, payroll and CAO grants")
+  Rel(domain_models, accounting, "Attributes testing estimates without billing labor twice")
+  Rel(scale_models, accounting, "Projects paid service, commitments, allocations and observed asset state")
+  Rel(workshop, scale_models, "Submits work and consumes scheduled outcomes")
+  Rel(workshop, accounting, "Values paid slots and reports noncash return separately")
+  Rel(clover_ui, workshop, "Reads the same replay as browser, CLI and MCP")
   Rel(mount_api, webgl_render, "Projects world state into 60fps WebGL frames")
   Rel(mount_api, ui_contribs, "Binds HUD, dialogs, layers, and declarative extensions")
   Rel(ui_contribs, sub_engines, "Hosts TownByte PR previews, Planetarium card tables, and SOC 2 panels")
@@ -400,6 +409,13 @@ classDiagram
 
 - **`RunLifecycleState` (`src/studies/store.mjs`):** `"planned" | "queued" | "running" | "checkpointed" | "paused" | "completed" | "cancelled" | "interrupted" | "failed"`
 - **`ScientificDecision` (`src/studies/semantics.mjs`, `src/engine/study-semantics.js`):** `"supported" | "rejected" | "inconclusive" | "insufficient-evidence" | "abstain"`
+
+An economic transaction belongs to one simulation. Reservation, commitment
+and one terminal outcome (settlement or release) share its ID. The owner
+persists the claim, not the reporting surface. For example, restore Actions
+first, then reconnect CAO by run, dispatch, campaign and repository. Never
+add a cumulative cutoff to the event stream it summarizes. See the
+[ownership and measurement boundaries](modeling-inventory.md#phase-2e-economic-and-gameplay-reconciliation).
 
 ### 4.2 Dynamic View — Cross-Surface Study Execution & Verification
 

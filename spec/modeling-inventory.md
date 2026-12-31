@@ -28,11 +28,12 @@ characterized; this inventory does not create a second parameter registry.
 | Defects, tests, evidence and repair | `src/engine/defect-identity.js`, `src/engine/testing-model.js`, `src/engine/testing-validation.js`, `playbooks/testing.js`, `quality.js`, `repairs.js`; `spec/empirical/testing-effectiveness.md`, `spec/repair-research.md` | `defect-identity.js` owns canonical `DefectIdentity` and keyed native-to-testing resolution (with zero positional joins); `testing.js` and `quality.js` conserve orthogonal 7-dimension defect lifecycles, structured `DetectionEvidence`, `InvestigationRecord` and `RepairAttempt` causal lineage, and strict observable-vs-latent epistemic separation while keeping security advisories and technical debt distinct. |
 | Software architecture impact | `src/engine/playbooks/architecture.js`, `src/engine/software/`; `spec/empirical/architecture-networks.md` | Architecture owns component graphs and change impact, not repository entities or general defect truth. |
 | Actions and imported workloads | `src/engine/workflow.js`, `src/engine/action-resources.js`, `src/studies/workload.mjs`; `spec/empirical/actions.md` | Actions execution and provisioning share service-model precedence; provisioning uses a mean while execution may sample. Imported fixed service times and endogenous agent work are different interventions; source provenance and exclusions must remain explicit. |
-| Agent sessions and inference | Playbook session and supervision state; Actions and portfolio models | Separate human steering, agent execution, runner service, inference and calendar time. Their present accounting is distributed; common transaction identity is not yet established. |
-| Economic transactions | Testing ledger, portfolio and enterprise accounting; `spec/empirical/testing-effectiveness.md`, `campaign-portfolio.md`, `enterprise.md` | Keep physical quantities, game units, valuations and counterfactual avoided costs distinct. Portfolio credit/runner valuation is not interchangeable with enterprise payroll or testing engineering estimates. No cross-ledger sum is justified without a reconciliation contract. Testing break-even v1 checks charge ticks only; v2 also detects crossings between charges. Both distribute the final avoided benefit retrospectively across the horizon, not as observed savings; the Study protocol preserves the version for replay. |
+| Agent sessions and inference | Playbook session and supervision state; `workflow.js`, `action-runtime.js`, `economy.js` | Sessions own agent activity; supervision occupies human intervals. Actions owns runner execution. The wallet records charged inference separately from runner service, even on failure. |
+| Economic transactions | `src/engine/economic-accounting.js`; domain journals and claims | Shared identity, lifecycle, quantities and valuation. Preserve currencies and estimate boundaries. Testing break-even v1 checks charge ticks only; v2 also detects crossings between charges. Both distribute final avoided benefit retrospectively, not as observed savings. |
+| Automation operations | `src/engine/automation-lifecycle.js`, `automation-economics.js`, `centralization.js`; Actions, workflows and campaigns | Share deployed-revision availability and lifecycle observations. The host owns transitions, installation, rollout, permissions, reliability, repair and retirement. |
 | Enterprise allocation | `src/engine/enterprise.js`, `enterprise-management.js`, `campaign-portfolio.js`, `enterprise-twin.js` | The organization model and digital twin are different models. Campaign portfolio and twin use the CAO coordinator; the twin uses reconstructed state and sampled outcomes, not full individual town execution. |
 | Trial execution and observation | `public/cracktro/sim.js`, `src/studies/`, `src/engine/playbooks/study-observations.js`, `src/engine/enterprise-measurement.js`, `public/study-metrics.js` | CracktroSim executes trials; Studies owns persistent lifecycle and provenance. `study-observations.js` centralizes town study projections, unit conversions, cognitive participation and operator diagnostics; `public/study-metrics.js` and `src/studies/semantics.mjs` attach stable metric IDs, units, populations, intervals, missing-data rules, versions, source mechanisms and scoped limitations. |
-| Gameplay and presentation | `src/engine/gameplay.js`, `src/engine/clover-studies.js`; `spec/empirical/going-viral.md` | Going Viral composes the Automation Tax model; its native quality and production boards do not run inside that portfolio. A live slide town and a study worker are separate even when seeded alike. |
+| Gameplay and presentation | `src/engine/gameplay-definition.js`, `gameplay.js`, `gameplay-graders.js`; `spec/empirical/going-viral.md` | Game definitions own objectives, difficulty, progression, crisis scheduling, feedback and acceptance. All three games compose the same portfolio, automation and reduced delivery models. A live slide town and a study worker are separate even when seeded alike. |
 
 ### Mechanism contracts to characterize
 
@@ -97,7 +98,7 @@ catalogs and their linked ODD documents, not this table, own the assumptions.
 | Developer human, review, steering and reconstruction hours | Scheduler seconds converted to hours, accumulated through the town cutoff | Review, steering and reconstruction are subsets of human time; adding these to total human hours double-counts them. |
 | Developer agent hours and inference cost | Machine activity time and separately valued token consumption | These are not human labor or necessarily Actions runner service; concurrent elapsed times cannot simply be summed. |
 | Developer capabilities and recognition | Latent profile dimensions and conditional recognition after a defect is triggered and observed | Capability is not an observed test score. The testing ODD owns the trigger and oracle conditions; verification is not a second independent defect. |
-| Testing costs and avoided incidents | Manual and automated lifecycle cost ledger and modeled counterfactual incident value | Avoided incident value is not expenditure. Engineering charges retain valued amounts and charge IDs, not labor quantities or scheduler transaction identities; explicit reconciliation is required before combining them with observed developer hours. |
+| Testing costs and avoided incidents | Manual and automated lifecycle cost ledger and modeled counterfactual incident value | Retained engineering estimates can identify hours, wage value and opportunity uplift. They do not establish scheduler occupation. Avoided incident value is not expenditure or revenue. |
 | Enterprise review queue | Event-based occupancy over declared intervals and cutoffs | A time-weighted queue, a terminal snapshot, and a per-pull wait measure different populations and horizons. |
 
 Testing-ledger conservation covers its category amounts and charge timeline.
@@ -628,6 +629,109 @@ Neither indicates detector sensitivity without accounting for introduced
 defects, exposure and censoring. The [service protocol](empirical/cross-model-convergence.md#phase-2d1-reviewer-service-protocol)
 describes the evidence, controls, held-out design and unsupported endpoints.
 
+### Phase 2E: economic and gameplay reconciliation
+
+**One posting, multiple views.** Use `transaction` and `reconcileEconomics`
+over one simulation. Source, category, simulation clock and time accompany a
+stable tuple ID. Keep organization, repository, actor, automation, work,
+attempt and incident links when the source observes them. An unpriced unit
+is not a missing payment. Human hours, runner-hours, credits, tokens, reserved
+capacity and estimated hours stay distinct. Cash expenditure, revenue, labor
+value, other estimates, opportunity cost, avoided cost and counterfactual
+benefit do not offset one another. Compare monetary totals by currency.
+
+An ID can move from reserved to committed to settled or released; immediate
+service can settle directly. Repeated delivery does not spend twice.
+Unsettled quantities remain outstanding, not consumed. CAO saves the grant
+and rejoins the separately restored Actions attempt; a cancellation before
+start releases it. Testing reuses its durable entry IDs. A cutoff projection
+of native intervals/payroll or fiscal periods is **not** an event stream:
+use one cutoff, or difference successive totals. Do not add it to its own
+underlying events. No universal append-only journal or execution engine was
+introduced.
+
+| Audited overlap | Resolution and boundary |
+| --- | --- |
+| Native payroll, portfolio service and fiscal costs | Native occupation comes from human intervals and pay from the board. Portfolio slots carry actual payroll; fiscal employment is paid by period, so hourly allocations are labor value only. Center commitments are independent of Workshop pay-as-served demand. |
+| Actions, workflow, CAO, campaign and twin | Native runner seconds convert to hours; portfolio CI slots already represent hours. CAO decisions and wallet settlements share a dispatch ID. Campaign allocations price credits without reposting them. The twin reports sampled service, not the rounded admission quote as additional consumption. |
+| Automation investment and return | Price paid implementation, supervision, verification, operation and maintenance once. Gross substituted hours less actual human hours gives released capacity; valued gross less cost gives net labor value. Divide by positive cost for ROI. Payback requires useful work and nonnegative net value. Open debt is not paid upkeep. No matched realized cash saving means `null`, not revenue. |
+| Actions definitions, agentic workflows, Workshop and central assets | Project ID, owner, repository, revision, dependencies, obligations, debt and operational observations where known. Status is proposed, under-development, under-verification, shadow, canary, active, degraded, suspended, under-repair or retired. An older head can still serve during repair. Workflow authorization, fault and version gates still apply. |
+| Native quality and reduced delivery | [Two profiles](empirical/going-viral.md) share defect identity, confirmation, repair and verification lineage. A production repair links to its incident. A red main branch, a failed deployment and an unavailable service are different observations. Reduced revisions retain conditional sampling, not native NPC or test-oracle simulation. |
+| Gameplay Studies | Reuse Study definitions and arm selection, scenario grouping, statistics, workers, seed order, optimization and provenance. Game-specific policies, human trace validation, graders and gates stay explicit. Browser, CLI, MCP and Clover consume the same Workshop result. |
+
+**Measured scorecard.** Base `ddfa77f` (#625) vs `45614d6` on Node 26.15.1.
+Counts are for the named consumers, not estimates of all repository code.
+“Not observable” means no corresponding common receipt or matched panel,
+not a zero baseline.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Independent Workshop accounting paths (simulation pricing plus game-side spend calculation) | 2 | 1 simulation projection |
+| Service pricing sites (game close, campaign cost, central charge) | 3 | 1 shared formula |
+| Net labor valuation sites (aggregate, asset, central total, team) | 4 | 1 shared formula, explicit loss/overhead |
+| Duplicated central eligibility/execution readiness predicates | 2 | 1 |
+| Generic Study arm selection blocks | 4 | 1 |
+| Workshop receipt rows / unattributed / duplicate IDs | Not observable | 25,687 / 0 / 0 |
+| Extra charges when each receipt is delivered twice | Not observable | 0 |
+| Max absolute residual: human hours / runner-hours / credits | Not observable | 0 / 0 / 3.56e-15 or less |
+| Max absolute residual: spending / sales (USD) | Not observable | 0 / 0 |
+| Linked confirmed delivery findings | Not observable | 118 |
+| Unexplained divergence / implementation defect | No economic panel | 0 / 0 of 176 comparisons |
+| Production lines removed / added (`git diff --shortstat ddfa77f 45614d6 -- src public`) | — | 203 / 862 |
+
+Removed the separate game settlement, campaign `costOf`, duplicate CAO
+spending counter, wage inference from actor names, local grader arithmetic,
+game-specific entry lookup and repeated selectors **inline**. No entire
+module was superseded: each host still implements distinct behavior.
+
+Three sequential processes per revision; median [min–max]. Native:
+`npm run --silent perf -- --seed 42 --repos 10 --clients 2 --rounds 100`,
+20 replicas, 10 warmups, 2,000 transactions over 10,000 simulated ms.
+Reduced: warm `replayWorkshop` once per game at seed 7, then retain all
+18 human no-intervention replays to week 16 (seeds 7, 19, 23, 31, 43, 53
+in order, each Going Viral, From Zero, Automation Overload). Measure before
+serializing reports and folding doubled transaction lists. Size is UTF-8
+JSON bytes; fiscal example seed 7 at 32 slots, CAO uses the in-flight
+restore fixture in `test/cao.test.mjs` after 10 runner seconds.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Native round p50 ms | 10.255 [10.216–10.848] | 10.233 [10.176–10.391] |
+| Native round p95 ms | 12.500 [12.216–13.588] | 12.843 [12.754–15.045] |
+| Native wall ms | 1,044 [1,029–1,110] | 1,049 [1,017–1,051] |
+| Native peak RSS KiB | 214,032 [207,800–214,488] | 208,180 [207,776–212,284] |
+| Reduced wall ms | 1,640 [1,639–1,758] | 1,677 [1,647–1,690] |
+| Reduced peak RSS KiB | 199,800 [199,260–200,536] | 202,124 [200,044–204,352] |
+| Workshop reports, median / total bytes | 60,644 / 1,256,608 | 70,597.5 / 1,533,776 |
+| Fiscal / Actions snapshot bytes | 75,168 / 2,916 | 76,681 / 2,916 |
+| CAO summary / durable save bytes | 450 / unavailable | 783 / 1,537 |
+
+The largest repeatable cost is retained report evidence (+22% total).
+Wall-time ranges overlap; these small local samples do not establish a
+speedup or a performance guarantee.
+
+**Replay controls.** Fresh matched runs against `ddfa77f` during Phase 2E
+used `./repotown studies run ID --jobs 2`. Compare persisted rows sorted by
+arm and seed, including config, position and state; remove only newly added
+`economics` and `fixed.models.native.accounting` from convergence evidence.
+All 13 definition hashes matched and **0 of 1,692** historical rows differed:
+
+* v3 Going Viral (54), automation break-even (54), strategic diversity (96)
+  and [established transfer](empirical/automation-gameplay.md#held-out-strategy-diversity)
+  (48, eight Seasonal/Surge arms, 800 customers, seeds 2011, 2017, 2027,
+  2029, 2039, 2053).
+* v1 [cross-model convergence](empirical/cross-model-convergence.md#phase-2e-conditional-economic-service-replay)
+  including reviewer decomposition (32), Enterprise Campaign Surge (1,024).
+* Testing A–G (384): strategy, saturation, flakiness, independence,
+  maturity and adaptive allocation v1; automation ROI v2.
+
+These are revision comparisons, not original archive files. Separately,
+the Study H worker matched both [Verification Paradox](empirical/verification-paradox.md)
+bundles at the archived cutoffs and versions. The independent [offline CAO
+export](empirical/actions.md) at `4a2f286e8fe306aa959054086a99cd3d52702c9a`
+matched SHA-256 `d0dc79f4aab396f360d801358e1bce21745e0ca12c9e1a4929a4a521081c754b`.
+No gameplay retuning, historical metric rewrite or behavioral correction.
+
 ### Tracked follow-up consolidation sequence
 
 | Increment | Scope | Priority | Status |
@@ -638,7 +742,7 @@ describes the evidence, controls, held-out design and unsupported endpoints.
 | **2C.10** | Quality evidence hardening | P0 | Merged ([#619](https://github.com/githubnext/repotown/pull/619)) |
 | **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Matched review service; upstream and quality transfer unresolved |
 | **2D.1** | Reviewer occupation, inspection and verification | P0 | Attributed fixed replay; structural sensitivity only, no calibration |
-| **2E** | Economic transaction reconciliation and durable reservations | P1 | Planned |
+| **2E** | Economic transactions, durable reservations and gameplay | P1 | Shared receipts and conditional service comparisons; no claim of forecast equivalence |
 | **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |
 | **2G** | Scientific limitation propagation and model comparability | P1 | Planned |
 | **2H** | Remaining duplicate implementation removal | P1 | Planned |

@@ -109,11 +109,19 @@ runner; its independent reviewer checked authority, and the product ticket
 did not request a deployment. Workflow reliability measured the fraction of
 settled automation runs that did not fail, **not** product availability.
 
-The [delivery ledger](../../src/engine/gameplay-delivery.js) connects just
-this game to the [portfolio scheduler](../../src/engine/portfolio.js) and
+The [delivery ledger](../../src/engine/gameplay-delivery.js) connects Going
+Viral, From Zero and Automation Overload to the [portfolio scheduler](../../src/engine/portfolio.js) and
 [Actions runtime](../../src/engine/portfolio-actions.js). It does not add a
 second defect lottery to native towns, architecture plans or the standalone
 Automation Tax. All `scenario.quality` inputs below are synthetic assumptions.
+
+The [automation model](automation-economics.md) settles sales for available
+hours and pays for actual portfolio service. The Workshop reads `economics`
+at the same weekly close in the browser, CLI, MCP and Clover. Asset costs
+allocate those payments; they are not additional spend. The best remaining
+one-week delay estimate and manual work avoided are noncash observations.
+The games set opportunities, objectives, crises and grades, not tariffs
+outside their configured scenario or new quality rules for native towns.
 
 **Quality fidelity.** `deliveryQualityProfiles` distinguishes the
 `gameplay-reduced` profile on delivery events from `native-town`. They share

@@ -164,6 +164,13 @@ never invoke GitHub.
 
 ## Details and TRACE
 
+**Accounting.** `enterpriseTrial` can stream service through `input.receipt`.
+The CAO admission quote uses integer millicredits. Report the linked worker's
+sampled credits, tokens and runner-hours, **not** that rounded quote as a
+second consumption. Control overhead and reviewer verification are separate.
+These are reconstructed exposures, not native invoices or observations of
+individual human supervision.
+
 **Calibration.** The last seven complete UTC days ending strictly before the
 origin must lie within one policy epoch. Use the existing pattern objectives,
 history matching and ABC-SMC over bounded discrete exposure and price

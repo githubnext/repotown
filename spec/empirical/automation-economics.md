@@ -74,9 +74,11 @@ empirical estimates. Seed/week keys generate arrivals, product sizes and
 external changes independently of policy. A release digest loses most of its
 demand at midyear. The default weekly release and repository-change
 probabilities are 16% and 12%. The standard agent run sampler supplies
-stochastic failure and inference credits. Use `node scripts/study.mjs run
-automation-economics --jobs 2` after `npm run build`. Run
-`node scripts/automation-economics.mjs` for the paired sensitivity analysis.
+stochastic failure and inference credits. Inspect `./repotown studies
+describe automation-economics` and run `./repotown studies run
+automation-economics --jobs 2`. Compare paired policies with
+`./repotown studies compare RUN_ID --arm-a A --arm-b B` using the declared
+arm names.
 
 **Submodels.** Dependency releases affect only older pins. Restructuring,
 permissions, handoffs, documentation, changed requirements, instruction
@@ -91,12 +93,21 @@ Failed or rejected outputs reduce confidence using the existing trust update.
 Reusable callers share a weekly upstream failure draw. A performance
 regression consumes longer leases. These are assumptions, not diagnoses.
 
+The [economic contract](../../src/engine/economic-accounting.js) prices
+portfolio service. Implementation includes design, validation and deployment;
+operations include supervision, verification and inference. Maintenance
+is paid service; open technical debt is not a payment. Asset status describes
+the revision under development separately from the last operational head.
+Retirement stops new work, not billing for service already consumed.
+
 Each paid human slot costs $60. Each runner slot costs $2 by default, and
 100 AI credits cost $1. Attribute existing service receipts once to the
 beneficiary, including failed work. Do not add a second payroll, runner or
 inference bill. Gross hours are manual effort plus one review per accepted
 duty. Net hours subtract all automation human hours; dollar savings subtract
-ownership cost from gross labor value. A failed or rejected operation
+ownership cost from gross labor value. ROI divides this net value by positive
+ownership cost. Neither released capacity nor hypothetical avoided wages are
+sales or realized savings. A failed or rejected operation
 requires a paid recovery handoff; redoing the original duty manually is
 ordinary labor, not another automation charge. First break-even is the first week
 with useful work and nonnegative savings. Reliability is nonfailed runs per

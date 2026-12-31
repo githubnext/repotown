@@ -364,18 +364,13 @@ benefit, not expenditure; ledger engineering estimates are not automatically
 additional to observed human labor. Quality and testing share discovery-ledger
 increments, but retain their distinct evidence and detection transitions.
 
-The ledger stores per-category valued totals and charge IDs, not the labor-hour
-quantity behind each engineering charge. The testing simulation separately
-reports modeled workload-hour totals, while developer studies observe scheduler
-time; these aggregates have no shared charge identity or transaction-level
-mapping. Therefore they cannot currently be reconciled or added without
-double-counting risk. A causal reconciliation needs, at minimum, a shared
-transaction/charge ID, the associated activity and actor, its labor quantity
-and time interval, overlap/partition rules, and a common simulation horizon
-and version. Combining valuations additionally needs an explicit rate policy
-for labor and non-labor entries. Until those inputs exist, report hours and
-ledger costs separately; do not infer missing hours from cost totals or add
-ledger estimates to observed hours.
+`transactions(repository)` projects retained attributions using repository
+and entry ID. Engineering estimates with quantities retain estimated hours,
+labor value and the separate opportunity uplift. Other valuations remain
+estimated costs, not invoice postings. Archived category totals and dedupe
+IDs do not recover missing detail. Never infer hours from a dollar amount,
+add the projection back to its ledger, or combine it with payroll: matching
+a defect or check does not establish a disjoint human interval.
 
 The testing Study's `humanWorkloadHours` is modeled allocation, not scheduler
 observation. Its ledger IDs sometimes encode a revision or asset, while some
