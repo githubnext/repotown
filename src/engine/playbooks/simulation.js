@@ -42,7 +42,7 @@ import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus,
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { closeReviewRequests, createReviewLedger, recordReviewEvent, recordReviewLifecycle, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot, supersedeReviewRequests, syncReviewRequestRequirements } from "./review-ledger.js";
-import { createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, recordTransition, restoreHumanAccounting } from "./human-accounting.js";
+import { cancelTransition, createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, recordTransition, restoreHumanAccounting } from "./human-accounting.js";
 import { canAdvanceHumanInterval, evaluateHumanAvailability, pausedHumanReason, releasePayrollClaim, reservePayrollClaim } from "./resource-claims.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
 import { createArchitecture } from "../software/graph.js";
@@ -1033,6 +1033,7 @@ export function createPlaybooks(host, saved) {
     if (ctx.previousWork) for (const id of ctx.previousWork.keys()) if (!people.has(id)) ctx.previousWork.delete(id);
     for (const id of ctx.minds.keys()) if (!people.has(id)) {
       const m = ctx.minds.get(id);
+      if (m.incidentResponse) cancelTransition(ctx.humanAccounting, m.incidentResponse);
       for (const job of [m, ...m.pending]) if (job.securityWork != null) ctx.finishReview(job.securityWork, false);
       ctx.minds.delete(id);
       ctx.waiting.delete(id);
@@ -2336,8 +2337,7 @@ export function createPlaybooks(host, saved) {
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, reviewEligibility, snapshot, delivery, save, room,
     observeReviewerStudy(options) {
       requireEditor();
-      // The world host sets study to false for replicas, historical and hosted towns.
-      if (host.history || host.model.host || host.study === false) fail("Reviewer studies require a local synthetic town");
+      if (!host.scientific) fail("Reviewer studies require scientific mode in a local synthetic town");
       if (!options || typeof options !== "object" || Array.isArray(options)) fail("Expected reviewer study options");
       if (options.transit != null && !["zero", "remote", "coordination"].includes(options.transit))
         fail("Invalid review transit treatment");

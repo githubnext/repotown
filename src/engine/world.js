@@ -114,6 +114,7 @@ function randomSources({ repo, name }, configured, saved = null) {
  * options.live follows a real repository; options.replay follows a historical log. People still walk, but nothing is simulated
  * and the simulation's write actions throw (see createRunner). options.lots restores saved lot positions (see lotsOf):
  * { [id]: { bx, bz, slot } }; a lot that is taken, pinned or terrain is ignored and the building is zoned as usual.
+ * options.scientific authorizes Study treatments on a local synthetic board. A game or save cannot opt itself in.
  */
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
@@ -121,7 +122,6 @@ function createWorld(state, gameInput, options = {}) {
   const observed = options.live || options.replay;
   const simulateChanges = !observed && !options.history;
   const simulation = options.playbookState?.config ? settings(options.playbookState.config) : game.simulation;
-  const independentWalks = ["remote", "coordination", "hybrid", "instant"].includes(simulation.workTransition?.mode);
   const queued = simulateChanges && !!simulation.mergeQueue;
   const pooled = simulateChanges && !!simulation.runnerSlots;
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
@@ -138,6 +138,12 @@ function createWorld(state, gameInput, options = {}) {
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
   const simulated = !observed && (options.replicated ? options.playbooks === true : options.playbooks !== false) &&
     game.features.people && game.features.pulls;
+  const scientific = options.scientific === true;
+  if (scientific && (!simulated || !simulateChanges || options.replicated || model.host || !game.features.npcEditor))
+    fail("Scientific mode requires a local synthetic playbook board");
+  if (!scientific && (game.simulation.workTransition || simulation.workTransition))
+    fail("Work transition policies require scientific mode");
+  const independentWalks = scientific && ["remote", "coordination", "hybrid", "instant"].includes(simulation.workTransition?.mode);
   if (queued && !simulated) fail("Merge queue requires an authoritative playbook board");
   if (options.cognition && (!simulated || !simulateChanges || options.replicated || model.host || options[STUDY]))
     fail("NPC cognition requires a local synthetic playbook board");
@@ -618,6 +624,7 @@ function createWorld(state, gameInput, options = {}) {
   let landing = null;
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
+    if (scientific && next.host) fail("Scientific mode requires a local synthetic playbook board");
     if (queued) validateTree(next);
     if (simulateChanges) {
       const checks = workflows.actions.pullChanges(model, next);
@@ -1025,6 +1032,7 @@ function createWorld(state, gameInput, options = {}) {
       cognition: options.cognition,
       skills: options.experimentalSkills,
       intelligence: options.replicated ? options.intelligence : null,
+      scientific,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) + frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
@@ -1093,7 +1101,7 @@ function createWorld(state, gameInput, options = {}) {
         if (![x, z, dx, dz].every(Number.isFinite) || lot && !plan.lots.has(lot) || seated && seated !== lot ||
             walk && (!plan.lots.has(walk.target) || !Array.isArray(walk.path) || walk.path.length < 2 ||
               !walk.path.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.z)) ||
-              walk.presentationLeft !== undefined && (!Number.isSafeInteger(walk.presentationLeft) || walk.presentationLeft <= 0 || walk.presentationLeft > HOUR) ||
+              walk.presentationLeft !== undefined && (!independentWalks || !Number.isSafeInteger(walk.presentationLeft) || walk.presentationLeft <= 0 || walk.presentationLeft > HOUR) ||
               !(walk.length > 0 && walk.d >= 0 && walk.d <= walk.length))) fail("Invalid saved developer position");
         endWalk(n, r, false);
         Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, seated, walking: !!walk, target: walk?.target ?? null });

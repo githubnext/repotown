@@ -1065,8 +1065,13 @@ sensitive, including their entity, actor, policy and model identifiers.
 
 ### Work transitions
 
-Omit `game.simulation.workTransition` to keep the original board clock and
-save shape. To compare explicit policies on the same workload, for example:
+Gameplay uses the original travel clock, routes, arrivals and save shape.
+Only a local synthetic Study can select `game.simulation.workTransition` or
+install `observeReviewerStudy`. Create the world with
+`RepoTown.createWorld(data, game, { scientific: true })` and opt in again
+when restoring it. A game, playbook or save cannot enable scientific mode.
+To render a Study, pass that world to `RepoTown.view(el, null, { world })`.
+For example, to compare explicit policies on the same workload:
 
 ```json
 {

@@ -187,6 +187,11 @@ the baseline; `scripts.js` names are distinct from same-named playbooks.
 
 ## After: transition schema 1
 
+Gameplay retains physical travel, including route failures and time spent
+walking. Only local synthetic worlds created with `{ scientific: true }`
+can run the policies below or the historical reviewer treatments. Views may
+draw those worlds but cannot enable decoupling through game or save data.
+
 The unit below is a **native playbook** activity, not a claim that every
 activity has a path. Y = ordinary nonempty legacy route, N = no own
 movement charge, I = inherits a parent or shared capacity, M = conditional.

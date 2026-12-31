@@ -575,13 +575,17 @@ export function recordHumanBoardBlocker(ledger, actorId, reason) {
   else delete ledger.lastBlockers[actorId];
 }
 
-export function recordCancelledHumanWork(ledger, job) {
-  if (!ledger || !job?.owner) return;
+export function cancelTransition(ledger, job) {
   if (ledger.pendingTransitions) {
     interruptTransition(ledger, job);
     delete ledger.pendingTransitions[transitionKey(job)];
     if (!Object.keys(ledger.pendingTransitions).length) delete ledger.pendingTransitions;
   }
+}
+
+export function recordCancelledHumanWork(ledger, job) {
+  if (!ledger || !job?.owner) return;
+  cancelTransition(ledger, job);
   const cancelledSeconds = Math.max(0, Number(job.productiveSeconds) || 0);
   const actor = actorRow(ledger, job.owner);
   actor.cancelledJobs++;

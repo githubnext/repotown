@@ -16,7 +16,7 @@ const setup = (mode, extra = {}, simulation = {}) => {
     setupMinutes: 0, manualMinutes: 0, focusMinutes: 1, meetings: [],
     ...(mode && { workTransition: { version: 1, mode, ...extra } }), ...simulation,
   } };
-  const w = town.createWorld(data, game);
+  const w = town.createWorld(data, game, { scientific: !!mode });
   w.playbooks.enable(book, ["eli"]);
   return w;
 };
@@ -28,7 +28,31 @@ function step(w, minutes) {
   if (w.game.simulation.workTransition) assert.equal(snapshot.humanAccounting.transitions.unattributedSeconds, 0);
   return snapshot;
 }
-const resume = (save, game) => town.createWorld(save.data, game, { lots: save.lots, playbookState: save.playbooks });
+const resume = (save, game) => town.createWorld(save.data, game, { scientific: true, lots: save.lots, playbookState: save.playbooks });
+
+test("gameplay requires travel and cannot opt into scientific mode through a game, observer or save", () => {
+  const w = setup(null);
+  assert.throws(() => w.playbooks.observeReviewerStudy({ transit: "remote" }), /scientific mode/);
+  const during = step(w, 20);
+  assert.equal(during.stats.travelSeconds, 1200);
+  assert.equal(during.stats.reviewSeconds, 0);
+  assert.ok(w.npc("eli").walking);
+  const saved = json(saveOf(w));
+  const copy = town.createWorld(saved.data, w.game, { lots: saved.lots, playbookState: saved.playbooks });
+  const end = step(copy, 110);
+  assert.equal(end.stats.travelSeconds, 3600);
+  assert.equal(end.stats.reviews, 1);
+  assert.equal(end.humanAccounting.transitions, undefined);
+
+  const remote = setup("remote");
+  step(remote, 20);
+  const { game } = remote;
+  assert.throws(() => town.createWorld(data, game), /scientific mode/);
+  assert.throws(() => town.createWorld(data, {}, { playbookState: json(saveOf(remote)).playbooks }), /scientific mode/);
+  for (const options of [{ history: true }, { replicated: true, playbooks: true }, { live: true }, { replay: true }])
+    assert.throws(() => town.createWorld(data, game, { scientific: true, ...options }), /local synthetic/);
+  assert.throws(() => remote.update({ ...data, host: "https://github.com" }), /local synthetic/);
+});
 
 test("explicit legacy preserves emergency preemption during a timed interruption", () => {
   function replay(mode) {
@@ -75,13 +99,13 @@ test("paused coordination, waiting and physical travel survive an emergency and 
 });
 
 test("remote work ignores an unavailable visual destination; instant and physical work require the route", () => {
-  for (const mode of ["instant", "physical", "remote", "coordination"]) {
+  for (const mode of [null, "instant", "physical", "remote", "coordination"]) {
     const w = setup(mode, mode === "coordination" ? { minutes: { handoff: 5 } } : {});
     const lot = w.plan.lots.get("p");
     w.plan.lots.delete("p");
     const during = step(w, 10);
     w.plan.lots.set("p", lot);
-    if (mode === "physical" || mode === "instant") {
+    if (!mode || mode === "physical" || mode === "instant") {
       assert.ok(during.trace.some(r => r.type === "cancelled" && r.result === "route unavailable"));
       assert.equal(during.stats.reviewSeconds, 0);
     } else {
@@ -103,6 +127,17 @@ test("removing a target cancels its remaining cost, and new claims use their own
   assert.ok(trace.some(e => e.type === "completed" && e.owner === "bea" && e.target === "replacement"));
 });
 
+test("a departing responder releases pending incident coordination", () => {
+  const w = setup("coordination", { minutes: { incidentEscalation: 10 } });
+  step(w, 2);
+  w.playbooks.request("eli", { source: "incident", activity: "respond", target: "airport", urgency: "emergency", seconds: 180 });
+  step(w, 1);
+  w.update({ ...data, people: data.people.slice(1) });
+  const { humanAccounting } = w.playbooks.save();
+  assert.equal(humanAccounting.transitions.byAction.incident.interrupted, 1);
+  assert.equal(humanAccounting.pendingTransitions, undefined);
+});
+
 test("a presentation walk reloads without changing service or random draws", () => {
   const w = setup("remote");
   step(w, 25);
@@ -118,7 +153,7 @@ test("a presentation walk reloads without changing service or random draws", () 
 test("ambient walking speed cannot advance the scenario random stream", () => {
   const run = speed => {
     const w = town.createWorld({ ...data, people: [{ ...data.people[0], script: "wander" }] },
-      { speed, seed: "ambient", simulation: { workTransition: { version: 1, mode: "remote" } } });
+      { speed, seed: "ambient", simulation: { workTransition: { version: 1, mode: "remote" } } }, { scientific: true });
     for (let i = 0; i < 600; i++) w.step();
     assert.deepEqual(w.errors, []);
     return w.random();

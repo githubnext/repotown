@@ -151,7 +151,7 @@ function run(seed, requested, options = null, workTransition = null) {
   }
   if (requested.strategy) game.simulation.testing.defaultStrategy = requested.strategy;
   if (requested.independentSpecifications) game.simulation.testing.agentIndependence = { independentSpecifications: true };
-  const world = town.createWorld(data, game);
+  const world = town.createWorld(data, game, { scientific: true });
   for (const { manifest, developers } of playbooks) {
     // aiTrustTown ordinarily gives every reviewer repair work as well.
     // Keep repair fixed. All residents still participate in testing decisions.

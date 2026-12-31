@@ -21,7 +21,7 @@ export function activityTrial(seed) {
     const world = town.createWorld(data, { step: 1 / 72, seed: String(seed), simulation: {
       workTransition, meetings: [{ start: 645, minutes: 15 }], focusMinutes: 1, setupMinutes: 0,
       developers: { [owner]: { skills: { api: 100 }, localChecks: "test" } },
-    } });
+    } }, { scientific: true });
     world.playbooks.enable(book, [owner]);
     for (let minute = 0; minute < 480; minute++) {
       if (minute === 30) world.playbooks.request(owner, {

@@ -394,7 +394,9 @@ For the original worker pass a Study JSON file containing
 Unversioned worker inputs and persisted observations are v1, not an instruction
 to upgrade. Do not relabel a v1 archive as v2. Source changes can invalidate
 the original implementation fingerprint even when trial observations match.
-Compare like protocols only. New digital-work studies should declare remote
+Compare like protocols only. Both versions explicitly create local synthetic
+worlds in scientific mode; neither changes gameplay or enables Study controls
+through game JSON. New digital-work studies should declare remote
 or explicit coordination, not inherit a town's movement assumption.
 
 **Design.** These are exploratory structural sensitivities on the eight

@@ -16,8 +16,7 @@ cityTest("remote work progresses while walking and matches headless execution wi
   model.startDelayHours = [[0, 100]];
   model.workHours = [[1, 100]];
   const developers = ["eli"];
-  const config = { data, game, playbooks: [{ manifest, developers }] };
-  const headless = town.createWorld(data, game);
+  const headless = town.createWorld(data, game, { scientific: true });
   headless.playbooks.enable(manifest, developers);
   for (let i = 0; i < 90; i++) headless.step();
   assert.deepEqual(headless.errors, []);
@@ -28,12 +27,17 @@ cityTest("remote work progresses while walking and matches headless execution wi
 
   for (const value of ["reduce", "no-preference"]) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
-    await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
-    const result = await evaluate(async ({ town, RepoTown }) => {
-      const v = town.viewer, w = v.world;
+    await navigate("?demo&cityTime");
+    const result = await evaluate(async ({ RepoTown, document }, data, game, manifest, developers) => {
+      const w = RepoTown.createWorld(data, game, { scientific: true });
+      w.playbooks.enable(manifest, developers);
+      const box = document.body.appendChild(document.createElement("div"));
+      box.style.cssText = "position:fixed;inset:0";
+      const v = RepoTown.view(box, null, { world: w, active: false, sound: false });
       await v.ui.ready;
       const advance = ticks => {
-        RepoTown.advanceTime("town", { game: ticks * w.game.step });
+        for (let i = 0; i < ticks; i++) w.step();
+        v.snapshot();
         const { x, z } = w.npc("eli");
         return { x, z, screen: v.locate("eli") };
       };
@@ -44,9 +48,12 @@ cityTest("remote work progresses while walking and matches headless execution wi
       v.rotate();
       v.fit();
       advance(50);
-      return { renderer: v.stats().renderer, first, next, walking, target, reviewSeconds,
+      const result = { renderer: v.stats().renderer, first, next, walking, target, reviewSeconds,
         board: w.playbooks.snapshot(), draw: w.random(), errors: w.errors };
-    });
+      v.destroy();
+      box.remove();
+      return result;
+    }, data, game, manifest, developers);
     assert.deepEqual(result.errors, []);
     assert.equal(result.renderer, "webgl");
     assert.ok(result.walking && result.target === "p" && result.reviewSeconds > 0);

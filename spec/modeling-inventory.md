@@ -630,8 +630,8 @@ describes the evidence, controls, held-out design and unsupported endpoints.
 
 ### Phase 2D.1b: what a walk measures
 
-In the [spatial audit](empirical/spatial-coupling.md), a board assignment
-can start before arrival. Omitted settings preserve historical gameplay.
+In the [spatial audit](empirical/spatial-coupling.md), only scientific mode
+can decouple board work from arrival. Gameplay retains physical travel.
 Use explicit `remote` for a zero-transit digital reference, `coordination`
 to test handoffs and `physical` or `hybrid` to require presence. The pooled
 models have no counterpart to individual paths. In the [versioned paired

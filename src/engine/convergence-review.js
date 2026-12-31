@@ -26,7 +26,7 @@ function nativeRun(panel, fixedDemand = true, study = null, variant = null) {
       focusMinutes: 1, requiredReviewers: 1, reviewStart: 540, reviewMinutes: 480,
       developers: Object.fromEntries(reviewers.map(id => [id, { skills: { api: 100 } }])),
       ...variant?.simulation },
-  }, { lots: variant?.lots });
+  }, { scientific: true, lots: variant?.lots });
   const book = structuredClone(town.playbooks.find(b => b.id === "town.review"));
   const model = book.contributes.find(c => c.id === "review").rule.model;
   if (fixedDemand) {
