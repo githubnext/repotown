@@ -44,7 +44,7 @@ steps:
         await fs.writeFile('/tmp/gh-aw/agent/open-c4-prs.json', JSON.stringify(openPrs, null, 2));
   - uses: actions/setup-node@v7.2.0
     with:
-      node-version: 26
+      node-version: '>=26.15.1 <27'
       package-manager-cache: false
   - name: Prepare offline toolchain and collect deterministic C4 inventory
     run: |
