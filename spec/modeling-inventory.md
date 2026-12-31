@@ -71,7 +71,7 @@ another execution path.
 Study metadata and provenance already reside in the catalog and Studies
 service. Comparisons carry explicitly recorded limitations by run; Enterprise
 Campaign Surge also declares measurement-scoped limitations. Catalog fidelity
-profiles now describe Campaign Surge, Actions Capacity, AI Trust and developer
+profiles now describe adoption, Campaign Surge, Actions Capacity, AI Trust and developer
 Studies H–J, and Testing Studies A–G. These profiles are current discovery
 metadata, not historical run provenance. General mechanism-level propagation,
 complete per-measurement coverage and complete per-study fidelity profiles
@@ -83,6 +83,36 @@ that mechanism, not unrelated accounting observations.
 `./repotown studies search review --parameters` and MCP `study_list` with
 `parameterQuery` expose matching existing Study parameter metadata; they do
 not establish mechanism ownership.
+
+### Question-specific applicability and credibility
+
+These are bounded **candidate uses**, not a model selector or a declaration
+of interchangeable results. The linked protocols own versions, inputs,
+mechanisms and estimands. Their absence from a cell below is not evidence
+that a mechanism is disabled. Computational cost depends on the selected
+design and host; use `./repotown studies estimate` and report unknown costs
+as unknown. No independently validated workplace operating range is claimed
+for the candidate adoption conclusions.
+
+| Path and authoritative protocol | Candidate question and intervention | Resolution, required inputs and outcomes | Important boundary |
+| --- | --- | --- | --- |
+| [Native adoption town](empirical/agent-adoption-verification.md) | Delegation, supervision, review service and synthetic clean delivery under configured staffing and quotation policies | Individual jobs, review seats, actors and Actions over a bounded cutoff; keyed issues, schedules, policy and seed. Reports service and delivery; defect truth is latent. | Four-day and exploratory seven-day results have different exposure and censoring. Neither validates workplace effects. |
+| [Enterprise twin](empirical/enterprise-digital-twin.md) | Aggregate enterprise dispatch and campaign forecasts under specified capacity policies | Hourly dispatch and daily summaries; imported or synthetic starting state, demand and capacity. Credits, queues and delivery are distinct; hidden state is inferred or simulated. | Reduced reviewer and outcome models are not individual developer trajectories; its held-out limitations do not validate adoption effects. |
+| [Campaign portfolio](empirical/campaign-portfolio.md) | Organization-wide campaign allocation and resource competition | Weekly activity within monthly reporting; campaign demand, credits, review and runner capacity. Reports deliveries, alerts, resource use and exposure. | Aggregate charges lack native per-attempt inspection and waiting; do not compare missing quantities as zero. |
+| [Gameplay simulation](empirical/going-viral.md) | Educational decisions and outcomes under specified game policies | Scenario decisions and progression over game weeks; a fixed game, market and configuration. Reports gates, product, cash and synthetic incidents. | Simulated playability is not observed human learning; independent participant evaluation is needed. |
+| [Actions execution](empirical/actions.md) | Runner contention and workflow execution under configured pool policies | Individual workflow attempts and runner service; triggers, workflow definitions, capacity and service distributions. Reports starts, queue waits, execution and billed quantities. | Runtime saturation does not establish developer productivity or GitHub-wide scheduling guarantees. |
+| [Offline CAO replay](empirical/actions.md#opt-in-offline-gh-cao-workloads) | Counterfactual scheduling of retained, fixed attempts | Imported attempt identities, arrival times, service and configured capacity; reports replayed waits and service. | Fixed recorded work cannot generate endogenous adoption, unseen attempts or missing usage. |
+| [Developer behavior](empirical/augmented-developer.md) | Synthetic skill, practice and assistance interventions | Individual developers, tasks and playbook activity; profiles, calendars, tasks and seed. Reports observed activities and assessments; capabilities and recognition are latent. | Profile assumptions and selected code paths are not a validated general model of human productivity. |
+| [AI trust and delegation](empirical/ai-trust-odd.md) | Trust-mediated delegation and supervision policies | Individual sessions and reviewer events at town resolution; trust rules, agent availability, work and seed. Reports delegation, occupied human time and reviews. | Trust is a modeled belief, not independently observed trust or independent review effectiveness. |
+| [Testing effectiveness](empirical/testing-effectiveness.md) | Detection, test investment and correlated-assumption scenarios | Test assets and defect populations over configured cycles; strategy, effort, latent defects and trigger/oracle assumptions. Reports evidence and cost; unseen defects remain latent. | Repeated observations are not independent discoveries; estimates and ledger costs need not be scheduled labor. |
+| [Automation economics and gameplay](empirical/automation-gameplay.md) | Simulated automation investment, maintenance and break-even policies | Game weeks, workflows, demand and modeled valuations; reports charged costs, upkeep and product/service gates. | Counterfactual avoided cost is not cash revenue; synthetic outcomes and illustrative valuations are not an enterprise financial forecast. |
+
+| Credibility level | What a passing check establishes | What remains separate |
+| --- | --- | --- |
+| Implementation verification | The specified implementation preserves the tested invariants or replay suffixes under stated fixtures. | Tests cover only exercised states and do not establish that the model represents reality. |
+| Internal validation | Explicitly comparable estimands agree within declared synthetic controls or expose a discrepancy. | Matching labels, accounting or a shared seed does not prove semantic equivalence or empirical validity. |
+| Empirical validation | Frozen model predictions reproduce independent observations for a defined population and range. | No such workplace range is established for the adoption case. |
+| Intervention validation | Frozen predictions survive independent evaluation of organizational changes. | Neither in-sample fit nor synthetic interventions establish this. |
 
 ### Measurement and assumption boundaries
 

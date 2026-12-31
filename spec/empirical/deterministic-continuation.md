@@ -56,6 +56,25 @@ different towns. Keep keyed common shocks and generator positions, not
 post-intervention outcomes. No real participants, external inference or
 calibration. Three synthetic seeds are insufficient evidence for advice.
 
+## Additional live-state verification
+
+`test/continuation-state.test.mjs` verifies exact JSON-restored suffixes and
+random-stream positions with explicit live-state preconditions. Native
+fixtures include open-pull review requests, payroll reservations, active
+delegate editing, unfinished verification and clarification phases, and an
+active repair assignment traveling toward a pull with a linked confirmed
+defect. The repair cut does not show that productive repair has begun.
+A separate Actions fixture includes one running and one capacity-queued job.
+Workshop branches record the same parent checkpoint and their exact
+intervention identities.
+
+These are implementation checks, not empirical validation. Interrupted
+assignments, pending organizational decisions and blocked steering requests
+have not yet been verified at explicit live cuts. Other checkpoint boundaries
+remain limited to the cases and steps in the table above. Branches with a
+shared prefix are paired descendants, not independent replications; fresh
+seeds supply the replication units.
+
 ## Reproduction
 
 Build with `npm run build`, then use `./repotown studies describe
