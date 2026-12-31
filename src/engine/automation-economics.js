@@ -21,8 +21,8 @@ const duties = [
   { id: "archive", title: "Rebuild archive index", kind: "tool", group: "archive", hours: 3, probability: 12 },
 ];
 const people = ["mona", "ducky"];
-const wage = 60;
-const vendorWage = 120;
+export const wage = 60;
+export const vendorWage = 120;
 const rate = (n, d) => d ? n / d : -1;
 const weekHours = 40;
 const dependencies = ["action", "runtime", "tool", "api", "model", "prompt", "service"];
@@ -42,9 +42,19 @@ export function automationSettings(input = {}) {
   return p;
 }
 
+export function customerDemand(scenario, elapsed) {
+  const { customers, growth, market } = scenario;
+  if (!market) return customers + growth * elapsed;
+  const shift = elapsed - market.turn;
+  const change = market.demand === "seasonal" ? Math.round(growth * Math.sin(2 * Math.PI * elapsed / market.turn)) :
+    market.demand === "declining" ? -growth * elapsed :
+    market.demand === "viral" ? growth * Math.max(0, shift + 1) : growth * elapsed;
+  return Math.max(0, customers + change - market.competition * elapsed);
+}
+
 function productIntake(week, draw, workshop, fixHours) {
   const { slots, arrivalPercent, perHundredCustomers, minHours, maxHours } = workshop.features;
-  const customers = workshop.customers + (week - 1) * workshop.growth;
+  const customers = customerDemand(workshop, week - 1);
   const chance = Math.min(100, arrivalPercent + Math.floor(customers / 100) * perHundredCustomers);
   const author = id => workshop.roster[Math.floor(draw(week, `${id}:owner`) * workshop.roster.length)];
   const intake = [];
@@ -94,13 +104,57 @@ export function agenticDuty(task) {
     prompt: `Propose ${task.title} or a requested workflow repair`, outputs: ["create-pull-request"], maxAic: 100 });
 }
 
-function definition(kind, task, p, versions, week) {
+function design(kind, p) {
   const agentic = kind === "agentic", shared = kind === "shared";
   const configuration = shared ? 1 : p.complexity;
   const implementation = shared ? 1 : agentic ? p.complexity : 2 * p.complexity;
   const pins = shared ? ["template"] : ["runtime", "tool", ...["actions", "action", "agentic"].includes(kind) ? ["action"] : [],
     ...agentic ? ["api", "model", "prompt", "service"] : kind === "bot" ? ["api", "service"] : []];
-  const aw = agentic && agenticDuty(task);
+  return { configuration, implementation, pins };
+}
+
+const buildHours = a => 2 * (a.configuration + a.implementation);
+const assistedHours = hours => Math.ceil(hours * .75);
+
+// Clean-install estimates use the same design, review, runner and labor units
+// as schedule(). No future calendar, fault tickets or scheduler state here.
+export function investmentOptions(task, scenario, remaining, hasTemplate) {
+  const p = automationSettings(scenario.automation);
+  const tests = task.id === "tests", solo = scenario.roster.length === 1;
+  const review = solo ? vendorWage : wage;
+  const rate = task.requests / Math.max(1, task.week);
+  const lifetime = task.id === "digest" ? Math.min(remaining, Math.max(0, 26 - task.week)) : remaining;
+  const manualHours = task.hours + Number(!tests);
+  const manualCost = task.hours * wage + (tests ? 0 : review);
+  const install = a => (buildHours(a) + a.configuration) * wage + 2 * review + 3 * p.price;
+  const plans = task.choices.filter(action => ["actions", "agentic", "shared", "prTests", "assist", "simplify", "vendor"].includes(action)).map(action => {
+    const kind = action === "prTests" ? "actions" : action;
+    if (!["actions", "shared", "agentic"].includes(kind)) {
+      const hours = action === "assist" ? assistedHours(task.hours) : action === "simplify" ? Math.ceil(task.hours / 2) : task.hours;
+      return { action, investment: action === "simplify" ? task.hours * wage + review : 0,
+        marginal: hours * (action === "vendor" ? vendorWage : wage) + review + (action === "assist" ? .5 : 0),
+        credits: action === "assist" ? 50 : 0, released: action === "vendor" ? task.hours : task.hours - hours };
+    }
+    const a = design(kind, p);
+    const shared = kind === "shared" && !hasTemplate;
+    const investment = install(a) + (shared ? install(design("actions", p)) : 0);
+    const credits = kind === "agentic" ? agenticDuty(task).maxAic : 0;
+    const supervision = tests ? 0 : 1 + (credits ? p.supervision : 0);
+    const verification = tests ? 0 : 2 * review;
+    const marginal = supervision * wage + verification + p.price + credits / 100;
+    const upkeep = (p.evolution / 100 + p.churn / 100 * a.pins.length / dependencies.length) *
+      ((3 + a.configuration) * wage + 2 * review + 3 * p.price);
+    const weekly = rate * (manualCost - marginal) - upkeep;
+    return { action, investment, marginal, supervision, verification, credits, upkeep, pins: a.pins,
+      released: manualHours - supervision - 2 * Number(!tests), payback: weekly > 0 ? 1 + investment / weekly : null,
+      net: weekly * Math.max(0, lifetime - 1) - investment, delay: Math.max(0, Math.min(weekly, weekly * (lifetime - 1) - investment)) };
+  });
+  return { rate, lifetime, manualHours, manualCost, plans };
+}
+
+function definition(kind, task, p, versions, week) {
+  const { configuration, implementation, pins } = design(kind, p);
+  const aw = kind === "agentic" && agenticDuty(task);
   return { id: `${task.id}-${week}`, repo: "parcel", kind, task: task.id, owner: task.owner,
     actions: { on: ["issues"], jobs: ["test"] },
     configuration, implementation, dependencies: Object.fromEntries(pins.map(name => [name, versions[name]])),
@@ -117,7 +171,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
   const forecast = host?.predictive;
   const staff = host?.members ?? workshop?.roster ?? people;
   // A solo author still needs independent review. The vendor cannot take coding work.
-  const reviewers = host?.reviewers ?? (workshop ? staff.length === 1 ? ["vendor"] : staff : people);
+  const reviewers = () => host?.reviewers ?? (workshop ? staff.length === 1 ? ["vendor"] : staff : people);
   const tasks = [...duties, ...(workshop?.duties ?? []), ...workshop?.quality ? [{
     id: "tests", title: "Test product pull requests", group: "tests", hours: workshop.quality.manualHours,
   }] : []].map((duty, i) => ({ ...duty,
@@ -132,7 +186,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       baseRole: "write", runners: workshop?.runners ?? 2, agents: 1, credits: workshop?.credits ?? 100000 }],
     actors: [...staff.map(id => ({ id, wage })), ...workshop ? [{ id: "vendor", wage: vendorWage }] : [],
       { id: "factory", kind: "app", installations: { parcel: "write", ...workshop && { platform: "write" } } }],
-    repositories: ["parcel", "platform"].map(id => ({ id, org: "studio", defaultBranch: "main", approvals: 1,
+    repositories: ["parcel", "platform"].slice(0, workshop?.repositories ?? 2).map(id => ({ id, org: "studio", defaultBranch: "main", approvals: 1,
       ...workshop?.quality && { fidelity: "detailed" },
       rulesets: [{ branch: "main", approvals: 1 }] })) };
   const portfolio = host?.world ?? createPortfolio(config, null, { access() {}, event });
@@ -179,7 +233,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     const id = `${host?.prefix ?? ""}work-${String(++serial).padStart(workshop ? 5 : 0, "0")}`;
     jobs.set(id, { id, category, asset, ...detail });
     const patch = { repo: asset?.repo ?? host?.repo ?? "parcel", actor: asset?.owner ?? staff[0],
-      reviewers, effort, priority: 3, ...asset && { automationId: asset.id }, ...options };
+      reviewers: reviewers(), effort, priority: 3, ...asset && { automationId: asset.id }, ...options };
     portfolio.command({ ...authority, kind: "work", id, patch });
     host?.admit(id, patch, jobs.get(id));
     return id;
@@ -207,7 +261,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     }
     if (a && e.type === "ci") {
       a.runnerHours++;
-      charge(a, e.kind === "agent" ? "execution" : "validation", p.price);
+      charge(a, e.kind === "agent" ? "execution" : e.kind === "deploy" ? "deployment" : "validation", p.price);
       if (e.kind === "pr" && a.pending === e.work) a.stage = "testing";
     }
     if (a && e.type === "work" && e.credits) {
@@ -249,6 +303,10 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       }
       if (category === "product" && e.type === "complete") { product++; value += 10; }
       if (category === "manual" && e.type === "complete") { manual++; value++; outstanding--; }
+      if (category === "simplify" && e.type === "complete") {
+        job.task.hours = Math.ceil(job.task.hours / 2);
+        job.task.process = "simplified";
+      }
       if (category === "operation") {
         if (failed || rejected) fixes.push({ task: job.task, asset: a });
         else {
@@ -318,6 +376,16 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
   function decide(id, action, plan = null) {
     if (curve.length === calendar.length) fail("Automation study finished");
     const t = taskFor(id);
+    if (workshop && action === "hire") {
+      portfolio.command({ ...authority, kind: "actor", id: plan.actor, patch: { wage }, transition: 8 });
+      staff.push(plan.actor);
+      return;
+    }
+    if (workshop && action === "simplify") {
+      submit("simplify", t.hours, { actor: t.owner, repo: t.repo ?? "parcel", priority: 5 }, null, { task: t });
+      t.process = "pending";
+      return;
+    }
     oneOf(action, choices(id), "automation decision");
     let a = current(id);
     const build = !a, target = action === "consolidate" ? compatible(a) : null;
@@ -377,7 +445,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     const migration = ["retire", "consolidate"].includes(action);
     const category = build ? "implementation" : migration ? action === "retire" ? "retirement" : "migration" :
       captured.some(b => b.security) ? "security" : "maintenance";
-    const base = build ? 2 * (a.configuration + a.implementation) :
+    const base = build ? buildHours(a) :
       migration ? 2 + a.covers.length : 1 + a.debt / 60 + Number(action === "refactor") * 2;
     const region = `ci:${a.id}`;
     const plan = quoteDebt({ config: defineDebt(), regions: new Map([[region, { principal: a.debt }]]) },
@@ -482,7 +550,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     const mode = workshop?.staffing.get(t.id);
     const options = !mode || mode === "manual" ? { actor: t.owner, candidates: staff } :
       mode === "assist" ? { actor: t.owner, credits: 50 } : { actor: mode };
-    submit("manual", mode === "assist" ? Math.ceil(t.hours * .75) : t.hours,
+    submit("manual", mode === "assist" ? assistedHours(t.hours) : t.hours,
       { ...options, needs, ...t.repo && { repo: t.repo } });
   }
   function play() {
@@ -545,7 +613,13 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       route(t);
     }
     if ("intake" in row) {
-      for (const change of row.intake) releases.offer(change);
+      for (const change of row.intake) {
+        if (staff.length !== workshop.developers) {
+          const key = change.feature ? change.id : "fix";
+          change.author = staff[Math.floor(random(`automation:${seed}:${week}:${key}:owner`)() * staff.length)];
+        }
+        releases.offer(change);
+      }
       for (let hour = 0; hour < weekHours; hour++) {
         portfolio.step();
         releases.respond();
@@ -559,6 +633,11 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     concentration = Math.max(concentration, assets.filter(a => active(a) && a.kind === "shared").length);
     const m = measures();
     if (breakEven < 0 && m.gross && m.savings >= 0) m.breakEven = breakEven = week;
+    if (workshop) for (const a of assets) {
+      a.netValue = a.grossHours * wage - a.cost;
+      a.roi = a.cost ? a.netValue / a.cost : null;
+      if (a.grossHours && a.netValue >= 0) a.paybackWeeks ??= week - a.created;
+    }
     curve.push(m);
     return "intake" in row ? { ...m, intake: row.intake } : { ...m };
   }

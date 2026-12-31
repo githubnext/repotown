@@ -50,6 +50,7 @@ export const STUDY_MISSING_RULES = Object.freeze({
   ...Object.fromEntries(TESTING_STUDY_IDS.map(id => [id, Object.freeze({ metrics: TESTING_MISSING_METRICS })])),
   "going-viral": Object.freeze({
     metrics: Object.freeze({ uptime: -1, deployedUptime: -1, featureVelocity: -1, week16Uptime: -1, week16FeatureVelocity: -1,
+      paybackWeeks: -1, investmentReturn: -2, resourceEfficiency: -1, financialSurvival: -1, tailMargin: -1e12,
       firstDecisionWeeks: -1, firstChapterWeeks: -1, repetitionShare: -1, administrativeShare: -1,
       decisionDensity: -1, peakPressure: -1, downstreamQueue: -1, maintenanceHours: -1, sustainability: -1,
       warningCoverage: -1, warningLeadRatio: -1, recoveryOptions: -1, recoveryCost: -1, recoveryWeeks: -1,
