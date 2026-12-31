@@ -1,6 +1,8 @@
 import { protocol, resolveTreatment, validateDesign } from "../engine/adoption-treatment.js";
 import { fingerprint, reviewPanel, reviewReadiness } from "../engine/convergence-workload.js";
 import { canonical } from "../engine/util.js";
+import { reviewExposure } from "../engine/adoption-exposure.js";
+import { reviewRequestKey } from "../engine/playbooks/review-ledger.js";
 import { adoptionFactorial } from "./adoption-factorial.mjs";
 import { pairedDifference } from "./convergence.mjs";
 
@@ -18,14 +20,19 @@ function audit({ arm, seed, config, state }) {
       Object.entries(state).some(([key, value]) => key !== "evidence" && value !== (v[key] ?? -1)))
     throw new Error(`Unmatched adoption receipt: ${arm}/${seed}`);
   const inspecting = new Set();
-  let requested = 0, inspection = 0, agents = 0;
+  const requests = new Map(t.panel === "review-ready"
+    ? row.demand.map(r => [reviewRequestKey(r.id, 0, r.revision), r.repository])
+    : row.revisions.map(r => [r.key, r.repo]));
+  let agents = 0;
   for (const a of attempts) {
     const q = a.quotation;
     const agent = row.agentRequests.includes(a.requestKey);
     if (agent) agents++;
     if (a.inspectionSeconds > 0) inspecting.add(a.actorId);
     const fixed = t.reviewEffort === "fixed" || agent && ["legacy", "verification"].includes(t.reviewEffort);
-    if (!e.reviewerIds.includes(a.actorId) || q.policy !== t.reviewEffort || q.size !== a.size ||
+    if (!requests.has(a.requestKey) || requests.get(a.requestKey) !== a.repositoryId ||
+        a.requestKey !== reviewRequestKey(a.pull, a.revision, a.head, a.episode) ||
+        !e.reviewerIds.includes(a.actorId) || q.policy !== t.reviewEffort || q.size !== a.size ||
         t.policy === "guarded" && t.panel !== "review-ready" && a.approvalSeats !== 1 ||
         !(q.baseMinutes > 0 && q.size > 0 && q.architectureMinutes >= 0) ||
         (t.reviewEffort === "risk-based" ? ![t.minutes, 2 * t.minutes].includes(q.overrideMinutes) :
@@ -33,15 +40,12 @@ function audit({ arm, seed, config, state }) {
         q.minutes !== (q.overrideMinutes ?? q.baseMinutes) * q.size + q.architectureMinutes ||
         a.demandSeconds < q.minutes * 60 || !(a.inspectionSeconds >= 0 && a.serviceSeconds >= a.inspectionSeconds))
       throw new Error("Invalid realized review quotation or service");
-    requested += q.minutes;
-    inspection += a.inspectionSeconds;
   }
+  const service = reviewExposure(attempts, organization, v.readyObligations);
   if (agents !== x.agentAttempts || attempts.length - agents !== x.manualAttempts ||
-      !same([...inspecting], x.inspectingReviewers) || v.assignedAttempts !== attempts.length ||
-      !close(v.requestedInspectionHours, requested / 60) || !close(v.reviewInspectionHours, inspection / 3600) ||
-      !close(v.qualifiedReviewerHours, organization.scheduledSeconds / 3600) || organization.residualSeconds !== 0 ||
-      organization.scheduledSeconds !== organization.occupiedSeconds + organization.idleSeconds + organization.blockedSeconds ||
-      v.verdicts !== attempts.filter(a => a.verdictAt !== null).length)
+      !same([...inspecting], x.inspectingReviewers) || Object.entries(service).some(([key, value]) => v[key] !== value) ||
+      organization.residualSeconds !== 0 ||
+      organization.scheduledSeconds !== organization.occupiedSeconds + organization.idleSeconds + organization.blockedSeconds)
     throw new Error("Unreconciled adoption service");
   if (t.panel === "review-ready") {
     const panel = reviewPanel(seed, "D");

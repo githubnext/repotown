@@ -67,6 +67,7 @@ export function validateDesign(configs) {
       throw new Error("Unmatched adoption controls or inactive delegation");
   }
   const policies = cells.filter(c => c.arm === "A" || c.arm === "C").map(c => c.reviewEffort);
-  if (policies[0] === policies[1] || policies.some(p => ["legacy", "verification"].includes(p)))
+  if (policies[0] === policies[1] || policies.some(p => ["legacy", "verification"].includes(p)) ||
+      cells[0].panel === "review-ready" && policies.includes("fixed") && policies.includes("risk-based"))
     throw new Error("Inactive review effort contrast");
 }

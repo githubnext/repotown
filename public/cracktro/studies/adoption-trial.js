@@ -2,6 +2,7 @@ import { fingerprint, reviewPanel, verifyReviewInputs } from "../../engine/modul
 import { nativeRun } from "../../engine/modules/convergence-review.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
 import { protocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
+import { reviewExposure } from "../../engine/modules/adoption-exposure.js";
 import { run } from "./convergence-verification.js";
 import { prepareWorkload } from "./adoption-workload.js";
 import { prepareStaffing } from "./adoption-staffing.js";
@@ -10,27 +11,6 @@ import { adoptionEconomics } from "./adoption-economics.js";
 
 const sum = (rows, read) => rows.reduce((total, row) => total + read(row), 0);
 const ratio = (n, d) => d > 0 ? n / d : null;
-
-export function reviewExposure(attempts, organization, ready) {
-  const minutes = sum(attempts, a => a.quotation.minutes);
-  const completed = attempts.filter(a => a.verdictAt !== null);
-  const inspected = sum(attempts, a => a.inspectionSeconds) / 3600;
-  return {
-    assignedAttempts: attempts.length,
-    requestedInspectionHours: minutes / 60,
-    reviewInspectionHours: inspected,
-    reviewPreparationHours: organization.preparationSeconds / 3600,
-    reviewAllocatedInspectionHours: organization.inspectionSeconds / 3600,
-    qualifiedReviewerHours: organization.scheduledSeconds / 3600,
-    reviewerSaturation: ratio(organization.occupiedSeconds, organization.scheduledSeconds),
-    inspectionPerReadyObligation: ratio(inspected, ready),
-    quotedFractionInspected: ratio(inspected, minutes / 60),
-    reviewResidualHours: organization.residualSeconds / 3600,
-    partialAttempts: attempts.filter(a => a.partial).length,
-    verdicts: completed.length,
-    inspectionPerCompletedSize: ratio(sum(completed, a => a.inspectionSeconds) / 3600, sum(completed, a => a.size)),
-  };
-}
 
 function prepare(seed, scenario, treatment) {
   const workload = prepareWorkload(seed, scenario, treatment);

@@ -24,6 +24,9 @@ test("native guarded block separates origin and effort and rejects corrupted rec
   for (const corrupt of [
     r => r.attempts[0].quotation.minutes++,
     r => r.attempts[0].approvalSeats++,
+    r => r.attempts[0].requestKey = "missing",
+    r => r.values.inspectionPerCompletedSize = 50,
+    r => r.values.inspectionPerReadyObligation = 50,
     r => r.effective.reviewerTeams.eli = "wrong",
     r => r.inputs.weeklyCoins++,
     r => r.tasks.claims[0].action = "delegate",
@@ -47,6 +50,8 @@ test("cross-training accepts native reviewer order; fixed replay supports servic
   assert.equal(replay.metrics.verdicts.effects["C-A"].nPairs, 1);
   assert.equal(replay.metrics.cleanMerges, undefined);
   assert.throws(() => validateDesign({ B: { mask: 1, panel: "review-ready" } }), /Review-ready/);
+  assert.throws(() => validateDesign(Object.fromEntries(cells.map((arm, i) =>
+    [arm, { mask: 2 * i, panel: "review-ready", reviewEffort: i % 2 ? "risk-based" : "fixed" }]))), /Inactive/);
   assert.throws(() => validateDesign(Object.fromEntries([...arms].map((arm, mask) =>
     [arm, { mask, reviewEffort: "baseline" }]))), /Inactive/);
 });
