@@ -41,6 +41,7 @@ test("host and browser pin spatial work to v2 and leave archived worker inputs u
   assert.equal(control.fixed.models.native.accounting, undefined);
   const report = convergenceReport(rows, design.seeds, 1);
   assert.equal(Object.hasOwn(report, "spatial"), false);
+  assert.ok("diagnostics" in report);
   assert.equal(report.diagnostics.economics.status, "unsupported");
   assert.deepEqual(report, JSON.parse(JSON.stringify(report)));
   const mismatch = { ...archived, arms: { A: { mask: 0, measurementVersion: 2 } } };
@@ -135,9 +136,14 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   assert.throws(() => alter(r => r.economics.actions[0].stage = "released"), /Unmatched economic/);
   assert.throws(() => alter(r => r.economics.twin.debt = -1), /Unmatched economic/);
   assert.throws(() => alter(r => delete r.economics.twin.credits), /Invalid economic/);
-  assert.equal(alter(r => r.economics.gameplay.journal.expenditure++).diagnostics.economics.counts["implementation-defect"], 1);
-  assert.equal(alter(r => r.economics.services[0].expenditure++).diagnostics.economics.counts["unexplained-divergence"], 1);
-  assert.equal(alter(r => delete r.economics).diagnostics.economics.status, "unsupported");
+  const economicChange = edit => {
+    const report = alter(edit);
+    assert.ok("diagnostics" in report);
+    return report.diagnostics.economics;
+  };
+  assert.equal(economicChange(r => r.economics.gameplay.journal.expenditure++).counts["implementation-defect"], 1);
+  assert.equal(economicChange(r => r.economics.services[0].expenditure++).counts["unexplained-divergence"], 1);
+  assert.equal(economicChange(r => delete r.economics).status, "unsupported");
   assert.throws(() => alter(r => r.fixed.rows[0].repository = "other/repo"), /Unmatched/);
   assert.throws(() => alter(r => Object.values(r.fixed.models.native.receipts)[0].delivered = 100), /Unbalanced/);
   assert.throws(() => alter(r => r.fixed.models.portfolio.values.waitingHours = 0), /Unmatched/);

@@ -733,7 +733,7 @@ rows by arm and seed, including config, position and state, omitting only
 `economics` and `fixed.models.native.accounting` from convergence evidence.
 With #626 integrated, those additions run only on the v2 control; the
 [archived v1 worker](empirical/cross-model-convergence.md#phase-2d1b-spatial-sensitivity)
-retains its original evidence shape.
+reproduced all 32 baseline rows including the complete evidence strings.
 All 13 definition hashes matched and **0 of 1,692** historical rows differed:
 
 * v3 Going Viral (54), automation break-even (54), strategic diversity (96)
