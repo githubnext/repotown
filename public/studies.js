@@ -81,9 +81,15 @@ export const versionedStudy = template => template === "testing-automation-roi" 
 
 export function studyEntryForDesign(entry, arms) {
   if (entry.id !== "agent-adoption-verification" || Object.values(arms)[0]?.panel !== "review-ready") return entry;
+  const limitations = entry.limitations?.flatMap(limitation => {
+    if (!Array.isArray(limitation.measurements)) return [limitation];
+    const measurements = limitation.measurements.filter(name => reviewReadyMetrics.includes(name));
+    return measurements.length ? [{ ...limitation, measurements }] : [];
+  });
   return { ...entry, primary: "verdicts",
     question: "How do review effort and reviewer capacity change completed verdicts for identical ready revisions?",
     interpretation: "Matched review service only. Verdicts are not approvals, clean deliveries or an adoption effect.",
+    ...(limitations && { limitations }),
     metrics: [...reviewReadyMetrics] };
 }
 

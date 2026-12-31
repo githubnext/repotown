@@ -479,8 +479,8 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   const quote = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "requestedInspectionHours");
   const supervision = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "supervisionHours");
   assert.ok(quote.limitations.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
-  assert.ok(!supervision.limitations.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
-  assert.ok(supervision.limitations.some((/** @type {any} */ item) => item.id === "adoption-empirical-validation-gap"));
+  assert.ok(!supervision.limitations?.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
+  assert.ok(adoption.limitations.some((/** @type {any} */ item) => item.id === "adoption-empirical-validation-gap"));
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");
 

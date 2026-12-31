@@ -71,6 +71,10 @@ test("review-ready selects observable service outcomes and counts actual verdict
   assert.equal(definition.hypotheses[0].primaryMetric, "verdicts");
   assert.deepEqual(definition.metrics.items.map(m => m.name), study.entry.metrics);
   assert.ok(!study.entry.metrics.includes("cleanMerges"));
+  assert.ok(definition.limitations.some(item => item.id === "adoption-empirical-validation-gap"));
+  assert.ok(!definition.limitations.some(item => item.id === "adoption-cutoff-quality"));
+  assert.ok(definition.metrics.items.find(item => item.name === "requestedInspectionHours").limitations
+    .some(item => item.id === "adoption-assigned-quotes-only"));
   const rows = Object.entries(spec.arms).map(([arm, config]) => trial(arm, config));
   const summary = summarize(study, rows);
   assert.equal(summary.scientificOutcome.primaryMetric, "verdicts");

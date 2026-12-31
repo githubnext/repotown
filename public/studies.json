@@ -48,7 +48,6 @@
         "classification": "unidentifiable",
         "quantity": "Workplace effects of agent adoption",
         "basis": "Synthetic tasks, actors and service assumptions do not establish empirical or independent intervention validity.",
-        "measurements": ["cleanMerges", "implementationHours", "supervisionHours", "readyObligations", "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours", "introducedDefects", "escapedDefects", "escapeProbability", "costPerCleanMergeUsd", "verdicts", "unfinishedDemand"],
         "applicability": { "population": "synthetic native town", "operatingRegime": "adoption and review-ready panels", "intendedUse": "mechanism investigation only" }
       },
       {
