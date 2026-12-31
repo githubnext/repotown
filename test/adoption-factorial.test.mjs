@@ -113,6 +113,7 @@ test("phase 2G uses nine adjusted, within-seed contrasts without changing pointw
   assert.equal(analysis.fixedTargetComplete, true);
   assert.equal(analysis.familyAlpha, 0.05);
   assert.equal(analysis.perContrastAlpha, 0.05 / 9);
+  assert.equal(analysis.draws, 1000);
   assert.equal(analysis.practicalMargin, 1);
   const expected = ids.map((_, i) => {
     const value = j => (i * (j + 1) + j * j) % 11;
@@ -125,7 +126,7 @@ test("phase 2G uses nine adjusted, within-seed contrasts without changing pointw
     const perSeed = expected.map(row => row[name]);
     assert.equal(effect.delta, perSeed.reduce((a, b) => a + b, 0) / 80);
     assert.deepEqual(effect.simultaneousCi,
-      bootstrapMeanCi95(perSeed, `adoption-phase-2g:cleanMerges:${name}`, 20000, 0.05 / 9));
+      bootstrapMeanCi95(perSeed, `adoption-phase-2g:cleanMerges:${name}`, 1000, 0.05 / 9));
     assert.equal(effect.halfWidth, (effect.simultaneousCi[1] - effect.simultaneousCi[0]) / 2);
   }
   assert.deepEqual(adoptionFactorial(rows.toReversed(), ids.toReversed(), { analysis: "phase-2g" }).phase2g, analysis);
