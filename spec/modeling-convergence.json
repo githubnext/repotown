@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "study": "cross-model-convergence",
+  "evidence": "Synthetic replay and separately generated endogenous town. No imported observations or independent field validation.",
+  "unresolved": ["interface-volatility-maintenance", "maintenance-starvation-decay", "independent-review-plus-exploration-for-agents"],
+  "mechanisms": [
+    {
+      "id": "intake", "classification": "identical-semantics",
+      "authority": ["src/engine/convergence-workload.js"], "models": ["native", "twin", "portfolio"],
+      "units": "PR revision", "resolution": "one qualified identity per request",
+      "assumptions": "One batch eligible Monday 09:00; independent tasks. No inference about upstream implementation.",
+      "aggregation": "Take a prefix of the same keyed cohort. Compare exact receipts, reject duplicates and overflow above 64.",
+      "interventions": ["admissions"], "evidence": "fixed.rows", "limitations": "No mid-period release or feedback.",
+      "validation": "synthetic-matched", "tests": ["test/convergence-workload.test.mjs"]
+    },
+    {
+      "id": "capacity", "classification": "unit-conversion",
+      "authority": ["src/engine/playbooks/calendar.js", "src/engine/playbooks/human-accounting.js", "src/engine/playbooks/resource-claims.js"],
+      "models": ["native", "twin", "portfolio"], "units": "qualified person-hours", "resolution": "tick / day / week",
+      "assumptions": "Disjoint contributors and qualified peers, no other jobs, common six-hour window.",
+      "aggregation": "Sum clipped available seconds for eligible seats / 3600. Allocate the weekly total once per team.",
+      "interventions": ["staffing", "calendar", "qualification"], "evidence": "fixed.models.*.effective",
+      "limitations": "Neither pooled representation infers skill, opportunity cost or author exclusion.",
+      "validation": "synthetic-matched", "tests": ["test/convergence-workload.test.mjs", "test/cross-model-resource-characterization.test.mjs"]
+    },
+    {
+      "id": "review", "classification": "intentional-approximation",
+      "authority": ["src/engine/playbooks/attention.js", "src/engine/playbooks/review-ledger.js", "src/engine/enterprise-twin.js", "src/engine/campaign-portfolio.js", "src/engine/centralization.js"],
+      "models": ["native", "twin", "portfolio"], "units": "quoted hours, occupied hours, inspection hours, verdicts",
+      "resolution": "individual claim / daily fluid shift / weekly FIFO charge",
+      "assumptions": "One obligation per revision; no repairs. A full aggregate charge is a completed service, not an approval.",
+      "aggregation": "Twin divides effort by pool size; portfolio rounds jobs up to quarter hours; neither models native travel and setup.",
+      "interventions": ["service law", "conditional order", "campaign pool partition"], "evidence": "fixed.models.*.receipts and alignment",
+      "limitations": "Shared service assumptions are not independent evidence for efficacy.",
+      "validation": "synthetic-differential", "tests": ["test/convergence-workload.test.mjs", "test/campaign-portfolio.test.mjs", "test/enterprise-measurement.test.mjs"]
+    },
+    {
+      "id": "queue", "classification": "identical-semantics",
+      "authority": ["src/engine/enterprise-measurement.js", "src/engine/playbooks/review-queue-measurement.js"],
+      "models": ["native", "twin"], "units": "request-hours and requests", "resolution": "entry to first assignment",
+      "assumptions": "Unassigned work censored at cutoff; assigned work is WIP.",
+      "aggregation": "Integral of waiting stock over the common window; divide by elapsed wall hours for mean occupancy.",
+      "interventions": ["admissions", "staffing"], "evidence": "fixed.metrics.waitingHours",
+      "limitations": "Portfolio receipt weeks cannot identify within-week wait; not the Study H blocker clock.",
+      "validation": "synthetic-differential", "tests": ["test/convergence-workload.test.mjs", "test/enterprise-measurement.test.mjs"]
+    },
+    {
+      "id": "admission", "classification": "different-hypothesis",
+      "authority": ["src/engine/campaign-allocation.js", "src/engine/campaign-portfolio.js", "src/engine/enterprise-twin.js"],
+      "models": ["portfolio", "twin"], "units": "credits, dispatch slots, active campaigns", "resolution": "funding window / hourly dispatch",
+      "assumptions": "Campaign coordination, pressure, targeting and admission policies can change realized mix.",
+      "aggregation": "Bypassed upstream of the fixed queue; partition diagnostic divides two reviewer seats by campaign.",
+      "interventions": ["shared versus dedicated pools"], "evidence": "fixed.partitioned",
+      "limitations": "Cannot infer campaign selection, cross-team substitution or ROI from queue service.",
+      "validation": "conditional-only", "tests": ["test/campaign-portfolio.test.mjs", "test/convergence-workload.test.mjs"]
+    },
+    {
+      "id": "attention", "classification": "different-hypothesis",
+      "authority": ["src/engine/playbooks/resource-claims.js", "src/engine/playbooks/study-observations.js"],
+      "models": ["native", "developer", "ai-trust"], "units": "human hours, session hours, request-hours",
+      "resolution": "person and obligation", "assumptions": "One personal clock; concurrent sessions can require steering.",
+      "aggregation": "Partition scheduled time into occupied, blocked and idle; on-shift competing-assignment residence is summed over requests.",
+      "interventions": ["delegation and strategy", "staffing", "author review", "specialization"],
+      "evidence": "verification.metrics and Study H", "limitations": "No cross-model transfer of idle time or causal simultaneity.",
+      "validation": "archived-control-and-synthetic", "tests": ["test/convergence-verification.test.mjs", "test/cross-model-resource-characterization.test.mjs"]
+    },
+    {
+      "id": "runner", "classification": "unit-conversion",
+      "authority": ["src/engine/action-runtime.js", "src/engine/playbooks/runners.js"],
+      "models": ["native", "offline-actions", "portfolio"], "units": "slots, job-seconds and wait-seconds",
+      "resolution": "pool and attempt", "assumptions": "Runtime pool is physical capacity; imported and adaptive service laws differ.",
+      "aggregation": "Report runner service and queue residence separately; no conversion into human hours.",
+      "interventions": ["native runner slots"], "evidence": "probes.runnerSlots",
+      "limitations": "Offline GPU pool remains distinct; twin sampled waits are not physical queue observations.",
+      "validation": "native-only-contrast", "tests": ["test/action-runtime.test.mjs", "test/convergence-verification.test.mjs"]
+    },
+    {
+      "id": "quality", "classification": "insufficient-evidence",
+      "authority": ["src/engine/playbooks/testing.js", "src/engine/testing-provenance.js", "src/engine/testing-validation.js"],
+      "models": ["native", "testing-effectiveness"], "units": "confirmed discoveries, latent defects, repair hours",
+      "resolution": "defect, revision and evidence receipt", "assumptions": "Different detectors may share an oracle.",
+      "aggregation": "Keep latent truth separate from observable confirmation; report unresolved verification.",
+      "interventions": ["review effort", "AI-generated suite", "independent specification setting"],
+      "evidence": "probes and TESTING_VALIDATION_DISCREPANCIES", "limitations": "No aggregate causal quality, inspection-depth or independence identification.",
+      "validation": "unresolved", "tests": ["test/convergence-verification.test.mjs", "test/testing-quality.test.mjs"]
+    },
+    {
+      "id": "budget", "classification": "insufficient-evidence",
+      "authority": ["src/engine/testing-model.js", "src/engine/campaign-allocation.js", "src/engine/enterprise-twin.js"],
+      "models": ["native", "twin", "portfolio"], "units": "testing USD, payroll coins, campaign credits",
+      "resolution": "ledger-specific", "assumptions": "Available balance excludes spent and reserved resources.",
+      "aggregation": "No exchange rate; divide visible native expenditure only by positive clean merges.",
+      "interventions": [], "evidence": "verification.metrics.expenditurePerCleanMergeUsd",
+      "limitations": "Not total organizational cost. Economic reconciliation deferred to 2E.",
+      "validation": "unsupported", "tests": ["test/convergence-verification.test.mjs", "test/campaign-portfolio.test.mjs"]
+    }
+  ]
+}

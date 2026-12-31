@@ -51,6 +51,9 @@ function observe(world, demand) {
     repairerIds: assigned("town.repair"), runnerSlots: state.config.runnerSlots,
     reviewEffort: state.config.aiTrust.reviewEffort ?? "verification",
     verificationMinutes: state.config.aiTrust.verificationMinutes,
+    reviewerDomains: Object.fromEntries(reviewers.map(id => [id, Object.keys(state.config.developers[id].skills)])),
+    strategy: state.config.testing.defaultStrategy.name,
+    independentSpecifications: state.config.testing.agentIndependence.independentSpecifications,
   };
   const values = {
     observedDays: demand.length, arrivals, submissions: stats.submissions,
@@ -79,6 +82,8 @@ function observe(world, demand) {
     reviewHours: common.reviewHours, reviewOccupationHours: hr.reviewOccupationHours,
     reviewServiceOccupationHours: qr.reviewServiceOccupationHours, reviewInspectionHours: qr.reviewInspectionHours,
     reviewDiscoveries: testing.confirmedDefects.filter(d => d.firstDiscoverySource === "review").length,
+    generatedCandidates: testing.agentic.candidatesGenerated,
+    automationHours: testing.organization.hours.automationHours,
     confirmedDefects: quality.confirmedDefects, independentConfirmations: quality.independentConfirmations,
     repairVerificationOutcomes: quality.denominators.uncensoredVerifications,
     pendingVerifications: quality.censoring.pendingVerifications,
@@ -97,9 +102,15 @@ function observe(world, demand) {
 
 function run(seed, requested) {
   const scenario = aiTrustTown(seed, requested);
-  const matchedInputs = inputs(seed, scenario);
+  const matchedInputs = structuredClone(inputs(seed, scenario));
   const { data, game, playbooks } = scenario;
   game.simulation.runnerSlots = requested.runnerSlots;
+  if (requested.specialist) {
+    const person = game.simulation.developers.eli;
+    person.skills = { api: person.skills.api };
+  }
+  if (requested.strategy) game.simulation.testing.defaultStrategy = requested.strategy;
+  if (requested.independentSpecifications) game.simulation.testing.agentIndependence = { independentSpecifications: true };
   const world = town.createWorld(data, game);
   for (const { manifest, developers } of playbooks) {
     // aiTrustTown ordinarily gives every reviewer repair work as well.
@@ -126,15 +137,20 @@ export function verificationTrial(seed, arm) {
   const unsupported = [
     "Preassigned implementation and inspection hours: native service depends on realized work and dispatch.",
     "Simultaneous idle authors and waiting reviews: actor-hours and on-shift request-hours are separate aggregates.",
-    "Pure scrutiny or automation adoption: review effort can change routing, and runner capacity tests CI contention only.",
+    "Pure scrutiny or automation adoption: effort changes routing; switching CI strategies does not guarantee generated assets.",
     "Full organizational ROI: the observable testing ledger does not value all native labor and delivery.",
   ];
-  // One-factor diagnostics anchored only at B, never pooled into the factorial.
+  // Diagnostics anchored at B. The specification contrast uses the same
+  // generated suite policy as its reference, not traditional CI.
   /** @type {Record<string, Omit<ReturnType<typeof run>, "matchedInputs">>} */
   const probes = {};
   if (arm === "B") {
-    for (const [key, value] of Object.entries({ authorReview: true, reviewEffort: "baseline", runnerSlots: 1 })) {
-      const { matchedInputs, ...probe } = run(seed, { ...requested, [key]: value });
+    for (const [key, change] of Object.entries({
+      authorReview: { authorReview: true }, reviewEffort: { reviewEffort: "baseline" }, runnerSlots: { runnerSlots: 1 },
+      specialist: { specialist: true }, strategy: { strategy: "ai-generated" },
+      independentSpecifications: { strategy: "ai-generated", independentSpecifications: true },
+    })) {
+      const { matchedInputs, ...probe } = run(seed, { ...requested, ...change });
       if (JSON.stringify(matchedInputs) !== JSON.stringify(trial.matchedInputs)) throw new Error("Unmatched verification probe");
       probes[key] = probe;
     }

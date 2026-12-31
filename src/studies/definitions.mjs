@@ -800,6 +800,10 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   // Validate each resolved arm's config against the worker's CracktroSim Config schema
   for (const [armName, armCfg] of Object.entries(resolvedArms)) {
     errors.push(...validateConfigAgainstParams(armCfg, parameterSpecs, `$.arms["${armName}"]`));
+    if (templateId === "cross-model-convergence" && (!Object.hasOwn(recipe.arms, armName) ||
+        armCfg.mask !== recipe.arms[armName].mask)) {
+      errors.push({ path: "$.arms", message: "Convergence arms must retain their registered treatment masks." });
+    }
     if (templateId.startsWith("testing-") && armCfg.measurementVersion !== undefined &&
         armCfg.measurementVersion !== (entry.measurementVersion ?? 1)) {
       errors.push({
@@ -909,24 +913,27 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const primary = metricsMeta.find(m => m.role === "primary") ?? metricsMeta[0] ?? null;
   const endpoints = gameplay ? metricsMeta.filter(m => m.role === "primary") : [primary];
   const candidateArms = Object.keys(resolvedArms).filter(a => a !== referenceArm);
+  const convergence = templateId === "cross-model-convergence";
   const hypotheses = endpoints.map((primaryMetric, index) => ({
     id: `H${index + 1}`,
-    statement: spec.hypothesis
+    statement: convergence ? "Paired review completions and factorial effects agree across resolutions within 0.25 reviews." : spec.hypothesis
       ?? (candidateArms.length > 0 && primaryMetric
         ? `Across matched synthetic seeds, at least one candidate arm (${candidateArms.slice(0, 4).join(", ")}${candidateArms.length > 4 ? ", …" : ""}) improves ${primaryMetric.name} (${primaryMetric.direction}) relative to "${referenceArm}" without violating guardrail metrics.`
         : entry.question),
-    nullHypothesis: candidateArms.length > 0 && primaryMetric
+    nullHypothesis: convergence ? "At least one paired difference exceeds the prespecified margin." : candidateArms.length > 0 && primaryMetric
       ? `Paired mean difference in ${primaryMetric.name} between candidate arm(s) and "${referenceArm}" is zero or unfavorable across matched seeds.`
       : "No systematic difference across matched seeds.",
-    falsificationCriteria: odd.sections.purpose ?? entry.interpretation ?? `95% paired bootstrap confidence interval on ${primaryMetric?.name ?? "primary outcome"} includes zero or shows regression, or guardrail metrics degrade.`,
-    primaryMetric: primaryMetric?.name ?? null,
-    direction: primaryMetric?.direction ?? "neutral",
+    falsificationCriteria: convergence ? "A supported policy reversal or material difference contradicts agreement. Uncertain intervals do not establish equivalence." :
+      odd.sections.purpose ?? entry.interpretation ?? `95% paired bootstrap confidence interval on ${primaryMetric?.name ?? "primary outcome"} includes zero or shows regression, or guardrail metrics degrade.`,
+    primaryMetric: convergence ? "completionSpread" : primaryMetric?.name ?? null,
+    direction: convergence ? "neutral" : primaryMetric?.direction ?? "neutral",
     referenceArm,
   }));
 
   const historicalDoc = studyHistoricalDoc(entry);
-  const exploreMode = isSnapshotExplore(entry) ? "worker-snapshot" : "live-town-replay";
-  const hasInteractiveSlide = !historicalDoc && entry.exploreMode !== "snapshot";
+  const exploreMode = entry.exploreMode === "aggregate" ? "aggregate" :
+    isSnapshotExplore(entry) ? "worker-snapshot" : "live-town-replay";
+  const hasInteractiveSlide = !historicalDoc && entry.exploreMode !== "snapshot" && entry.exploreMode !== "aggregate";
   const browserId = templateId === "testing-automation-roi" && catalog.has(id) &&
     (normalized.seeds || normalized.steps || normalized.arms) ? `${String(id).slice(0, 43)}-run` : id;
   const browserSpec = {

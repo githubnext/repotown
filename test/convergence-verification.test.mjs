@@ -49,8 +49,12 @@ test("native factorial matches Study H intake, not realized submissions, and bal
   assert.equal(authorReview.values.scheduledHours, access.values.scheduledHours);
   assert.ok(runnerSlots.values.ciWaitHours > access.values.ciWaitHours);
   for (const [key, probe] of Object.entries(access.probes)) {
-    assert.deepEqual({ ...probe.requested, [key]: access.requested[key] }, access.requested);
+    const reference = key === "independentSpecifications" ? access.probes.strategy : access;
+    assert.deepEqual(Object.keys(probe.requested).filter(k => probe.requested[k] !== reference.requested[k]), [key]);
   }
+  assert.deepEqual(access.probes.specialist.effective.reviewerDomains.eli, ["api"]);
+  assert.equal(access.probes.strategy.effective.strategy, "ai-generated");
+  assert.equal(access.probes.independentSpecifications.effective.independentSpecifications, true);
 });
 
 test("a native probe with no clean delivery has no cost per clean merge", () => {

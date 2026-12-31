@@ -29,7 +29,8 @@ const verificationMetrics = {
   ...byKey(["authorIdleHours", "activeAdopters", "delegations", "agentHours", "implementationHours", "supervisionHours",
     "reviewRequests", "obligationArrived", "obligationCompleted", "obligationEnd", "scheduledReviewerHours",
     "reviewInspectionHours", "reviewServiceOccupationHours", "reviewDiscoveries", "repairHours", "ciServiceHours",
-    "pendingVerifications", "independentConfirmations", "totalExpenditureUsd"], () => ({ tolerance: 0, direction: "neutral" })),
+    "automationHours", "generatedCandidates", "pendingVerifications", "independentConfirmations", "totalExpenditureUsd"],
+  () => ({ tolerance: 0, direction: "neutral" })),
 };
 
 function audit({ seed, arm, config, state }, inputs) {
@@ -91,10 +92,15 @@ export function convergenceReport(trials, seeds) {
     ({ seed, arm, model: "native", mode: endogenous.mode, digest: fingerprint(endogenous.matchedInputs),
       values: endogenous.values })), verificationMetrics);
   const access = rows.filter(r => r.arm === "B");
-  const probes = byKey(["authorReview", "reviewEffort", "runnerSlots"], name =>
-    byKey(Object.keys(verificationMetrics), metric => pairedDifference(
-      access.map(r => r.endogenous.probes[name].values[metric]), access.map(r => r.endogenous.values[metric]),
-      0, `probe:${name}:${metric}`)));
+  const probes = byKey(["authorReview", "reviewEffort", "runnerSlots", "specialist", "strategy", "independentSpecifications"], name => {
+    const reference = name === "independentSpecifications" ? "strategy" : "B";
+    const treatment = access.map(r => r.endogenous.probes[name]);
+    const baseline = access.map(r => reference === "B" ? r.endogenous : r.endogenous.probes[reference]);
+    if (treatment.some(r => !r) || baseline.some(r => !r)) return { reference, status: "unsupported" };
+    return { reference, generatedCandidates: mean(treatment.map(r => r.values.generatedCandidates)),
+      effects: byKey(Object.keys(verificationMetrics), metric => pairedDifference(
+        treatment.map(r => r.values[metric]), baseline.map(r => r.values[metric]), 0, `probe:${name}:${metric}`)) };
+  });
   const comparisons = fixed.metrics.completed.comparisons;
   const headline = `${fixed.reversals.length} supported policy reversals on ${seeds.length} synthetic seeds. ` +
     comparisons.map(c => `${c.reference}/${c.candidate} completions: ${c.classification}`).join("; ") + ".";
