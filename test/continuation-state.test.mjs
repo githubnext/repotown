@@ -29,11 +29,11 @@ function nativeTown(seed) {
   return world;
 }
 
-test("native continuation cuts preserve real review, supervision, payroll, repair and stream state", () => {
+test("native continuation cuts preserve real pending review, payroll, live-state and stream state", () => {
   const cases = [
-    { seed: 7, openPulls: 0, reviewJob: 0, repairSeconds: 0 },
-    { seed: 19, openPulls: 1, reviewJob: 0, repairSeconds: 8767 },
-    { seed: 41, openPulls: 1, reviewJob: 1, repairSeconds: 0 },
+    { seed: 7, openPulls: 0, openRequest: false, reviewJob: 0 },
+    { seed: 19, openPulls: 1, openRequest: true, reviewJob: 0 },
+    { seed: 41, openPulls: 1, openRequest: true, reviewJob: 1 },
   ];
 
   for (const expected of cases) {
@@ -46,20 +46,33 @@ test("native continuation cuts preserve real review, supervision, payroll, repai
 
     const saved = clone(savedWorld.playbooks.save());
     const cut = savedWorld.checkpoint();
+    const openPullIds = savedWorld.model.entities
+      .filter(entity => entity.kind === "pull" && (entity.state === "open" || entity.state === "draft"))
+      .map(entity => entity.id);
     assert.equal(openPullCount(savedWorld.model.entities), expected.openPulls, `seed ${expected.seed} open-pull precondition`);
+    const openRequest = (saved.reviewLedger.requests ?? [])
+      .some(request => openPullIds.includes(request.pull));
+    assert.equal(openRequest, expected.openRequest,
+      `seed ${expected.seed} open review request precondition`);
 
     const codeJobs = saved.jobs.filter(([, job]) => job.action === "code").length;
     const reviewJobs = saved.jobs.filter(([, job]) => job.action === "review").length;
+    const repairJobs = saved.jobs.filter(([, job]) => job.action === "repair").length;
     assert.ok(saved.jobs.length > 0, `seed ${expected.seed} has active assignments`);
     assert.ok(codeJobs > 0, `seed ${expected.seed} has active code assignments`);
     assert.equal(reviewJobs, expected.reviewJob, `seed ${expected.seed} active-review precondition`);
     assert.ok(saved.payroll.reserved > 0, `seed ${expected.seed} has payroll reservations`);
+    assert.equal(repairJobs, 0,
+      `seed ${expected.seed} has no active repair job; cumulative repair activity is not live repair state`);
 
     const totals = saved.humanAccounting.totals;
     assert.ok(totals.scheduledSeconds > 0, `seed ${expected.seed} has human accounting`);
-    assert.ok((totals.byActivity?.supervision ?? 0) > 0, `seed ${expected.seed} has supervision activity`);
-    assert.equal(totals.byActivity?.repair ?? 0, expected.repairSeconds,
-      `seed ${expected.seed} repair precondition`);
+    // The byActivity counters are cumulative. They do not prove a live pending
+    // supervision session or outstanding repair at this cut.
+    assert.equal(saved.jobs.filter(([, job]) =>
+      ["answer", "delegate", "supervise", "session"].includes(job.action) ||
+      ["answer", "delegate", "supervise", "session"].includes(job.phase)).length, 0,
+      `seed ${expected.seed} has no constructible live supervision session`);
 
     assert.ok(cut.domains.execution.streams.npc >= 0);
     const work = cut.domains.playbooks?.work ?? cut.domains.actions;
