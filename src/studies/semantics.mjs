@@ -1375,9 +1375,9 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
   }
 
   if (summary.convergence) {
-    const { diagnostics, reversals } = summary.convergence;
     headline = `${summary.title}: ${summary.convergence.headline}`;
-    if (diagnostics) {
+    if ("diagnostics" in summary.convergence && summary.convergence.diagnostics) {
+      const { diagnostics, reversals } = summary.convergence;
       for (const { reference, candidate, metric, contrast, from, to } of reversals)
         takeaways.push(`Reversal on ${metric} (${contrast}): ${reference} favors ${from}, ${candidate} favors ${to}.`);
       const format = effect => effect.delta == null ? "unavailable" :

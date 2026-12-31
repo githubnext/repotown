@@ -281,7 +281,7 @@ export function convergenceReport(trials, seeds, protocol = null) {
         access: endogenous.requested.adopters, activeAdopters: endogenous.values.activeAdopters,
         reviewers: endogenous.effective.reviewers,
       })) },
-    fixed, verification, probes, reviewerService, spatial: spatial || undefined,
+    fixed, verification, probes, reviewerService, ...(version === 2 ? { spatial } : {}),
     controls: rows.filter(r => r.arm === "A").map(r => ({ seed: r.seed, ...r.fixed.controls })),
     alignment: byKey([..."ABCD"], arm => ablations(rows.filter(r => r.arm === arm))),
     unsupported: [

@@ -33,9 +33,12 @@ test("host and browser pin spatial work to v2 and leave archived worker inputs u
   assert.equal(historical.resolved.definition.workTransitions, undefined);
   const { design, url } = await resolveStudy(archived);
   assert.deepEqual(design.arms.A, { mask: 0 });
-  const rows = await runTrials({ ...design, arms: { A: design.arms.A } }, url, 1);
+  const rows = await runTrials(design, url, 2);
   assert.equal(rows[0].state.measurementVersion, undefined);
   assert.equal(JSON.parse(rows[0].state.evidence).spatial, undefined);
+  const report = convergenceReport(rows, design.seeds, 1);
+  assert.equal(Object.hasOwn(report, "spatial"), false);
+  assert.deepEqual(report, JSON.parse(JSON.stringify(report)));
   const mismatch = { ...archived, arms: { A: { mask: 0, measurementVersion: 2 } } };
   await assert.rejects(resolveStudy(mismatch), /measurement version/);
   assert.equal((await validateAndResolveStudy(mismatch)).valid, false);
@@ -49,6 +52,7 @@ test("registered convergence worker separates panels, readiness, uncertainty and
     studyId: entry.id, templateId: entry.id, title: entry.title, question: entry.question, executionStatus: "completed",
     armNames: Object.keys(design.arms), referenceArm: "A", seeds: design.seeds, factorial: entry.factorial, metricsMeta, trials,
   });
+  assert.ok("spatial" in summary.convergence && summary.convergence.spatial);
   const { fixed, verification, inputs, probes } = summary.convergence;
   assert.equal(summary.convergence.spatial.geography.exact, true);
   assert.equal(summary.convergence.spatial.adoption.modes.remote.interactions["B-A"].cleanMerges.decision, "inconclusive");
@@ -141,15 +145,18 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   assert.throws(() => alter(r => r.endogenous.revisions = Array(65).fill(r.endogenous.revisions[0])), /overflow/);
   assert.equal(alter(r => delete r.endogenous.values.readyRevisions).status, "unsupported");
   const rebuilt = alter(r => r.fixed.alignment.demand.spread = null);
+  assert.ok("alignment" in rebuilt);
   assert.equal(rebuilt.alignment.A.meanCompletionSpread.demand, trials.find(t => t.arm === "A").state.completionSpread);
   assert.throws(() => alter(r => r.fixed.alignment.demand.spread = 999), /ablation/);
   assert.throws(() => alter(r => r.fixed.alignment.order.native = -1), /completion count/);
   assert.throws(() => alter(r => r.fixed.alignment.calendarDemand.calendar.native++), /calendar ablation/);
-  const missing = alter(r => {
+  const incomplete = alter(r => {
     r.fixed.alignment.order.twin = null;
     delete r.fixed.alignment.calendarDemand.calendar;
     r.fixed.partitioned.pop();
-  }, "D").alignment.D;
+  }, "D");
+  assert.ok("alignment" in incomplete);
+  const missing = incomplete.alignment.D;
   assert.equal(missing.meanCompletionSpread.order, null);
   assert.equal(missing.calendarDemandInteraction, null);
   assert.equal(missing.partitionMinusShared.portfolio, null);
