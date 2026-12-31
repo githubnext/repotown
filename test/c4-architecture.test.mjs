@@ -124,6 +124,8 @@ test("c4-architecture gh-aw workflow enforces read-only permissions, scoped allo
   assert.match(workflow, /skip-if-match:\s*'is:pr is:open "gh-aw-workflow-id: c4-architecture" in:body'/);
   assert.doesNotMatch(workflow, /^\s*(?:contents|issues|pull-requests):\s*write$/m);
   assert.match(workflow, /^\s*network:\n\s*allowed:\s*\[\]$/m);
+  assert.match(workflow, /^\s+node-version: ['"]>=26\.15\.1 <27['"]$/m);
+  assert.match(lock, /^\s+node-version: ['"]>=26\.15\.1 <27['"]$/m);
   assert.match(workflow, /^\x20{4}protected-files: blocked$/m);
   assert.match(workflow, /^\x20{4}exclude-lock-yml: true$/m);
 
