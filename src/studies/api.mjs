@@ -105,6 +105,23 @@ export function requireMatchingAdoptionInputs(left, right, seeds) {
     const inputsB = JSON.parse(b.state.evidence).inputs;
     if (!isObject(inputsA) || !isObject(inputsB) || !isDeepStrictEqual(inputsA, inputsB))
       throw validationStudyError(`Cannot compare unmatched adoption inputs for seed ${seed}.`);
+    const population = rows => {
+      const profiles = {};
+      for (const row of rows.filter(row => row.seed === seed)) {
+        const people = JSON.parse(row.state.evidence).population;
+        if (!isObject(people)) throw validationStudyError(`Missing adoption population for seed ${seed}.`);
+        for (const [id, person] of Object.entries(people)) {
+          if (!isObject(person)) throw validationStudyError(`Invalid adoption population for seed ${seed}.`);
+          const { interactionStrategy, calendar, testingParticipation, ...attributes } = person;
+          if (Object.hasOwn(profiles, id) && !isDeepStrictEqual(profiles[id], attributes))
+            throw validationStudyError(`Unmatched adoption population within seed ${seed}.`);
+          profiles[id] = attributes;
+        }
+      }
+      return profiles;
+    };
+    if (!isDeepStrictEqual(population(left), population(right)))
+      throw validationStudyError(`Cannot compare unmatched adoption populations for seed ${seed}.`);
   }
 }
 

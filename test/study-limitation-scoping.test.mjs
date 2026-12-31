@@ -35,7 +35,11 @@ test("measurement caveats apply only to explicitly named Study metrics", () => {
 
 test("comparison semantics distinguish effort, waiting, verdicts and clean delivery", () => {
   const waiting = { id: "waiting", name: "waiting", unit: "request-hours", population: "review requests",
-    denominator: "completed and censored requests", aggregation: "sum", version: 1 };
+    denominator: "completed and censored requests", aggregation: "sum", version: 1,
+    direction: /** @type {const} */ ("neutral"), observationInterval: "study-horizon",
+    epistemicStatus: /** @type {const} */ ("observed"),
+    sentinel: null, censoredWhenSentinel: false, missingData: "complete-finite-required",
+    sourceMechanism: "review-ledger" };
   assert.deepEqual(metricSemanticMismatches(waiting, { ...waiting }), []);
   assert.match(metricSemanticMismatches(waiting, { ...waiting, unit: "person-hours" }).join(), /unit/);
   assert.match(metricSemanticMismatches(waiting, { ...waiting, denominator: "completed requests" }).join(), /denominator/);
@@ -45,6 +49,9 @@ test("comparison semantics distinguish effort, waiting, verdicts and clean deliv
     { ...waiting, dependsOn: ["b", "a"] }), []);
   assert.match(metricSemanticMismatches({ ...waiting, dependsOn: ["a"] },
     { ...waiting, dependsOn: ["b"] }).join(), /dependsOn/);
+  const { unit, ...missingUnit } = waiting;
+  assert.match(metricSemanticMismatches(waiting, missingUnit).join(), /unit is not declared/);
+  assert.match(metricSemanticMismatches(missingUnit, missingUnit).join(), /unit is not declared/);
 });
 
 test("declared measurement descriptions survive metadata projection", () => {

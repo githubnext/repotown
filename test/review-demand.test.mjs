@@ -69,6 +69,8 @@ test("cancellation, withdrawal and supersession preserve service without inventi
   assert.equal(before.totals.assignedSeats, 0);
   assert.equal(before.totals.completedSeats, 1);
   assert.equal(before.totals.supersededSeats, 1);
+  assert.equal(before.totals.assignedQuoteSeconds, 50);
+  assert.equal(before.totals.knownAssignedQuoteSeconds, 50);
   assert.equal(before.totals.inspectionSeconds, 7);
   assert.deepEqual(before.requests[0].attempts.map(a => [a.status, a.inspectionSeconds]), [["cancelled", 5], ["verdict", 2]]);
   closeReviewRequests(f.ledger, f.ctx, f.pull.id, { withdrawn: true });
@@ -76,6 +78,13 @@ test("cancellation, withdrawal and supersession preserve service without inventi
   assert.equal(after.cutoffCensoredSeats, 0);
   assert.equal(after.withdrawnSeats, 2);
   assert.equal(after.abandonedSeats, null);
+  const snapshot = reviewLedgerSnapshot(f.ledger, f.ctx.now);
+  const attempts = f.study.finish(snapshot);
+  attempts[0].demandSeconds = null;
+  const incomplete = measureVerificationDemand(snapshot, attempts).totals;
+  assert.equal(incomplete.assignedQuoteSeconds, null);
+  assert.equal(incomplete.knownAssignedQuoteSeconds, 25);
+  assert.equal(incomplete.unknownAssignedQuotes, 1);
 });
 
 test("unknown assigned quotes stay unknown and incomplete receipts fail explicitly", () => {

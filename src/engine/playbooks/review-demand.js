@@ -89,10 +89,8 @@ export function measureVerificationDemand(ledger, attempts) {
       totals.inspectionSeconds += attempt.inspectionSeconds;
       totals.serviceSeconds += attempt.serviceSeconds;
       if (attempt.status === "verdict") verdicts++;
-      if (attempt.status === "right_censored") {
-        if (attempt.demandSeconds === null) totals.unknownAssignedQuotes++;
-        else totals.knownAssignedQuoteSeconds += attempt.demandSeconds;
-      }
+      if (attempt.demandSeconds === null) totals.unknownAssignedQuotes++;
+      else totals.knownAssignedQuoteSeconds += attempt.demandSeconds;
     }
   }
   if (verdicts !== ledger.events.length) fail("Unreconciled verification demand verdicts");

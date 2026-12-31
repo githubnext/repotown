@@ -109,14 +109,19 @@ test("Study runs expose opt-in lineage and verification demand without changing 
 });
 
 test("cross-run adoption comparisons require matching input tapes, not only seed labels", () => {
-  const left = [trial("A")];
-  const right = [trial("B")];
+  const left = [trial("A"), trial("E")];
+  const right = [trial("B"), trial("F")];
   assert.doesNotThrow(() => requireMatchingAdoptionInputs(left, right, [seed]));
   const altered = structuredClone(right);
   const receipt = JSON.parse(altered[0].state.evidence);
   receipt.inputs.weeklyCoins++;
   altered[0].state.evidence = JSON.stringify(receipt);
   assert.throws(() => requireMatchingAdoptionInputs(left, altered, [seed]), /unmatched adoption inputs/);
+  const population = structuredClone(right);
+  const extraReviewer = JSON.parse(population[1].state.evidence);
+  extraReviewer.population.gus.skills.api++;
+  population[1].state.evidence = JSON.stringify(extraReviewer);
+  assert.throws(() => requireMatchingAdoptionInputs(left, population, [seed]), /unmatched adoption populations/);
   assert.throws(() => requireMatchingAdoptionInputs(left, [], [seed]), /Missing adoption input evidence/);
 });
 

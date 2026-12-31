@@ -161,6 +161,15 @@ inside −1 to +1. The margin is an assumption, not a workplace standard.
 | (F−E)−(B−A) | 2.038 | [1.438, 2.725] | 0.644 | Increase |
 | ((H−G)−(F−E))−((D−C)−(B−A)) | −1.463 | [−2.464, −0.476] | 0.994 | Inconclusive |
 
+As a post-hoc Monte Carlo sensitivity check, recomputing B−A and E−A with
+20,000 draws and ten deterministic keys
+`posthoc-phase2g-tail-stability:<contrast>:0` through `:9` retained the
+same respective equivalence and increase decisions in all ten runs. B−A's
+upper endpoints ranged from 0.875 to 0.925; E−A's lower endpoints ranged
+from 1.013 to 1.038. This checks only random resampling precision for two
+contrasts, not coverage, model validity or the robustness of other effects.
+The preregistered 1,000-draw results above remain the primary analysis.
+
 These are synthetic through-cutoff conclusions, not eventual clean delivery
 or empirical and intervention validation. Mean unfinished issues per seed
 for A–H were 10.100, 9.625, 7.075, 4.238, 8.325, 5.050, 6.338 and 2.238;
