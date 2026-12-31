@@ -7,13 +7,47 @@ geometry and its dimensions. This is read-only and works without the SDK.
 
 Select **Download for multicolor 3D printing (3MF)** to save the selected tile
 and state. The 3MF file stores a color for each surface, reduced to at most
-four so it fits one Bambu Lab AMS. In Bambu Studio, import the file and match
-its colors to your filaments in the dialog that opens. Colors follow the
+four so it fits one Bambu Lab AMS. [Print from the command line](#print-from-the-command-line)
+or import the file into a slicer. Colors follow the
 current theme. One grid cell measures 15 mm, matching the
 [physical game](city.md). Thin details such as masts are widened to about 0.7 mm so
 a 0.4 mm nozzle can print them; scale the model up for a larger nozzle. Each color change purges filament, so print several copies on one plate
 to share the waste. The file is a solid relief of the installed tile's surfaces, so
 lines and hidden undersides aren't included, and walls take the roof's color.
+
+## Print from the command line
+
+The mark, tiles and game pieces all contain `Metadata/project_settings.config`
+and Bambu triangle paint. No separate download or Studio dialog is needed.
+Use a **0.4 mm nozzle, textured PEI plate and Bambu PLA Basic** with one AMS.
+The preset uses 0.2 mm layers, no supports and a prime tower for multicolor parts.
+
+In a source checkout, install `unzip`, [Bambu Studio](https://github.com/bambulab/BambuStudio/releases)
+and the `bambu` CLI from [bambu-rs](https://github.com/sksat/bambu-rs/releases).
+Configure a named LAN printer once with `bambu config add --help`. Its model
+selects the stock machine, process and filament profiles (`a1mini`, `a1`,
+`p1s`, `p2s`, `x1`, `x1c` or `x1e`). Keep printer credentials in that local
+profile, not in the 3MF. Set the paths for your Studio installation, for example:
+
+```sh
+export BAMBU_STUDIO=/opt/BambuStudio/AppRun
+export BAMBU_PROFILES=/opt/BambuStudio/resources/profiles/BBL
+```
+
+To slice and start one print on a printer named `desk`:
+
+```sh
+node scripts/print-3mf.mjs public/repotown-mark.3mf --printer desk --print
+```
+
+**Omit `--print` for an offline preview** of the sliced job and tray mapping.
+By default the first color uses tray 0, the second tray 1 and so on. Override
+with `--ams-map 3,0,1,2` for a four-color part loaded in that order. Use only
+trusted RepoTown exports. Check that the printer profile, plate and loaded
+reels match and the bed is clear before using `--print`: it uploads and starts
+the job without a confirmation prompt.
+
+## Replace tile geometry
 
 Use `city.tiles` to replace geometry, not to add an entity, reserve space,
 change routing or start work. For example, save this **view** as `pine.json`

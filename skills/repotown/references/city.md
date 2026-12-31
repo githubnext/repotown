@@ -97,8 +97,9 @@ resident names.
    Items without a lot, such as unplaced backlog work, aren't board pieces.
 3. **Download 3D models** and unzip the archive. Each piece is a 3MF
    with at most four colors, the same format as the
-   [Tile explorer](tiles.md) download. Import it in Bambu Studio and match its
-   colors to your filaments. Pieces use different sets of colors, so group
+   [Tile explorer](tiles.md) download. You can
+   [print a piece from the CLI](tiles.md#print-from-the-command-line) without opening Studio.
+   Pieces use different sets of colors, so group
    pieces that share filaments on a plate. Buildings are solid reliefs of the
    town's tile geometry in their district's colors. Raised numbers always have
    their own contrasting color. Match the raised numbers to the
