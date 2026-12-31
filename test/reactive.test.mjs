@@ -38,3 +38,16 @@ test("effects track current reads once, release old dependencies and clean up on
   open.set(true);
   assert.deepEqual(log, [2, "cleanup", 4, "cleanup", 2, "cleanup"]);
 });
+
+test("creating a derived value inside a mounted component does not remount it on input", () => {
+  const filter = state("all");
+  const mounts = [];
+  const owner = effect(() => {
+    const selected = derived(() => filter.get().toUpperCase());
+    mounts.push(selected);
+    onCleanup(selected.dispose);
+  });
+  filter.set("npc");
+  assert.deepEqual(mounts.map(value => value.get()), ["NPC"]);
+  owner.stop();
+});

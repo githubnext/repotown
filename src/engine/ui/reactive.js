@@ -237,7 +237,8 @@ export function state(initialValue) {
  * @returns {Derived<T>}
  */
 export function derived(compute, options = {}) {
-  const value = state(compute());
+  // A component creating a derived value must not subscribe to its inputs.
+  const value = state(untracked(compute));
   const handle = effect(() => {
     value.set(compute());
   }, { computed: true, signal: options.signal });

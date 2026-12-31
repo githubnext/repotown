@@ -33,6 +33,11 @@ shadow tree, then updates compatible nodes in place. Return fresh nodes, text,
 arrays, or `null`/`false` for empty output. Do not return nodes already mounted
 in the live tree. The root itself stays under the caller's control.
 
+In a source checkout, see `public/study-catalog.js` for keyed attempt rows
+and filters scoped to a single run. See `public/printables.js` for filtering
+cards without rebuilding their canvases. Both pages keep static HTML and
+stop page-owned effects on `pagehide` unless the browser caches the page.
+
 ## Reactive state
 
 - `state(initial)` owns mutable local state. Use `.get()` to read and `.set(value)`

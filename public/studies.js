@@ -228,9 +228,9 @@ export function shareLink(spec) {
   return `https://githubnext.github.io/repotown/studies.html${new URL(studyLink(spec)).hash}`;
 }
 
-const storageKey = "repotown.studies.v1";
+export const savedStudiesKey = "repotown.studies.v1";
 export function savedStudies() {
-  return JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+  return JSON.parse(localStorage.getItem(savedStudiesKey) ?? "[]");
 }
 
 export async function registerStudy(spec) {
@@ -238,7 +238,7 @@ export async function registerStudy(spec) {
   const saved = savedStudies();
   if (catalog.has(study.spec.id) || gameplayFamilies.has(study.spec.id) || saved.some(item => item.id === study.spec.id))
     throw new Error(`Study already registered: ${study.spec.id}`);
-  localStorage.setItem(storageKey, JSON.stringify([...saved, study.spec]));
+  localStorage.setItem(savedStudiesKey, JSON.stringify([...saved, study.spec]));
   return study;
 }
 
