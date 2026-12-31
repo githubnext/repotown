@@ -1,0 +1,39 @@
+{
+  "description": "Historical pointwise output for five synthetic seed blocks using the v1 numerical conventions.",
+  "armA": {
+    "mean": 3.4,
+    "missing": 0,
+    "n": 5,
+    "ci95": [1.1950000000000003, 6.2]
+  },
+  "bMinusA": {
+    "nPairs": 5,
+    "missing": 0,
+    "delta": 0.4,
+    "ci95": [-4.6, 3.6],
+    "meanAbsolute": 4,
+    "absoluteCi95": [1.8, 6.6],
+    "relativeDelta": null,
+    "undefinedAtZero": 1,
+    "medianShift": 0,
+    "p95Shift": -0.1999999999999993,
+    "wasserstein1": 0.8,
+    "exact": false,
+    "decision": "inconclusive"
+  },
+  "reviewInteraction": {
+    "nPairs": 5,
+    "missing": 0,
+    "delta": 0,
+    "ci95": [-7.8, 7.8],
+    "meanAbsolute": 5.2,
+    "absoluteCi95": [0, 10.4],
+    "relativeDelta": -0.5777777777777777,
+    "undefinedAtZero": 0,
+    "medianShift": 0,
+    "p95Shift": 0.20000000000000018,
+    "wasserstein1": 0.4,
+    "exact": false,
+    "decision": "inconclusive"
+  }
+}
