@@ -26,6 +26,7 @@ function audit({ arm, seed, config, state }) {
     if (a.inspectionSeconds > 0) inspecting.add(a.actorId);
     const fixed = t.reviewEffort === "fixed" || agent && ["legacy", "verification"].includes(t.reviewEffort);
     if (!e.reviewerIds.includes(a.actorId) || q.policy !== t.reviewEffort || q.size !== a.size ||
+        t.policy === "guarded" && t.panel !== "review-ready" && a.approvalSeats !== 1 ||
         !(q.baseMinutes > 0 && q.size > 0 && q.architectureMinutes >= 0) ||
         (t.reviewEffort === "risk-based" ? ![t.minutes, 2 * t.minutes].includes(q.overrideMinutes) :
           q.overrideMinutes !== (fixed ? t.minutes : null)) ||
@@ -38,13 +39,15 @@ function audit({ arm, seed, config, state }) {
   if (agents !== x.agentAttempts || attempts.length - agents !== x.manualAttempts ||
       !same([...inspecting], x.inspectingReviewers) || v.assignedAttempts !== attempts.length ||
       !close(v.requestedInspectionHours, requested / 60) || !close(v.reviewInspectionHours, inspection / 3600) ||
-      !close(v.qualifiedReviewerHours, organization.scheduledSeconds / 3600) || organization.residualSeconds ||
+      !close(v.qualifiedReviewerHours, organization.scheduledSeconds / 3600) || organization.residualSeconds !== 0 ||
+      organization.scheduledSeconds !== organization.occupiedSeconds + organization.idleSeconds + organization.blockedSeconds ||
       v.verdicts !== attempts.filter(a => a.verdictAt !== null).length)
     throw new Error("Unreconciled adoption service");
   if (t.panel === "review-ready") {
     const panel = reviewPanel(seed, "D");
     if (!same(row.demand, panel.rows) || !same(row.inputs.calendar, panel.calendar) || row.inputs.cutoff !== panel.cutoff ||
-        agents || e.reviewerIds.length !== t.reviewers || v.qualifiedReviewerHours !== t.reviewers * 6)
+        agents || !same(e.reviewerIds, ["eli", "fay", "gus", "hal"].slice(0, t.reviewers)) ||
+        v.readyObligations !== panel.rows.length || v.qualifiedReviewerHours !== t.reviewers * 6)
       throw new Error("Unmatched review-ready inputs");
     return row;
   }
@@ -52,7 +55,7 @@ function audit({ arm, seed, config, state }) {
   const authors = ["ada", "bea", "cam", "dev"];
   const reviewers = ["eli", "fay", "gus", "hal"].slice(0, t.reviewers);
   const reviewOnly = ["review-only", "reallocation"].includes(t.staffing) ? reviewers.slice(2) : [];
-  const roster = t.staffing === "cross-trained" ? reviewers.concat(authors) : reviewers;
+  const roster = t.staffing === "cross-trained" ? authors.concat(reviewers) : reviewers;
   const readiness = reviewReadiness(row.revisions);
   if (inputs.seed !== seed || !same(row.demand.map(day => day.slice(0, 4)), inputs.demand) ||
       t.panel === "matched" && !same(row.demand, inputs.demand) ||
@@ -68,22 +71,36 @@ function audit({ arm, seed, config, state }) {
         row.revisions.some(r => r.obligations.length !== 1)) ||
       !same(e.agentDomains, t.available ? inputs.domains : []) || e.strategy !== t.strategy ||
       e.reviewers !== t.reviewers || !same(e.reviewerIds, staff.reviewerIds) || !same(e.repairerIds, staff.repairerIds) ||
-      e.reviewerIds.some(id => !e.reviewerDomains[id]?.length || !e.reviewerTeams[id]) ||
+      e.reviewerIds.some(id => !same(e.reviewerDomains[id], Object.keys(row.population[id].skills)) ||
+        e.reviewerTeams[id] !== row.population[id].team) ||
+      attempts.some(a => !e.reviewerDomains[a.actorId].includes(a.domain)) ||
       staff.staffing !== t.staffing || staff.reviewOnlyIds.length && (v.extraPeerTestingDecisions ||
         v.extraPeerTestingSessions || v.extraPeerRepairHours) ||
-      t.staffing === "reallocation" && v.scheduledHours !== 192 ||
+      v.scheduledHours !== (t.staffing === "reallocation" ? 192 : 32 * (authors.length + reviewers.length)) ||
+      !close(v.qualifiedReviewerHours, roster.reduce((n, id) => n + staff.scheduledHoursByActor[id], 0)) ||
       v.accountingResidualHours || v.obligationResidual || !close(v.scheduledHours, v.occupiedHours + v.idleHours + v.blockedHours) ||
       Object.entries(readiness).some(([key, value]) => v[key] !== value) ||
-      x.delegations !== v.delegations || x.generatedCandidates !== v.generatedCandidates ||
+      x.delegations !== v.delegations || tasks.claims.filter(a => a.action === "delegate").length !== x.delegations ||
+      x.generatedCandidates !== v.generatedCandidates ||
       x.matchedClaims !== v.matchedImplementationClaims || x.matchedDefects !== v.matchedDefectExposures ||
       !t.adopters && (agents || v.delegations || v.agentSubmissions) ||
       tasks.claims.length !== v.implementationClaims || tasks.assessments.length !== v.initialDefectExposures ||
+      tasks.claims.filter(a => a.matched).length !== x.matchedClaims ||
+      tasks.assessments.filter(a => a.matched).length !== x.matchedDefects ||
       tasks.claims.some(a => a.matched !== (t.implementation === "matched")) ||
       tasks.assessments.some(a => a.matched !== (t.defects === "matched")))
     throw new Error(`Unmatched adoption exposure: ${arm}/${seed}`);
   const { journal, valuation, lifecycle } = economics;
+  const counts = distribution => Object.values(distribution).reduce((n, count) => n + count, 0);
   if (v.escapeProbability !== fraction(v.escapedDefects, v.introducedDefects) ||
-      journal.unattributed || !close(v.occupiedHours, journal.quantities.humanHours) ||
+      counts(quality.severityDistribution.introduced) !== v.introducedDefects ||
+      counts(quality.severityDistribution.escaped) !== v.escapedDefects ||
+      v.censoredDefects !== quality.censoring.openDefects || v.cleanMerges + v.defectiveMerges !== v.merges ||
+      v.escapedDefectsPerAcceptedChange !== fraction(v.escapedDefects, v.merges) ||
+      v.escapedDefectsPerDeliveredUnit !== fraction(v.escapedDefects, v.deliveredUnits) ||
+      v.cashExpenditureCoins !== journal.currencies.coin.expenditure || v.cashSavingsUsd !== null ||
+      v.reservedPayrollCoins !== journal.currencies.coin.reserved ||
+      journal.unattributed !== 0 || !close(v.occupiedHours, journal.quantities.humanHours) ||
       !close(v.payrollAllocationUsd, v.scheduledHours * valuation.hourlyEngineeringCost) ||
       !close(v.runnerCostUsd, (journal.quantities.runnerHours + lifecycle.activeRunnerSeconds / 3600) * 60 * valuation.runnerCostPerMinute) ||
       !close(v.modeledCostUsd, v.payrollAllocationUsd + v.runnerCostUsd + v.agentCostUsd + v.incidentRemediationUsd + v.escapedLiabilityUsd) ||
@@ -174,5 +191,5 @@ export function adoptionReport(trials, seeds, armNames) {
     if (effect.decision === "practically-equivalent") effect.decision = "inconclusive";
   const patterns = Object.fromEntries(["B-A", "D-C", "F-E", "H-G"].map(key => [key, paradox(metrics, key)]));
   return { ...base, status: "descriptive", metrics, patterns, pilotBudget: panel === "matched" ? pilotBudget : null,
-    headline: `${panel}: ${seeds.length} paired seeds. Pointwise intervals only; inspect clean delivery, censoring and modeled cost separately.` };
+    headline: `${panel}: ${seeds.length} paired seeds. Exploratory pointwise intervals only; inspect clean delivery, censoring and modeled cost separately.` };
 }

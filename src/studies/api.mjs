@@ -1472,8 +1472,9 @@ export function createStudiesService(config = {}) {
     const sumB = recB.historical ? recB.results : recomputeResultsFromRecord(recB);
     if ((sumA.adoption || sumB.adoption) && (!sumA.adoption || !sumB.adoption ||
         sumA.adoption.panel !== sumB.adoption.panel || sumA.adoption.status !== "descriptive" ||
-        sumB.adoption.status !== "descriptive"))
-      throw new Error("Adoption comparisons require complete, exposed blocks in the same workload panel.");
+        sumB.adoption.status !== "descriptive" || sumA.seeds.length !== sumB.seeds.length ||
+        sumA.seeds.some(seed => !sumB.seeds.includes(seed))))
+      throw new Error("Adoption comparisons require complete, exposed blocks with identical seeds in the same workload panel.");
     const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
     const studyLimitations = studyLimitationsForComparison([[runA, sumA], [runB, sumB]]);
     const allSharedMetrics = sumA.metrics.filter(

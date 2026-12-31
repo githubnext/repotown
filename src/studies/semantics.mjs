@@ -454,7 +454,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
   }
   let directionallySupported = false;
   let directionallyRegressed = false;
-  if (ci95 !== null) {
+  if (ci95 !== null && !options.descriptive) {
     if (meta.direction === "higher-is-better") {
       directionallySupported = ci95[0] > 0;
       directionallyRegressed = ci95[1] < 0;
@@ -1390,12 +1390,16 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     headline = `${summary.title}: ${report.headline}`;
     if ("metrics" in report) {
       const replay = report.panel === "review-ready";
+      const { A, B, C, E } = report.treatments;
+      takeaways.push(`${A.reviewEffort} vs ${C.reviewEffort} (${C.minutes} min/unit setting), ${A.reviewers} vs ${E.reviewers} peers, ${E.staffing}. ` +
+        (replay ? "Identical revisions; no adoption effect." : `Manual vs ${B.delegation}; ${B.policy}, ${B.strategy}, ${B.workTransition.mode}.`));
       for (const key of replay ? ["C-A", "G-E", "E-A", "G-C"] : ["B-A", "D-C", "F-E", "H-G", "F-B", "E-A", "C-A", "D-B"]) {
         const effect = report.metrics[replay ? "verdicts" : "cleanMerges"].effects[key];
         const interval = effect.ci95?.map(v => v.toFixed(2)).join(", ") ?? "unavailable";
         takeaways.push(`${key}: ${replay ? "verdicts" : "clean merges"} ${effect.delta?.toFixed(2) ?? "unavailable"} (95% CI ${interval}; ${effect.nPairs} pairs).`);
       }
       caveats.push("Use the adoption report for assigned effort, realized inspection, escape denominators and three-way interaction. No simultaneous significance claim.");
+      if (!replay) caveats.push("Open defects are censored. Escapes per introduction through cutoff are not eventual risks. Modeled labor is not a cash saving.");
     }
   } else if (summary.convergence) {
     headline = `${summary.title}: ${summary.convergence.headline}`;

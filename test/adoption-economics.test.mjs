@@ -33,7 +33,7 @@ test("adoption prices the schedule once, not occupied time or a second testing i
 });
 
 test("no clean delivery leaves cost per clean merge missing without erasing costs", () => {
-  const { values } = adoptionObservation(9, { mask: 1 });
+  const { values } = adoptionObservation(9, { mask: 1, policy: "open" });
   assert.equal(values.cleanMerges, 0);
   assert.equal(values.costPerCleanMergeUsd, null);
   assert.ok(values.modeledCostUsd > 0);

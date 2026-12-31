@@ -5,6 +5,7 @@ import { canonical, oneOf } from "./util.js";
 
 export const protocol = "agent-adoption-verification/v1";
 export const arms = "ABCDEFGH";
+export const delegationPolicies = ["manual", "delegator", "supervisor", "parallel-delegation", "hybrid"];
 export const options = {
   panel: ["matched", "endogenous", "review-ready"],
   movement: ["remote", "legacy"],
@@ -30,7 +31,7 @@ export function resolveTreatment(config) {
   const { panel, movement, staffing, strategy, policy, implementation, defects } = factors;
   const available = config.available ?? assisted;
   const delegation = config.delegation ?? (assisted ? "delegator" : "manual");
-  oneOf(delegation, ["manual", "delegator", "supervisor", "parallel-delegation", "hybrid"], "delegation");
+  oneOf(delegation, delegationPolicies, "delegation");
   if (typeof available !== "boolean" || !available && delegation !== "manual")
     throw new Error("Delegation requires agent availability");
   if (panel === "review-ready" && (assisted || available || staffing !== "review-only" || strategy !== "traditional-ci" ||

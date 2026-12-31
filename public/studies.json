@@ -31,7 +31,7 @@
       "introducedDefects": { "unit": "defects", "epistemicStatus": "latent", "description": "Distinct defects introduced through cutoff." },
       "escapedDefects": { "unit": "defects", "direction": "lower", "epistemicStatus": "latent", "description": "Latent escapes at merge." },
       "escapeProbability": { "unit": "fraction", "direction": "lower", "epistemicStatus": "latent", "description": "Escaped / introduced through cutoff, undefined without introductions." },
-      "costPerCleanMergeUsd": { "unit": "USD", "direction": "lower", "description": "Modeled cost per clean acceptance, undefined without clean delivery." },
+      "costPerCleanMergeUsd": { "unit": "USD", "direction": "lower", "epistemicStatus": "latent", "description": "Modeled cost per clean acceptance, undefined without clean delivery." },
       "verdicts": { "unit": "items", "description": "Completed reviews, not necessarily approvals." },
       "unfinishedDemand": { "unit": "items", "description": "Open issues at the observation boundary." }
     }
