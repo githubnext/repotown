@@ -182,14 +182,15 @@ function createEconomy(host, settings, rng) {
     return run.aic > cap ? { aic: cap, failed: true, capped: true } : run;
   }
   /** Charges a finished run; returns { aic, failed } with failed set when the budget ran out during the run. */
-  function charge(agent, run) {
+  function charge(agent, run, transaction = undefined) {
     if (!settings) return { aic: 0, failed: false };
     const f = factory(agent.id), aic = Math.min(run.aic, wallet), short = run.aic > wallet;
     wallet = round(wallet - aic); spent = round(spent + aic);
     f.today = round(f.today + aic); f.spent = round(f.spent + aic); f.lastAic = aic; f.runs++; runs++;
     const failed = run.failed || short;
     if (failed) failures++;
-    host.emit("economy:charged", { id: agent.id, aic, failed, capped: !!run.capped, wallet, today: f.today });
+    host.emit("economy:charged", { id: agent.id, aic, failed, capped: !!run.capped, wallet, today: f.today,
+      ...transaction && { transaction: { ...transaction, quantities: { credits: aic === run.aic ? transaction.quantities.credits : aic } } } });
     breakIfEmpty(agent.id);
     return { aic, failed };
   }
@@ -301,6 +302,7 @@ function createEconomy(host, settings, rng) {
     issues: pending.filter(p => p.output === "create-issue").map(({ agent, target, adopted, due }) =>
       ({ agent, target, adopted, remaining: Math.max(0, due - host.time) })) });
   return { get on() { return !!settings; }, get broken() { return broken; }, get pending() { return pending.length; },
+    get spent() { return spent; },
     settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot,
     awaitsAdoption, saveAdoptions, restoreAdoptions, save, revoke };
 }

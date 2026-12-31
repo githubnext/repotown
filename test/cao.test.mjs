@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createActionRuntime } from "../src/engine/action-runtime.js";
 import { createCAO, inventoryBatch } from "../src/engine/cao.js";
+import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 import { repoAssist, repoAssistAdapter, repoSignals } from "../src/engine/repo-assist.js";
 import { createAutomation, campaignFactorial } from "../src/engine/automation-study.js";
 import { pairedTeams } from "../src/engine/automation-analysis.js";
@@ -14,6 +15,32 @@ function advance(sim, steps) {
 }
 
 const inventory = [4, 1, 3, 2].map(id => ({ id, name: `org/r${id}` }));
+
+test("a CAO reservation rejoins its Actions attempt after JSON restore and settles once", () => {
+  const config = { seed: 1, inventory, campaigns: [repoAssist({ repositories: 4 })], budget: 30, concurrency: 2 };
+  const open = (runtime, saved = null) => createCAO(config, { runtime: () => runtime, observe: () => null },
+    { "repo-assist": repoAssistAdapter }, saved);
+  const runtime = createActionRuntime({ capacity: 1 }), cao = open(runtime);
+  cao.tick(0);
+  runtime.advance(10);
+  const [actions, wallet] = JSON.parse(JSON.stringify([runtime.snapshot(), cao.save()]));
+  const restoredRuntime = createActionRuntime({}, actions), restored = open(restoredRuntime, wallet);
+  assert.equal(restored.snapshot().reserved, 1);
+  wallet.jobs[0].credits++;
+  assert.throws(() => open(restoredRuntime, wallet), /reservation/);
+  for (const [runner, coordinator] of [[runtime, cao], [restoredRuntime, restored]]) {
+    runner.advance(3600);
+    coordinator.tick(1);
+  }
+  assert.deepEqual(restored.snapshot(), cao.snapshot());
+  const claims = restored.snapshot().history.flatMap(e => e.transaction ? [e.transaction] : []);
+  const services = restoredRuntime.transactions();
+  const report = reconcileEconomics([...claims, ...services, ...claims, ...services]);
+  assert.equal(report.transactions, 2);
+  assert.equal(report.quantities.credits, 1);
+  assert.equal(report.quantities.runnerHours, services[0].quantities.runnerHours);
+  assert.deepEqual(report.outstanding, {});
+});
 
 test("bounded numeric discovery, exact-target routing, rollout, worker ceiling and suspension", () => {
   const batch = inventoryBatch(inventory, { "cell-count": 2, "cell-index": 0, "batch-size": 1, "batch-index": 1 });

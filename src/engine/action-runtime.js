@@ -1,4 +1,5 @@
 import { fail, hash } from "./util.js";
+import { actionService } from "./economic-accounting.js";
 import { cronMatches, evaluate, expandMatrix, interpolate, matchEvent, workflowRevision } from "./action-language.js";
 import { actionConfig, compatible, consume, rankJobs, resources, sampleService, stepDemand, usageRow } from "./action-resources.js";
 import { demandModel, fleetController, provisionConfig } from "./action-provisioning.js";
@@ -1136,5 +1137,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     },
     get: id => runs.get(id), get now() { return now; }, get pending() { return active.size; },
     snapshot: checkpoint, inspect: () => actionMetrics(checkpoint()),
+    transactions: () => Array.from(runs.values()).flatMap(run =>
+      run.jobs.filter(job => job.conclusion && job.usage).map(job => actionService(run, job))),
     branch: () => createActionRuntime(config, checkpoint()) };
 }

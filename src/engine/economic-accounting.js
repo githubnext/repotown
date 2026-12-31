@@ -1,0 +1,76 @@
+import { fail } from "./util.js";
+
+// IDs are scoped to a simulation, not a reporting surface. An allocation,
+// test result or asset view of the same execution must keep its ID.
+export const transactionId = (...parts) => JSON.stringify(parts);
+const stages = ["reserved", "committed", "settled", "released"];
+const values = ["expenditure", "laborValue", "opportunityCost", "avoidedCost", "revenue", "counterfactualBenefit"];
+const units = ["humanHours", "runnerHours", "credits", "tokens", "capacityHours"];
+const valid = n => Number.isFinite(n) && n >= 0;
+
+/** @param {Record<string, any>} input */
+export function transaction(input) {
+  const { id, source, time, clock, category, stage = "settled", quantities = {}, amounts = {}, currency = null } = input;
+  if (![id, source, clock, category].every(s => typeof s === "string" && s.length) ||
+      !stages.includes(stage) || !valid(time) ||
+      Object.keys(quantities).some(k => !units.includes(k) || !valid(quantities[k])) ||
+      Object.keys(amounts).some(k => !values.includes(k) || !valid(amounts[k])) ||
+      Object.keys(amounts).length && !(typeof currency === "string" && currency.length))
+    fail("Invalid economic transaction");
+  return { ...input, id, source, time, clock, category, stage, currency, quantities, amounts };
+}
+
+// Fold existing domain journals on demand. No second, unbounded event log.
+export function reconcileEconomics(receipts) {
+  const rows = new Map();
+  for (const input of receipts) {
+    const row = transaction(input), prior = rows.get(row.id);
+    if (prior) {
+      const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]);
+      if (prior.currency !== row.currency || prior.clock !== row.clock ||
+          !same(prior.quantities, row.quantities) || !same(prior.amounts, row.amounts) ||
+          ["organization", "repository", "actor", "work", "attempt", "incident"].some(k => prior[k] !== row[k]) ||
+          (prior.stage === row.stage && prior.time !== row.time) ||
+          (prior.stage !== row.stage && stages.indexOf(prior.stage) >= 2 && stages.indexOf(row.stage) >= 2))
+        fail(`Conflicting economic transaction: ${row.id}`);
+      if (stages.indexOf(prior.stage) >= stages.indexOf(row.stage)) continue;
+    }
+    rows.set(row.id, row);
+  }
+  const quantities = {}, currencies = Object.create(null), outstanding = {};
+  let unattributed = 0;
+  for (const row of rows.values()) {
+    if (row.stage === "released") continue;
+    if (!row.organization && !row.repository && !row.actor && !row.automation && !row.work && !row.incident) unattributed++;
+    const bucket = row.stage === "settled" ? quantities : outstanding;
+    for (const [unit, n] of Object.entries(row.quantities)) bucket[unit] = (bucket[unit] ?? 0) + Number(n);
+    if (!row.currency) continue;
+    const account = currencies[row.currency] ??= { reserved: 0, committed: 0, expenditure: 0, revenue: 0 };
+    if (row.stage !== "settled") account[row.stage] += row.amounts.expenditure ?? 0;
+    else for (const [key, n] of Object.entries(row.amounts)) account[key] = (account[key] ?? 0) + Number(n);
+  }
+  return { transactions: rows.size, unattributed, quantities, outstanding, currencies: { ...currencies } };
+}
+
+export function serviceCost({ payroll = 0, runnerHours = 0, credits = 0 }, runnerPrice) {
+  return payroll + runnerHours * runnerPrice + credits / 100;
+}
+
+export function investmentReturn(grossHours, laborHours, wage, cost) {
+  const avoidedCost = grossHours * wage, netValue = avoidedCost - cost;
+  return { avoidedCost, capacityReleased: grossHours - laborHours, netValue, roi: cost ? netValue / cost : null,
+    paidBack: grossHours > 0 && netValue >= 0 };
+}
+
+export function cashPosition(capital, receipts, spend, insolvent = 0) {
+  const profit = receipts - spend, cash = capital + profit;
+  return { receipts, spend, profit, cash, insolvent: Number(insolvent || cash < 0) };
+}
+
+export function actionService(run, job, time = job.endedAt ?? run.endedAt) {
+  const { repository, organization, actor, work } = run.event;
+  return transaction({ id: transactionId("actions", repository, run.id, job.key), source: "actions",
+    category: "execution", time, clock: "second", repository, organization, actor, work,
+    automation: run.workflow, attempt: job.key, run: run.id, quantities: { runnerHours: job.usage / 3600 },
+    currency: "runner-cost-unit", amounts: { expenditure: job.cost } });
+}

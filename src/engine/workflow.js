@@ -4,6 +4,7 @@ import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { planName, safeSlug } from "./safe-names.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_NAMES, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { COST, DAY, guardrail, createEconomy } from "./economy.js";
+import { transaction, transactionId } from "./economic-accounting.js";
 import { advisoryStep, assignCve, reviewDelay } from "./advisories.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
@@ -869,7 +870,10 @@ function createRunner(host) {
       if (attempt?.conclusion || attempt?.phase === "result") {
         const run = s.run; s.run = null;
         const { agent: a, execution } = run;
-        const charged = attempt.startedAt == null ? { aic: 0, failed: true } : economy.charge(a, run.cost);
+        const charged = attempt.startedAt == null ? { aic: 0, failed: true } : economy.charge(a, run.cost,
+          transaction({ id: transactionId("agent", attempt.event.repository, attempt.id), source: "workflow",
+            category: "inference", clock: "second", time: now, repository: attempt.event.repository,
+            actor: a.id, automation: a.id, attempt: attempt.id, work: run.target, quantities: { credits: run.cost.aic } }));
         const cancelled = attempt.conclusion === "cancelled";
         const { aic } = charged, failed = cancelled || charged.failed || attempt.jobs.some(j => j.conclusion !== "success");
         if (!attempt.conclusion) actions.runtime.resolve(attempt.id, failed ? "agent failure" : null);

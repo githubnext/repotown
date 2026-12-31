@@ -1,5 +1,6 @@
 import { createActionRuntime } from "./action-runtime.js";
 import { createCAO } from "./cao.js";
+import { serviceCost } from "./economic-accounting.js";
 import { centralization } from "./centralization.js";
 import { maintenanceRisk } from "./automation-economics.js";
 import { allocatePortfolio, inScope, portfolioContract } from "./campaign-allocation.js";
@@ -13,7 +14,6 @@ import { mean, sum } from "./experiment-statistics.js";
 import { fail } from "./util.js";
 
 const ratio = (a, b) => b ? a / b : 0;
-const costOf = row => row.credits / 100 + row.runnerHours * 2;
 
 export function campaignReviewPool() {
   const balances = new Map();
@@ -341,7 +341,7 @@ export function campaignPortfolio(seed, input) {
     const selected = new Set(), jobs = new Map(), failures = new Set();
     const cao = createCAO({ seed, inventory: repositories.map(({ id, name }) => ({ id, name })),
       campaigns: definitions, budget: remaining, concurrency: p.concurrency }, {
-      continuation: id => continuation.get(id),
+      window: start, continuation: id => continuation.get(id),
       runtime: () => runtime, observe: name => records.get(name).signals, context: name => records.get(name),
       pressure: () => m.reviewQueue,
       price: ({ repo }, job) => records.get(repo)?.optimized.has(job.workflow) ? Math.ceil(job.credits / 2) : job.credits,
@@ -376,7 +376,8 @@ export function campaignPortfolio(seed, input) {
         jobs.delete(e.dispatch);
         m.runnerWait += Math.max(0, e.hour - job.hour - e.seconds / 3600);
         if (e.outcome === "failure") { failures.add(c.id); r.failures++; }
-        r.credits += e.credits;
+        const credits = e.transaction.stage === "settled" ? e.transaction.quantities.credits : 0;
+        r.credits += credits;
         r.runs++;
         if (repo && e.seconds) {
           if (campaignModels.includes(c.model)) competitorRuns++;
@@ -384,10 +385,10 @@ export function campaignPortfolio(seed, input) {
           m.campaignRuns++;
           if (e.outcome === "success") m.successfulRuns++;
           repo.usage.push(e);
-          m.savings += specs.get(c.id).workers[e.worker].credits - e.credits;
+          m.savings += specs.get(c.id).workers[e.worker].credits - credits;
         }
         host.charge(repo?.assets.find(a => a.workflow === c.index + 1) ?? host.control,
-          repo?.team ?? host.platform, repo ? "execution" : "orchestration", 0, e.seconds / 60, e.credits);
+          repo?.team ?? host.platform, repo ? "execution" : "orchestration", 0, e.seconds / 60, credits);
       },
     }, agents);
     // Jump over empty quarter-hours only. CAO and Actions still execute every
@@ -478,7 +479,7 @@ export function campaignPortfolio(seed, input) {
     if (spent !== row.credits || spent > m.available || Math.abs(sum(campaigns.map(r => r.delivered)) - m.adoptions) > 1e-6)
       fail("Unbalanced portfolio receipts");
     const clean = row.clean - m.escaped;
-    const value = row.product * 60 - costOf(row) - row.loss - row.liability - 180 * debt - 480 * m.escaped;
+    const value = row.product * 60 - serviceCost(row, 2) - row.loss - row.liability - 180 * debt - 480 * m.escaped;
     const teamService = [...services.values()];
     state = { ...row, ...m, clean, value, debt, alerts, coverage: covered.size / repos.length, exposure,
       serviceGap: Math.max(...teamService) - Math.min(...teamService),

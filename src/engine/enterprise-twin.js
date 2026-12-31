@@ -159,7 +159,7 @@ export function enterpriseTrial(seed, input) {
   // The coordinator reserves integer millicredits. Keep measured units in
   // the study ledger and account for control jobs separately from workers.
   const cao = createCAO({ seed, inventory, campaigns, budget, concurrency }, {
-    observe, retainHistory: false, context: () => ({}),
+    observe, retainHistory: false, creditScale: 1000, context: () => ({}),
     price(link, profile) {
       next = tasks.get(link.target);
       return next ? Math.max(1, Math.round(next.credits * 1000)) : profile.credits;
@@ -184,7 +184,7 @@ export function enterpriseTrial(seed, input) {
     emit(type, e) {
       if (type !== "cao:decision") return;
       if (!e.repo) {
-        if (e.stage === "executed") overhead += e.credits / 1000;
+        if (e.stage === "executed" && e.transaction.stage === "settled") overhead += e.transaction.quantities.credits;
         return;
       }
       const row = targets.get(e.repo);
