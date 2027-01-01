@@ -51,11 +51,13 @@ cityTest("enterprise campaign surge exposes factorial assumptions and model limi
   assert.match(demoText, /Aggregate only/);
   assert.match(demoText, /no faithful interactive town replay/);
   assert.doesNotMatch(demoText, /Explore 000000/);
-  assert.match(demoText, /Measurement limitations/);
+  assert.match(demoText, /Recorded measurement limitations/);
   assert.match(demoText, /Sampled worker runtime - unidentifiable/);
   assert.match(demoText, /Metric source mechanism:/);
   assert.match(demoText, /population: synthetic enterprise twin/);
   assert.match(demoText, /forecast horizon: 42 days/);
+  assert.match(demoText, /Run-recorded measurement metadata/);
+  assert.match(demoText, /metric dependency graph version 1/);
 
   const fallbackSpec = encodeURIComponent(JSON.stringify({
     id: "unscoped-limitations-browser-test",
@@ -81,8 +83,48 @@ cityTest("enterprise campaign surge exposes factorial assumptions and model limi
     }
     return document.body.innerText;
   });
-  assert.match(fallbackText, /Study-level limitations/);
+  assert.match(fallbackText, /Recorded study-level limitations/);
   assert.match(fallbackText, /Applicability not declared/);
+  assert.match(fallbackText, /Run-recorded measurement metadata/);
+  const legacyRunKey = await evaluate(({ localStorage }) => {
+    const key = Object.keys(localStorage).find(item =>
+      item.startsWith("repotown.study.results.unscoped-limitations-browser-test."));
+    if (!key) throw new Error("Missing local result cache.");
+    const cache = JSON.parse(localStorage.getItem(key));
+    if (!cache.measurementMetadataSnapshot?.metricDefinitions) throw new Error("Missing recorded metadata snapshot.");
+    localStorage.setItem(key, JSON.stringify(cache.rows));
+    return key;
+  });
+  assert.ok(legacyRunKey);
+  const legacyLoaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?legacy-cache=1#${fallbackSpec}` });
+  await legacyLoaded;
+  const legacyText = await evaluate(({ document }) => document.body.innerText);
+  assert.match(legacyText, /Historical measurement provenance unavailable/);
+  assert.match(legacyText, /current catalog only/);
+  assert.match(legacyText, /Current catalog study-level limitations/);
+
+  const legacyRunId = "legacy-unscoped-browser-run-test";
+  await evaluate(({ localStorage, location }) => {
+    const spec = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+    const key = Object.keys(localStorage).find(item =>
+      item.startsWith(`repotown.study.results.${spec.id}.`));
+    const rows = JSON.parse(localStorage.getItem(key));
+    const runs = JSON.parse(localStorage.getItem("repotown.study.runs.v1") ?? "[]");
+    runs.unshift({ runId: "legacy-unscoped-browser-run-test", spec, rows, status: "completed" });
+    localStorage.setItem("repotown.study.runs.v1", JSON.stringify(runs));
+  });
+  const savedRunLoaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?run=${legacyRunId}` });
+  await savedRunLoaded;
+  const savedRunText = await evaluate(async ({ document }) => {
+    for (let i = 0; i < 200 && !document.body.innerText.includes("Historical measurement provenance unavailable"); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return document.body.innerText;
+  });
+  assert.match(savedRunText, /Historical measurement provenance unavailable/);
+  assert.match(savedRunText, /Current catalog study-level limitations/);
 });
 
 cityTest("research laboratory spends a paired budget and separates screening from evidence", async ({ evaluate, send, waitForNavigation }) => {

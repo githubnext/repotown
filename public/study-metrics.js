@@ -3,6 +3,7 @@
 
 /** @typedef {"higher" | "lower" | "neutral"} MetricDirection */
 
+export const METRIC_DEPENDENCY_GRAPH_VERSION = 1;
 export const reviewReadyMetrics = ["verdicts", "readyObligations", "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours"];
 
 const isPlainObject = v => v !== null && typeof v === "object" && !Array.isArray(v);

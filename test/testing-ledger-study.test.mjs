@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 import { buildPortableSpecFromManifest, createStudiesService } from "../src/studies/api.mjs";
 import { executeTrialInWorker } from "../src/studies/store.mjs";
 import { createStudiesBackend } from "../src/server/studies-http.mjs";
-import { dashboard, lastRun, loadStudyRun, resolveStudy, saveLocalRun, shareLink, showStudy } from "../public/studies.js";
+import {
+  dashboard, lastRun, lastRunMeasurementMetadata, loadStudyRun, resolveStudy, saveLocalRun, shareLink, showStudy,
+  studyMeasurementMetadataSnapshot,
+} from "../public/studies.js";
 import { createCloverStudiesController, createStudyConversationContext } from "../src/engine/clover-studies.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -187,6 +190,7 @@ test("legacy browser-local testing runs recover only supported, coherent persist
   const originalStorage = storage.getItem("repotown.study.runs.v1");
   const recovered = await loadStudyRun(oldRecord.runId);
   assert.equal(recovered.spec.measurementVersion, 1);
+  assert.equal(recovered.run.measurementMetadataSnapshot, undefined);
   const historical = await resolveStudy(recovered.spec);
   assert.equal(dashboard(historical, recovered.rows).length, 1);
   assert.deepEqual(recovered.rows, fixture.expectedTrials);
@@ -245,11 +249,39 @@ test("Clover seeds, steps and arms overrides retain the old fixture's pinned pro
   const run = await controller.handleCommand('/studies run seeds=7,19 steps=4 arms="High-cadence stable"');
   const completed = await run.completion;
   assert.deepEqual(completed.rows, fixture.expectedTrials);
-  assert.equal((await loadStudyRun(run.runId)).spec.measurementVersion, 1);
+  const recovered = await loadStudyRun(run.runId);
+  assert.equal(recovered.spec.measurementVersion, 1);
+  assert.equal(recovered.run.measurementMetadataSnapshot.metricDependencyGraphVersion, 1);
+  assert.equal(recovered.run.measurementMetadataSnapshot.measurementVersion, 1);
+  assert.deepEqual(recovered.run.measurementMetadataSnapshot.source, {
+    studyId: manifest.templateId,
+    templateId: manifest.templateId,
+  });
+  const recordedMetric = recovered.run.measurementMetadataSnapshot.metrics[0];
+  assert.ok(recovered.run.measurementMetadataSnapshot.metricDefinitions[recordedMetric]);
+  assert.ok(Array.isArray(recovered.run.measurementMetadataSnapshot.limitations));
   const shared = await controller.handleCommand("/studies share");
   assert.equal(JSON.parse(decodeURIComponent(new URL(shared.text).hash.slice(1))).measurementVersion, 1);
   context.currentDraft = { ...portable, measurementVersion: 3 };
   await assert.rejects(() => controller.handleCommand("/studies plan steps=4"), /Unsupported Study measurement version/);
+});
+
+test("browser result cache snapshots metadata with new rows and leaves legacy array caches provenance-free", async t => {
+  const storage = browserStorage(t);
+  const study = await resolveStudy({
+    id: "local-metadata-cache",
+    template: "agent-adoption-verification",
+    seeds: [7],
+    arms: ["A"],
+  });
+  const version = study.entry.measurementVersion ? `.v${study.entry.measurementVersion}` : "";
+  const key = `repotown.study.results.${study.spec.id}${version}.${JSON.stringify(study.design)}`;
+  const rows = [];
+  const snapshot = studyMeasurementMetadataSnapshot(study.entry, "2027-01-01T00:00:00.000Z");
+  storage.setItem(key, JSON.stringify({ rows, measurementMetadataSnapshot: snapshot }));
+  assert.deepEqual(lastRunMeasurementMetadata(study), snapshot);
+  storage.setItem(key, JSON.stringify(rows));
+  assert.equal(lastRunMeasurementMetadata(study), null);
 });
 
 test("v2 testing Study persists its version through worker encoding, resume and deterministic replay", async t => {

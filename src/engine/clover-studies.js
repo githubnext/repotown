@@ -992,6 +992,7 @@ export function createCloverStudiesController({
       template: study.entry.id,
       spec: study.spec,
       design: study.design,
+      measurementMetadataSnapshot: mod.studyMeasurementMetadataSnapshot(study.entry),
       status: "running",
       completedTrials: initialRows.length,
       totalTrials: study.runs.length,
