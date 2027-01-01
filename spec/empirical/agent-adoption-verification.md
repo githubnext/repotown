@@ -1,5 +1,10 @@
 # Agent adoption and verification — ODD, protocol 1
 
+See [Phase 2G.3: empirical calibration and falsification](adoption-calibration.md)
+for opt-in hazard and targeting variants, the D1–D5 scorecard, and
+reproduction through Studies, MCP and Clover. The historical protocol below
+is unchanged.
+
 ## Overview
 
 **Purpose.** Does access plus delegation improve clean delivery when both

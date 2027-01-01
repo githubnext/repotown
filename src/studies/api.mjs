@@ -2676,8 +2676,9 @@ export function createStudiesService(config = {}) {
     results,
     adoptionCohort,
     async adoptionPanels(runIds, point, calibration = false) {
-      const { adoptionPanels } = await import("./adoption-panels.mjs");
-      const design = calibration ? (await import("./adoption-calibration.mjs")).calibrationPanels() : adoptionPanels(repoRoot);
+      const design = calibration
+        ? (await import("./adoption-calibration.mjs")).calibrationPanels()
+        : (await import("./adoption-panels.mjs")).adoptionPanels(repoRoot);
       if (point !== undefined) {
         if (!Object.hasOwn(design.specs, point)) throw validationStudyError("Unknown adoption panel point.");
         return design.specs[point];
