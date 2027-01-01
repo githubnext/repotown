@@ -507,6 +507,106 @@ test("historical limitation scope uses recorded metric identities and handles ab
   assert.deepEqual(studyLimitations(old.entry, ["base"], old.source)[0].appliesTo, [{ metric: "base" }]);
 });
 
+test("special-case headline selection retains guardrail and implicit primary limitations", () => {
+  for (const id of ["agent-adoption-verification", "cross-model-convergence", "going-viral"]) {
+    const entry = {
+      id, title: "Special comparison", question: "Q?", measurementVersion: 2,
+      metrics: ["value", "completionSpread", "debt", "unrelated"],
+      metricDefinitions: { value: { direction: "higher" }, completionSpread: { direction: "lower" }, debt: { direction: "lower" } },
+      limitations: [
+        { id: "debt-gap", classification: "assumed", quantity: "Debt", basis: "Synthetic.", measurements: ["debt"] },
+        { id: "primary-gap", classification: "assumed", quantity: "Spread", basis: "Synthetic.", measurements: ["completionSpread"] },
+        { id: "unrelated-gap", classification: "assumed", quantity: "Other", basis: "Unrelated.", measurements: ["unrelated"] },
+      ],
+    };
+    const study = { entry, spec: { id }, design: { arms: { A: {}, B: {}, C: {} }, seeds: [1, 2, 3, 4], steps: 1 }, runs: [] };
+    const rows = study.design.seeds.flatMap(seed => ["A", "B", "C"].flatMap(arm =>
+      arm === "C" && seed === 4 ? [] : [{
+        arm, seed, state: {
+          measurementVersion: 2,
+          value: arm === "B" ? 5 : arm === "C" ? 1 : 0,
+          completionSpread: arm === "B" ? 2 : arm === "C" ? 3 : 1,
+          ...(arm !== "C" && { debt: 0 }),
+        },
+      }]));
+    const report = compareStudyArms(study, rows, { metrics: ["value"] });
+    assert.equal(report.decision.nPaired, 3, `${id}: unassessable guardrail selects C's abstention`);
+    assert.deepEqual(report.evaluatedGuardrails, ["debt"]);
+    assert.deepEqual(report.implicitDecisionMetrics, id === "cross-model-convergence" ? ["completionSpread"] : []);
+    const browser = buildBrowserStudyCard(study, { comparison: report, selectedMetrics: ["value"] });
+    const server = buildStudyCardPayload(study, { comparison: report, selectedMetrics: ["value"] });
+    for (const card of [browser, server]) {
+      assert.deepEqual(card.limitations.map(item => item.declaration.id),
+        id === "cross-model-convergence" ? ["debt-gap", "primary-gap"] : ["debt-gap"]);
+      assert.deepEqual(card.limitations[0].appliesTo, [{ metric: "debt", role: "guardrail" }]);
+      if (id === "cross-model-convergence")
+        assert.deepEqual(card.limitations[1].appliesTo, [{ metric: "completionSpread", role: "decision input" }]);
+    }
+    const text = explainStudyResult(study, rows, { metrics: ["value"] }).text;
+    assert.match(text, /debt-gap.*debt \[guardrail\]/);
+    if (id === "cross-model-convergence") assert.match(text, /primary-gap.*completionSpread \[decision input\]/);
+    assert.doesNotMatch(text, /unrelated-gap/);
+  }
+});
+
+test("missing recorded metric graph is reported independently of applicable limitations", async t => {
+  const saved = recordedStudyLimitations("dummy", {
+    limitations: [{ id: "unrelated", classification: "assumed", quantity: "Other", basis: "Synthetic.", measurements: ["other"] }],
+  });
+  const resolved = await resolveStudy("dummy");
+  const study = { ...resolved, limitationEntry: saved.entry, limitationSource: saved.source, limitationNotice: saved.notice };
+  const card = buildStudyCardPayload(study, { selectedMetrics: ["waiting"] });
+  assert.deepEqual(card.limitations, []);
+  assert.match(card.limitationNotice, /no recorded metric dependency metadata/);
+  const { doc } = createMockDom();
+  assert.match(renderStudyCard(/** @type {any} */ (doc), card).textContent, /no recorded metric dependency metadata/);
+  for (const incomplete of [undefined, { status: "paused", completedTrials: 0, totalTrials: 2 }]) {
+    const explanation = explainStudyResult(study, [], { metrics: ["waiting"], incomplete }).text;
+    assert.match(explanation, /no recorded metric dependency metadata/);
+    assert.doesNotMatch(explanation, /unrelated/);
+  }
+  const backend = {
+    getResults: async () => ({ run: {}, summary: [], decision: {}, studyCard: card }),
+    compareRun: async () => ({ run: {}, comparison: { limitations: [], limitationNotice: card.limitationNotice }, studyCard: card }),
+  };
+  const results = await executeStudyTool(/** @type {any} */ (backend), "study_results", {});
+  const compare = await executeStudyTool(/** @type {any} */ (backend), "study_compare", {});
+  assert.ok("limitationNotice" in results.summaryForLlm);
+  assert.match(results.summaryForLlm.limitationNotice, /no recorded metric dependency metadata/);
+  assert.match(compare.summaryForLlm.comparison.limitationNotice, /no recorded metric dependency metadata/);
+
+  const explanation = explainStudyResult(study, [], { metrics: ["waiting"] }).text;
+  const mockServer = createServer(async (req, res) => {
+    let response;
+    if (req.method === "GET") {
+      response = { run: { studyId: "dummy" }, spec: study.spec, rows: [], studyCard: card };
+    } else {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const { action } = JSON.parse(body);
+      if (action === "runs") response = { runs: [{ runId: "legacy-run", studyId: "dummy", status: "paused", completedTrials: 0, totalTrials: 2 }] };
+      else if (action === "compare") response = {
+        run: { spec: study.spec }, studyCard: card,
+        comparison: { studyId: "dummy", referenceArm: card.referenceArm, decision: card.decision },
+      };
+      else if (action === "explain") response = { run: { spec: study.spec }, studyCard: card, explanation };
+      else throw new Error(`Unexpected action: ${action}`);
+    }
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(response));
+  });
+  await new Promise(resolve => mockServer.listen(0, "127.0.0.1", () => resolve(undefined)));
+  t.after(() => mockServer.close());
+  const controller = createCloverStudiesController({
+    serverApi: { endpoint: `http://127.0.0.1:${tcpAddress(mockServer).port}/studies`, token: "fixture" },
+  });
+  await controller.handleCommand("/studies runs");
+  for (const command of ["results", "compare", "explain"]) {
+    const reply = await controller.handleCommand(`/studies ${command} legacy-run`);
+    assert.match(reply.text, /no recorded metric dependency metadata/, command);
+    assert.doesNotMatch(reply.text, /unrelated/);
+  }
+});
+
 test("Clover results, compare and explain surface applicable study limitations", async () => {
   const entry = catalog.get("enterprise-campaign-surge");
   const originalLimitations = entry.limitations;

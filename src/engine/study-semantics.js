@@ -47,19 +47,21 @@ export const DECISION_META = Object.freeze({
  * @param {readonly string[]} metrics
  * @param {string} [source]
  * @param {readonly string[]} [guardrails]
+ * @param {readonly string[]} [decisionMetrics]
  */
-export function studyLimitations(entry, metrics, source = "study catalog", guardrails = []) {
+export function studyLimitations(entry, metrics, source = "study catalog", guardrails = [], decisionMetrics = []) {
   const declarations = Array.isArray(entry?.limitations) ? entry.limitations : [];
   return declarations.flatMap(declaration => {
     if (!Array.isArray(declaration.measurements)) {
       return [{ source, scope: "study", declaration, appliesTo: [] }];
     }
-    const appliesTo = [...new Set([...metrics, ...guardrails])].flatMap(metric => {
+    const appliesTo = [...new Set([...metrics, ...guardrails, ...decisionMetrics])].flatMap(metric => {
       if (entry.restrictToKnownMetrics && !entry.metrics.includes(metric)) return [];
       const match = metricLimitations({ ...entry, limitations: [declaration] }, metric)[0];
       return match ? [{
         metric,
         ...(guardrails.includes(metric) && { role: "guardrail" }),
+        ...(!guardrails.includes(metric) && decisionMetrics.includes(metric) && { role: "decision input" }),
         ...(match.propagatedFrom && { propagatedFrom: match.propagatedFrom }),
       }] : [];
     });
@@ -71,7 +73,7 @@ export function studyLimitations(entry, metrics, source = "study catalog", guard
 export function formatStudyLimitations(limitations, studyId) {
   return limitations.map(({ source, scope, declaration, appliesTo }) => {
     const target = scope === "study" ? "study-wide" : appliesTo.map(({ metric, propagatedFrom, role }) =>
-      `${metric}${propagatedFrom?.length ? ` (via ${propagatedFrom.join(", ")})` : ""}${role === "guardrail" ? " [guardrail]" : ""}`).join(", ");
+      `${metric}${propagatedFrom?.length ? ` (via ${propagatedFrom.join(", ")})` : ""}${role ? ` [${role}]` : ""}`).join(", ");
     const details = [
       `source: ${studyId}/${declaration.id} (${source})`,
       `scope: ${target}`,
@@ -529,8 +531,8 @@ export function compareStudyArms(study, rows, options = {}) {
       primaryMetric: separateEndpoints ? null : primary.metric,
       decision: overallDecision,
       guardrailViolations,
-      evaluatedGuardrails: adoption || templateId === "cross-model-convergence" || separateEndpoints
-        ? [] : allMetricResults.filter(m => isGuardrailMetric(m.metric, m === primary)).map(m => m.metric),
+      evaluatedGuardrails: allMetricResults.filter(m => isGuardrailMetric(m.metric, m === primary)).map(m => m.metric),
+      implicitDecisionMetrics: requestedSet.has(primary.metric) ? [] : [primary.metric],
       metrics: requestedResults,
     };
   });
@@ -607,6 +609,7 @@ export function compareStudyArms(study, rows, options = {}) {
     bestCandidateArm,
     selectedMetrics: requestedMetrics,
     evaluatedGuardrails: [...new Set(comparisons.flatMap(c => c.evaluatedGuardrails))],
+    implicitDecisionMetrics: [...new Set(comparisons.flatMap(c => c.implicitDecisionMetrics))],
     arms: armSummaries,
     comparisons,
     guardrailViolations: comparisons.flatMap(c => c.guardrailViolations ?? []),
@@ -617,7 +620,7 @@ export function compareStudyArms(study, rows, options = {}) {
 
 /**
  * Produce a concise, scientifically faithful explanation of a study's results and decision status.
- * @param {{ entry: any, limitationEntry?: any, limitationSource?: string, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
+ * @param {{ entry: any, limitationEntry?: any, limitationSource?: string, limitationNotice?: string | null, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
  * @param {readonly any[]} rows
  * @param {Parameters<typeof compareStudyArms>[2] & { incomplete?: { status: string, completedTrials: number, totalTrials: number } }} [options]
  */
@@ -645,7 +648,8 @@ export function explainStudyResult(study, rows, options = {}) {
       lines.push(`- ${comp.candidateArm} vs ${comp.referenceArm}: ${top.join(" · ")}`);
     }
     if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
-    lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails), study.entry.id));
+    if (study.limitationNotice) lines.push(`Note: ${study.limitationNotice}`);
+    lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails, report.implicitDecisionMetrics), study.entry.id));
     lines.push(report.scopeNote);
     return {
       report: { ...report, decision: abstainDecision },
@@ -668,7 +672,8 @@ export function explainStudyResult(study, rows, options = {}) {
   }
   for (const caveat of decision.caveats) lines.push(`Note: ${caveat}`);
   if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
-  lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails), study.entry.id));
+  if (study.limitationNotice) lines.push(`Note: ${study.limitationNotice}`);
+  lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails, report.implicitDecisionMetrics), study.entry.id));
   lines.push(report.scopeNote);
   return { report, text: lines.join("\n") };
 }
