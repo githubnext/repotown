@@ -936,6 +936,12 @@ export function metricDefinition(entry, metric) {
     denominator: metricDenominator(entry, metric, resolvedSentinel),
     version: Number.isInteger(declared?.version) ? declared.version : (entry?.measurementVersion ?? 1),
     sourceMechanism: metricSourceMechanism(entry, metric),
+    ...(typeof declared?.fidelity === "string" && declared.fidelity.trim()
+      ? { fidelity: declared.fidelity.trim() } : {}),
+    ...(typeof declared?.uncertainty === "string" && declared.uncertainty.trim()
+      ? { uncertainty: declared.uncertainty.trim() } : {}),
+    ...(typeof declared?.comparisonCompatibility === "string" && declared.comparisonCompatibility.trim()
+      ? { comparisonCompatibility: declared.comparisonCompatibility.trim() } : {}),
     ...(declaredLimitations.length ? { limitations: declaredLimitations } : {}),
   };
 }

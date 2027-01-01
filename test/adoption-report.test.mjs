@@ -12,7 +12,7 @@ import { compareStudyArms, studyLimitations } from "../src/engine/study-semantic
 import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
 import { recordedStudyLimitations } from "../src/server/studies-http.mjs";
 import { createStudiesService, requireMatchingAdoptionInputs } from "../src/studies/api.mjs";
-import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
+import { buildMetricsMetadata, metricSemanticMismatches, reduceStudyResults } from "../src/studies/semantics.mjs";
 
 const seed = 2701;
 const template = "agent-adoption-verification";
@@ -77,7 +77,7 @@ test("review-ready selects observable service outcomes and counts actual verdict
   assert.match(definition.fidelityProfile.time, /six-hour/);
   assert.match(definition.fidelityProfile.workload, /Eight identical matched ready revisions/);
   assert.equal(definition.metrics.items.find(item => item.name === "reviewWaitingHours").description,
-    "Request-hours waiting, not labor.");
+    "Summed request-hours waiting through cutoff; not labor, inspection service or a per-request average.");
   assert.deepEqual(definition.metrics.items.map(m => m.name), study.entry.metrics);
   assert.ok(!study.entry.metrics.includes("cleanMerges"));
   assert.ok(definition.limitations.some(item => item.id === "adoption-empirical-validation-gap"));
@@ -137,6 +137,55 @@ test("adoption cutoff caveats follow declared quality dependencies", async () =>
     ["introducedDefects", "escapedDefects"]);
   assert.deepEqual(cost.limitations.find(item => item.id === "adoption-cutoff-quality").propagatedFrom, ["cleanMerges"]);
   assert.ok(!waiting.limitations?.some(item => item.id === "adoption-cutoff-quality"));
+});
+
+test("adoption metric contracts match reducer units, denominators, missingness and comparison limits", async () => {
+  const { entry } = await resolveStudy(template);
+  const metadata = buildMetricsMetadata(entry);
+  assert.equal(metadata.length, 13);
+  const byName = Object.fromEntries(metadata.map(metric => [metric.name, metric]));
+  const units = {
+    cleanMerges: "items", implementationHours: "hours", supervisionHours: "hours",
+    readyObligations: "items", requestedInspectionHours: "hours", reviewInspectionHours: "hours",
+    reviewWaitingHours: "hours", introducedDefects: "defects", escapedDefects: "defects",
+    escapeProbability: "fraction", costPerCleanMergeUsd: "USD/clean merge",
+    verdicts: "review verdicts", unfinishedDemand: "issues",
+  };
+  for (const [name, unit] of Object.entries(units)) {
+    const metric = byName[name];
+    const declared = entry.metricDefinitions[name];
+    assert.equal(metric.id, name);
+    assert.equal(metric.name, name);
+    assert.equal(metric.version, 1);
+    assert.equal(metric.unit, unit);
+    assert.ok(metric.population && metric.denominator && metric.observationInterval && metric.aggregation);
+    for (const field of ["population", "denominator", "observationInterval", "aggregation", "sourceMechanism",
+      "fidelity", "uncertainty", "comparisonCompatibility"]) {
+      assert.equal(metric[field], declared[field], `${name}.${field} is preserved in resolved metadata`);
+    }
+    assert.equal(metric.sentinel, -1, `${name} retains the catalog missing-value sentinel`);
+    assert.equal(metric.censoredWhenSentinel, false, `${name}'s unavailable sentinel is not itself censoring`);
+    assert.match(metric.missingData, /null or -1|null when/);
+    assert.ok(metric.sourceMechanism);
+    assert.ok(metric.fidelity);
+    assert.ok(metric.uncertainty);
+    assert.ok(metric.comparisonCompatibility);
+  }
+  assert.equal(byName.escapeProbability.denominator, "Introduced defects; null when introducedDefects is zero.");
+  assert.equal(byName.costPerCleanMergeUsd.denominator, "Clean merges; null when cleanMerges is zero.");
+  assert.deepEqual(byName.escapeProbability.dependsOn, ["escapedDefects", "introducedDefects"]);
+  assert.deepEqual(byName.costPerCleanMergeUsd.dependsOn, ["cleanMerges"]);
+  assert.match(byName.requestedInspectionHours.description, /not productive inspection time/);
+  assert.match(byName.reviewWaitingHours.description, /not labor/);
+  assert.match(byName.verdicts.description, /not approvals/);
+  assert.equal(byName.escapedDefects.epistemicStatus, "latent");
+  assert.equal(byName.implementationHours.epistemicStatus, "observed");
+  assert.ok(metricSemanticMismatches(byName.cleanMerges,
+    { ...byName.cleanMerges, fidelity: "different implementation" }).some(reason => reason.includes("fidelity")));
+  assert.ok(metricSemanticMismatches(byName.cleanMerges,
+    { ...byName.cleanMerges, uncertainty: "different method" }).some(reason => reason.includes("uncertainty")));
+  assert.ok(metricSemanticMismatches(byName.cleanMerges,
+    { ...byName.cleanMerges, comparisonCompatibility: undefined }).some(reason => reason.includes("comparisonCompatibility")));
 });
 
 test("adoption dependency declarations follow actual metric reducers without inferring shared-event edges", async () => {
