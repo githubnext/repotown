@@ -89,19 +89,28 @@ function thicken({ width, nx, ny, heights, colors }) {
   });
 }
 
-// A broad, tapered pawn centered on a single 8 mm road cell.
-function pawn({ nx, ny, heights, colors }, color) {
-  const cx = nx / 2, cy = ny / 2;
-  const baseR = Math.min(nx, ny) / 2 - 2;
-  const headR = baseR * 0.45;
-  const stem = 9.6, dome = 1.6; // 11.2 mm relief + 1.6 mm plinth = 12.8 mm total
+// Height-field silhouettes stay supported from the plinth, including ears and bill.
+function pawn({ nx, ny, heights, colors }, avatar, T) {
+  const duck = avatar === "ducky", cat = avatar === "mona";
+  const body = duck ? T.run : cat ? T.info : T.agent;
+  const dome = (x, y, rx, ry, height) => height * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - (y / ry) ** 2));
   for (let y = 1; y < ny; y++) for (let x = 1; x < nx; x++) {
-    const r = Math.hypot(x - cx, y - cy);
+    const u = 2 * x / nx - 1, v = 2 * y / ny - 1;
+    let h = duck ? dome(u, v + 0.06, 0.69, 0.83, 5.8) : dome(u, v, 0.82, 0.73, 6.8);
+    let color = body;
+    const head = duck ? dome(u, v - 0.26, 0.48, 0.46, 10.1) : dome(u, v, 0.58, 0.55, 11.2);
+    if (head > h) h = head;
+    if (cat) {
+      const ears = dome(Math.abs(u) - 0.47, v + 0.15, 0.24, 0.31, 11.2);
+      if (ears > h) h = ears;
+    }
+    if (duck) {
+      const bill = dome(u, v - 0.68, 0.34, 0.24, 5.6);
+      if (bill > h) { h = bill; color = T.warn; }
+    }
     const k = y * (nx + 1) + x;
-    heights[k] = r < headR
-      ? stem + Math.sqrt(headR * headR - r * r) * (dome / headR)
-      : Math.max(0, stem * (baseR - r) / (baseR - headR));
-    if (heights[k]) colors.set(color, k * 3);
+    heights[k] = h;
+    if (h) colors.set(color, k * 3);
   }
 }
 
@@ -112,7 +121,7 @@ function pieceGrid(town, piece, base) {
   const heights = new Float32Array((nx + 1) * (ny + 1));
   const colors = Float32Array.from({ length: heights.length * 3 }, (_, i) => base[i % 3]);
   const grid = { width, depth, nx, ny, heights, colors };
-  if (piece.person) pawn(grid, T.ok); // the tone of an NPC's card
+  if (piece.person) pawn(grid, piece.person.avatar, T);
   else if (piece.lot.kind === "road") {
     const dash = mix(T.road, T.fg, 0.2);
     const mid = Math.floor(nx / 2), half = Math.max(1, Math.round(0.4 / STEP_MM));
