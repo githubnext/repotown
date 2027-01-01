@@ -316,18 +316,42 @@ duration was uncalibrated. Only point 0 was attempted, as Study run
 cells (62.5%), with zero failed trials and zero active workers, then paused
 after 184.074 seconds when the 180-second budget was exceeded (trigger at
 180.391 seconds). Its effective and peak worker counts were both one; the
-diagnostic log was empty. There is no evidence of host contention.
+Study diagnostic log recorded no contention messages. The shared host
+independently showed approximately 87–94 MiB available and no swap near this
+work; host contention therefore cannot be ruled out.
 
 The run was launched with system Node.js 26.13.1, below the repository's
 required 26.15.1; although the Study doctor passed with the temporary 26.15.1
-runtime, the run command did not use that runtime. Treat the 20 persisted
-cells as execution coverage only, not sensitivity evidence. No complete
-32-trial point was available, so no outcomes or Morris effects were ranked:
-0/32 point responses completed and 0/13 outcome-specific rankings are
-available. Stop here under the preregistered budget rule; do not resume,
-replace the point, or interpret partial trial values as findings. The
-persisted run manifest is SHA-256
+runtime, the run command did not use that runtime.
+
+The committed preregistration at `04a7e02` incorrectly described native
+implementation and defect modes as fixed controls even though both were
+listed as factors. That wording was corrected in the working tree before
+point 0 ran, and the persisted manifest's ODD fingerprint
+(`4ad46a6517ca52aab8c2b4e762c9b0db3c7a1e1d1b5a89b1476443c88303d937`)
+matches the corrected text. The correction was committed only after the run,
+in `64f27bf`. Under the frozen point generator, point 0's intended factor
+values were `implementation=matched`, `defects=matched`,
+`staffing=review-only`, `strategy=traditional-ci`,
+`verificationMinutes=16.4398` (rounded to 16 in the Study),
+`reviewPair=baseline/fixed`, and `delegation=parallel-delegation`. The actual
+arm configurations in the run manifest match those intended values; the
+original committed prose, not the generated point or the manifest, was
+contradictory.
+
+The frozen 32-point specification, complete arm mapping, source hash,
+replication seeds and point-0 comparison are in
+[`fixtures/agent-adoption-morris-screen-v1.json`](fixtures/agent-adoption-morris-screen-v1.json).
+The persisted Study manifest is archived verbatim in
+[`fixtures/agent-adoption-morris-screen-run-manifest.json`](fixtures/agent-adoption-morris-screen-run-manifest.json)
+with SHA-256
 `14864a0d5303fbd42cb794d9a86f7ece1f45ae8f403364f58831dfebb0018d35`.
+Treat the 20 persisted cells as execution coverage only, not sensitivity
+evidence. No complete 32-trial point was available, so no outcomes or Morris
+effects were ranked: 0/32 point responses completed and 0/13
+outcome-specific rankings are available. Stop here under the preregistered
+budget rule; do not resume, replace the point, or interpret partial trial
+values as findings.
 
 ### Exploratory generation controls
 

@@ -1,0 +1,942 @@
+{
+  "schemaVersion": 1,
+  "kind": "repotown-morris-screen-design",
+  "status": "incomplete-no-ranked-results",
+  "study": "agent-adoption-verification",
+  "baseRevision": "737c87b8fceff7a06971a7f6591c2ea3e89a6e76",
+  "runRevision": "04a7e02a83df0592fe2ce1034845ba053c8da1b9",
+  "documentationRevision": "64f27bffee62423225250a66e7f68a0a805311b4",
+  "generator": {
+    "function": "screen",
+    "sourcePath": "scripts/empirical/inference.mjs",
+    "sourceSha256": "d25a2e7f236e3095ada14a2b9ff24eff3ebf34ebaca7b6b43161c0a32691cda2",
+    "algorithm": "Morris elementary-effects trajectories in prior-quantile space",
+    "seed": 950000,
+    "trajectories": 4,
+    "step": 0.5,
+    "factorOrder": [
+      "implementation",
+      "defects",
+      "staffing",
+      "strategy",
+      "verificationMinutes",
+      "reviewPair",
+      "delegation"
+    ],
+    "parameters": {
+      "implementation": {
+        "scope": "repository",
+        "distribution": "choice",
+        "initial": "native",
+        "values": [
+          "native",
+          "matched"
+        ]
+      },
+      "defects": {
+        "scope": "repository",
+        "distribution": "choice",
+        "initial": "native",
+        "values": [
+          "native",
+          "matched"
+        ]
+      },
+      "staffing": {
+        "scope": "team",
+        "distribution": "choice",
+        "initial": "review-only",
+        "values": [
+          "review-only",
+          "existing",
+          "shared",
+          "reallocation",
+          "cross-trained"
+        ]
+      },
+      "strategy": {
+        "scope": "team",
+        "distribution": "choice",
+        "initial": "traditional-ci",
+        "values": [
+          "traditional-ci",
+          "ai-generated"
+        ]
+      },
+      "verificationMinutes": {
+        "scope": "team",
+        "distribution": "uniform",
+        "initial": 15,
+        "min": 15,
+        "max": 30,
+        "levels": 3
+      },
+      "reviewPair": {
+        "scope": "team",
+        "distribution": "choice",
+        "initial": "baseline/fixed",
+        "values": [
+          "baseline/fixed",
+          "matched/risk-based"
+        ]
+      },
+      "delegation": {
+        "scope": "team",
+        "distribution": "choice",
+        "initial": "delegator",
+        "values": [
+          "delegator",
+          "supervisor",
+          "parallel-delegation",
+          "hybrid"
+        ]
+      }
+    },
+    "rounding": {
+      "verificationMinutes": "Math.round before configuring simulator arms"
+    },
+    "sourceDependencies": [
+      {
+        "sourcePath": "scripts/empirical/inference.mjs",
+        "sha256": "d25a2e7f236e3095ada14a2b9ff24eff3ebf34ebaca7b6b43161c0a32691cda2"
+      },
+      {
+        "sourcePath": "public/forecast/sampling.js",
+        "sha256": "479a2d87c6837cf56466e0e303f96262d6b9914bef6c2c3f5922d738bf404159"
+      },
+      {
+        "sourcePath": "public/optimization-search.js",
+        "sha256": "1d0f5073980da7a46f43eaacced5bc2b59f47bb22533fa31b2fc429e24707ef2"
+      },
+      {
+        "sourcePath": "src/engine/util.js",
+        "sha256": "e826672b5c0f3e115ab758a9d5e56d9ab32f5e41adb50828273ee1c9ca2cc548"
+      }
+    ],
+    "builtRuntimeFingerprint": {
+      "simRuntimeSha256": "f5631ee21700918e8741f8c1d3e53eb671ec22f2499860a0f7bfd8c4768139ed",
+      "implementationDigest": "a1f7925656d2429ad9fec93f6d6d0667e89f599bf0f4d6f815d8e32d40ef9936",
+      "note": "Generated engine modules are fingerprinted by the persisted run manifest rather than treated as tracked source files."
+    }
+  },
+  "replication": {
+    "seeds": [
+      950101,
+      950102,
+      950103,
+      950104
+    ],
+    "arms": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ],
+    "cellsPerPoint": 32,
+    "plannedPoints": 32,
+    "plannedCells": 1024,
+    "workerLimit": 1,
+    "budgetSecondsPerPoint": 180,
+    "maxTrials": 32,
+    "maxIterations": 32,
+    "externalInferenceCalls": 0
+  },
+  "response": {
+    "outcomes": [
+      "cleanMerges",
+      "implementationHours",
+      "supervisionHours",
+      "readyObligations",
+      "requestedInspectionHours",
+      "reviewInspectionHours",
+      "reviewWaitingHours",
+      "introducedDefects",
+      "escapedDefects",
+      "escapeProbability",
+      "costPerCleanMergeUsd",
+      "verdicts",
+      "unfinishedDemand"
+    ],
+    "perSeed": "arithmetic mean across all eight arms",
+    "effect": "mean absolute elementary effect (muStar)",
+    "missingness": "only complete four-seed responses at both endpoints contribute; no imputation"
+  },
+  "armMapping": {
+    "baseMask": "A=0 through H=7",
+    "reviewPair": {
+      "baseline/fixed": {
+        "masksWithoutBit2": "baseline",
+        "masksWithBit2": "fixed"
+      },
+      "matched/risk-based": {
+        "masksWithoutBit2": "matched",
+        "masksWithBit2": "risk-based"
+      }
+    },
+    "delegation": {
+      "masksWithBit1": "selected factor value",
+      "masksWithoutBit1": "manual"
+    },
+    "fixedControls": {
+      "panel": "matched",
+      "movement": "remote",
+      "policy": "guarded",
+      "horizon": "four-day"
+    },
+    "commonFactorsApplyToAllArms": [
+      "implementation",
+      "defects",
+      "staffing",
+      "strategy",
+      "verificationMinutes"
+    ],
+    "formula": {
+      "mask": "arm letter A–H maps to integer 0–7",
+      "reviewEffort": "select by reviewPair and (mask & 2)",
+      "delegation": "selected delegation factor when (mask & 1), otherwise manual",
+      "availability": "Boolean(mask & 1)",
+      "verificationMinutes": "Math.round(point.verificationMinutes)",
+      "commonFactors": "apply all five listed factors to every arm"
+    }
+  },
+  "points": [
+    {
+      "index": 0,
+      "point": {
+        "implementation": "matched",
+        "defects": "matched",
+        "staffing": "review-only",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 16.439839469385333,
+        "reviewPair": "baseline/fixed",
+        "delegation": "parallel-delegation"
+      },
+      "screenStreamSeed": 1964388603,
+      "studyId": "adoption-morris-00"
+    },
+    {
+      "index": 1,
+      "point": {
+        "implementation": "native",
+        "defects": "matched",
+        "staffing": "review-only",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 16.439839469385333,
+        "reviewPair": "baseline/fixed",
+        "delegation": "parallel-delegation"
+      },
+      "screenStreamSeed": 1964388603,
+      "studyId": "adoption-morris-01"
+    },
+    {
+      "index": 2,
+      "point": {
+        "implementation": "native",
+        "defects": "native",
+        "staffing": "review-only",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 16.439839469385333,
+        "reviewPair": "baseline/fixed",
+        "delegation": "parallel-delegation"
+      },
+      "screenStreamSeed": 1964388603,
+      "studyId": "adoption-morris-02"
+    },
+    {
+      "index": 3,
+      "point": {
+        "implementation": "native",
+        "defects": "native",
+        "staffing": "shared",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 16.439839469385333,
+        "reviewPair": "baseline/fixed",
+        "delegation": "parallel-delegation"
+      },
+      "screenStreamSeed": 1964388603,
+      "studyId": "adoption-morris-03"
+    },
+    {
+      "index": 4,
+      "point": {
+        "implementation": "native",
+        "defects": "native",
+        "staffing": "shared",
+        "strategy": "ai-generated",
+        "verificationMinutes": 16.439839469385333,
+        "reviewPair": "baseline/fixed",
+        "delegation": "parallel-delegation"
+      },
+      "screenStreamSeed": 1964388603,
+      "studyId": "adoption-morris-04"
+    },
+    {
+      "index": 5,
+      "point": {
+        "implementation": "native",
+        "defects": "native",
+        "staffing": "shared",
+        "strategy": "ai-generated",
+        "verificationMinutes": 23.939839469385333,
+        "reviewPair": "baseline/fixed",
+        "delegation": "parallel-delegation"
+      },
+      "screenStreamSeed": 1964388603,
+      "studyId": "adoption-morris-05"
+    },
+    {
+      "index": 6,
+      "point": {
+        "implementation": "native",
+        "defects": "native",
+        "staffing": "shared",
+        "strategy": "ai-generated",
+        "verificationMinutes": 23.939839469385333,
+        "reviewPair": "matched/risk-based",
+        "delegation": "parallel-delegation"
+      },
+      "screenStreamSeed": 1964388603,
+      "studyId": "adoption-morris-06"
+    },
+    {
+      "index": 7,
+      "point": {
+        "implementation": "native",
+        "defects": "native",
+        "staffing": "shared",
+        "strategy": "ai-generated",
+        "verificationMinutes": 23.939839469385333,
+        "reviewPair": "matched/risk-based",
+        "delegation": "delegator"
+      },
+      "screenStreamSeed": 1964388603,
+      "studyId": "adoption-morris-07"
+    },
+    {
+      "index": 8,
+      "point": {
+        "implementation": "native",
+        "defects": "matched",
+        "staffing": "reallocation",
+        "strategy": "ai-generated",
+        "verificationMinutes": 24.31865341903176,
+        "reviewPair": "baseline/fixed",
+        "delegation": "supervisor"
+      },
+      "screenStreamSeed": 2031646174,
+      "studyId": "adoption-morris-08"
+    },
+    {
+      "index": 9,
+      "point": {
+        "implementation": "matched",
+        "defects": "matched",
+        "staffing": "reallocation",
+        "strategy": "ai-generated",
+        "verificationMinutes": 24.31865341903176,
+        "reviewPair": "baseline/fixed",
+        "delegation": "supervisor"
+      },
+      "screenStreamSeed": 2031646174,
+      "studyId": "adoption-morris-09"
+    },
+    {
+      "index": 10,
+      "point": {
+        "implementation": "matched",
+        "defects": "native",
+        "staffing": "reallocation",
+        "strategy": "ai-generated",
+        "verificationMinutes": 24.31865341903176,
+        "reviewPair": "baseline/fixed",
+        "delegation": "supervisor"
+      },
+      "screenStreamSeed": 2031646174,
+      "studyId": "adoption-morris-10"
+    },
+    {
+      "index": 11,
+      "point": {
+        "implementation": "matched",
+        "defects": "native",
+        "staffing": "review-only",
+        "strategy": "ai-generated",
+        "verificationMinutes": 24.31865341903176,
+        "reviewPair": "baseline/fixed",
+        "delegation": "supervisor"
+      },
+      "screenStreamSeed": 2031646174,
+      "studyId": "adoption-morris-11"
+    },
+    {
+      "index": 12,
+      "point": {
+        "implementation": "matched",
+        "defects": "native",
+        "staffing": "review-only",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 24.31865341903176,
+        "reviewPair": "baseline/fixed",
+        "delegation": "supervisor"
+      },
+      "screenStreamSeed": 2031646174,
+      "studyId": "adoption-morris-12"
+    },
+    {
+      "index": 13,
+      "point": {
+        "implementation": "matched",
+        "defects": "native",
+        "staffing": "review-only",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 16.81865341903176,
+        "reviewPair": "baseline/fixed",
+        "delegation": "supervisor"
+      },
+      "screenStreamSeed": 2031646174,
+      "studyId": "adoption-morris-13"
+    },
+    {
+      "index": 14,
+      "point": {
+        "implementation": "matched",
+        "defects": "native",
+        "staffing": "review-only",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 16.81865341903176,
+        "reviewPair": "matched/risk-based",
+        "delegation": "supervisor"
+      },
+      "screenStreamSeed": 2031646174,
+      "studyId": "adoption-morris-14"
+    },
+    {
+      "index": 15,
+      "point": {
+        "implementation": "matched",
+        "defects": "native",
+        "staffing": "review-only",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 16.81865341903176,
+        "reviewPair": "matched/risk-based",
+        "delegation": "hybrid"
+      },
+      "screenStreamSeed": 2031646174,
+      "studyId": "adoption-morris-15"
+    },
+    {
+      "index": 16,
+      "point": {
+        "implementation": "native",
+        "defects": "native",
+        "staffing": "existing",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 21.001183700573165,
+        "reviewPair": "matched/risk-based",
+        "delegation": "hybrid"
+      },
+      "screenStreamSeed": 958025653,
+      "studyId": "adoption-morris-16"
+    },
+    {
+      "index": 17,
+      "point": {
+        "implementation": "matched",
+        "defects": "native",
+        "staffing": "existing",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 21.001183700573165,
+        "reviewPair": "matched/risk-based",
+        "delegation": "hybrid"
+      },
+      "screenStreamSeed": 958025653,
+      "studyId": "adoption-morris-17"
+    },
+    {
+      "index": 18,
+      "point": {
+        "implementation": "matched",
+        "defects": "matched",
+        "staffing": "existing",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 21.001183700573165,
+        "reviewPair": "matched/risk-based",
+        "delegation": "hybrid"
+      },
+      "screenStreamSeed": 958025653,
+      "studyId": "adoption-morris-18"
+    },
+    {
+      "index": 19,
+      "point": {
+        "implementation": "matched",
+        "defects": "matched",
+        "staffing": "cross-trained",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 21.001183700573165,
+        "reviewPair": "matched/risk-based",
+        "delegation": "hybrid"
+      },
+      "screenStreamSeed": 958025653,
+      "studyId": "adoption-morris-19"
+    },
+    {
+      "index": 20,
+      "point": {
+        "implementation": "matched",
+        "defects": "matched",
+        "staffing": "cross-trained",
+        "strategy": "ai-generated",
+        "verificationMinutes": 21.001183700573165,
+        "reviewPair": "matched/risk-based",
+        "delegation": "hybrid"
+      },
+      "screenStreamSeed": 958025653,
+      "studyId": "adoption-morris-20"
+    },
+    {
+      "index": 21,
+      "point": {
+        "implementation": "matched",
+        "defects": "matched",
+        "staffing": "cross-trained",
+        "strategy": "ai-generated",
+        "verificationMinutes": 28.501183700573165,
+        "reviewPair": "matched/risk-based",
+        "delegation": "hybrid"
+      },
+      "screenStreamSeed": 958025653,
+      "studyId": "adoption-morris-21"
+    },
+    {
+      "index": 22,
+      "point": {
+        "implementation": "matched",
+        "defects": "matched",
+        "staffing": "cross-trained",
+        "strategy": "ai-generated",
+        "verificationMinutes": 28.501183700573165,
+        "reviewPair": "baseline/fixed",
+        "delegation": "hybrid"
+      },
+      "screenStreamSeed": 958025653,
+      "studyId": "adoption-morris-22"
+    },
+    {
+      "index": 23,
+      "point": {
+        "implementation": "matched",
+        "defects": "matched",
+        "staffing": "cross-trained",
+        "strategy": "ai-generated",
+        "verificationMinutes": 28.501183700573165,
+        "reviewPair": "baseline/fixed",
+        "delegation": "supervisor"
+      },
+      "screenStreamSeed": 958025653,
+      "studyId": "adoption-morris-23"
+    },
+    {
+      "index": 24,
+      "point": {
+        "implementation": "matched",
+        "defects": "native",
+        "staffing": "cross-trained",
+        "strategy": "ai-generated",
+        "verificationMinutes": 27.14595969300717,
+        "reviewPair": "matched/risk-based",
+        "delegation": "delegator"
+      },
+      "screenStreamSeed": 891062272,
+      "studyId": "adoption-morris-24"
+    },
+    {
+      "index": 25,
+      "point": {
+        "implementation": "native",
+        "defects": "native",
+        "staffing": "cross-trained",
+        "strategy": "ai-generated",
+        "verificationMinutes": 27.14595969300717,
+        "reviewPair": "matched/risk-based",
+        "delegation": "delegator"
+      },
+      "screenStreamSeed": 891062272,
+      "studyId": "adoption-morris-25"
+    },
+    {
+      "index": 26,
+      "point": {
+        "implementation": "native",
+        "defects": "matched",
+        "staffing": "cross-trained",
+        "strategy": "ai-generated",
+        "verificationMinutes": 27.14595969300717,
+        "reviewPair": "matched/risk-based",
+        "delegation": "delegator"
+      },
+      "screenStreamSeed": 891062272,
+      "studyId": "adoption-morris-26"
+    },
+    {
+      "index": 27,
+      "point": {
+        "implementation": "native",
+        "defects": "matched",
+        "staffing": "existing",
+        "strategy": "ai-generated",
+        "verificationMinutes": 27.14595969300717,
+        "reviewPair": "matched/risk-based",
+        "delegation": "delegator"
+      },
+      "screenStreamSeed": 891062272,
+      "studyId": "adoption-morris-27"
+    },
+    {
+      "index": 28,
+      "point": {
+        "implementation": "native",
+        "defects": "matched",
+        "staffing": "existing",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 27.14595969300717,
+        "reviewPair": "matched/risk-based",
+        "delegation": "delegator"
+      },
+      "screenStreamSeed": 891062272,
+      "studyId": "adoption-morris-28"
+    },
+    {
+      "index": 29,
+      "point": {
+        "implementation": "native",
+        "defects": "matched",
+        "staffing": "existing",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 19.64595969300717,
+        "reviewPair": "matched/risk-based",
+        "delegation": "delegator"
+      },
+      "screenStreamSeed": 891062272,
+      "studyId": "adoption-morris-29"
+    },
+    {
+      "index": 30,
+      "point": {
+        "implementation": "native",
+        "defects": "matched",
+        "staffing": "existing",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 19.64595969300717,
+        "reviewPair": "baseline/fixed",
+        "delegation": "delegator"
+      },
+      "screenStreamSeed": 891062272,
+      "studyId": "adoption-morris-30"
+    },
+    {
+      "index": 31,
+      "point": {
+        "implementation": "native",
+        "defects": "matched",
+        "staffing": "existing",
+        "strategy": "traditional-ci",
+        "verificationMinutes": 19.64595969300717,
+        "reviewPair": "baseline/fixed",
+        "delegation": "parallel-delegation"
+      },
+      "screenStreamSeed": 891062272,
+      "studyId": "adoption-morris-31"
+    }
+  ],
+  "point0Comparison": {
+    "intendedFactorValues": {
+      "implementation": "matched",
+      "defects": "matched",
+      "staffing": "review-only",
+      "strategy": "traditional-ci",
+      "verificationMinutes": 16.439839469385333,
+      "reviewPair": "baseline/fixed",
+      "delegation": "parallel-delegation"
+    },
+    "intendedArmConfigurations": {
+      "A": {
+        "mask": 0,
+        "reviewEffort": "baseline",
+        "verificationMinutes": 16,
+        "available": false,
+        "delegation": "manual",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "B": {
+        "mask": 1,
+        "reviewEffort": "baseline",
+        "verificationMinutes": 16,
+        "available": true,
+        "delegation": "parallel-delegation",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "C": {
+        "mask": 2,
+        "reviewEffort": "fixed",
+        "verificationMinutes": 16,
+        "available": false,
+        "delegation": "manual",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "D": {
+        "mask": 3,
+        "reviewEffort": "fixed",
+        "verificationMinutes": 16,
+        "available": true,
+        "delegation": "parallel-delegation",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "E": {
+        "mask": 4,
+        "reviewEffort": "baseline",
+        "verificationMinutes": 16,
+        "available": false,
+        "delegation": "manual",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "F": {
+        "mask": 5,
+        "reviewEffort": "baseline",
+        "verificationMinutes": 16,
+        "available": true,
+        "delegation": "parallel-delegation",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "G": {
+        "mask": 6,
+        "reviewEffort": "fixed",
+        "verificationMinutes": 16,
+        "available": false,
+        "delegation": "manual",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "H": {
+        "mask": 7,
+        "reviewEffort": "fixed",
+        "verificationMinutes": 16,
+        "available": true,
+        "delegation": "parallel-delegation",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      }
+    },
+    "actualRunManifestArmConfigurations": {
+      "A": {
+        "mask": 0,
+        "reviewEffort": "baseline",
+        "verificationMinutes": 16,
+        "available": false,
+        "delegation": "manual",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "B": {
+        "mask": 1,
+        "reviewEffort": "baseline",
+        "verificationMinutes": 16,
+        "available": true,
+        "delegation": "parallel-delegation",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "C": {
+        "mask": 2,
+        "reviewEffort": "fixed",
+        "verificationMinutes": 16,
+        "available": false,
+        "delegation": "manual",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "D": {
+        "mask": 3,
+        "reviewEffort": "fixed",
+        "verificationMinutes": 16,
+        "available": true,
+        "delegation": "parallel-delegation",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "E": {
+        "mask": 4,
+        "reviewEffort": "baseline",
+        "verificationMinutes": 16,
+        "available": false,
+        "delegation": "manual",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "F": {
+        "mask": 5,
+        "reviewEffort": "baseline",
+        "verificationMinutes": 16,
+        "available": true,
+        "delegation": "parallel-delegation",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "G": {
+        "mask": 6,
+        "reviewEffort": "fixed",
+        "verificationMinutes": 16,
+        "available": false,
+        "delegation": "manual",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      },
+      "H": {
+        "mask": 7,
+        "reviewEffort": "fixed",
+        "verificationMinutes": 16,
+        "available": true,
+        "delegation": "parallel-delegation",
+        "panel": "matched",
+        "movement": "remote",
+        "staffing": "review-only",
+        "implementation": "matched",
+        "defects": "matched",
+        "strategy": "traditional-ci",
+        "policy": "guarded",
+        "horizon": "four-day"
+      }
+    },
+    "exactConfigurationMatch": true,
+    "originalCommittedPreregistrationConflict": "Commit 04a7e02 described native implementation and defect modes as fixed controls although both were Morris factors. The seeded point 0 design and persisted manifest use matched/matched.",
+    "chronology": "The wording correction was made in the working tree before execution and is present in the run-time ODD hash; it was committed in documentation revision 64f27bf after the run. The run Git revision remains 04a7e02.",
+    "preregistrationWordingCorrection": {
+      "sourceRevision": "04a7e02a83df0592fe2ce1034845ba053c8da1b9",
+      "preRunWorkingTreePhrase": "at the matched panel, guarded policy, remote movement, native implementation\nand defect modes, and four-day horizon. The selected review policy pair and\ndelegation policy are held consistently within each full A–H block.",
+      "runTimeWorkingTreePhrase": "at the matched panel, guarded policy, remote movement and four-day horizon.\nThe selected review policy pair and\ndelegation policy are held consistently within each full A–H block.",
+      "appliedBeforeExecution": true,
+      "committedAfterRun": "64f27bffee62423225250a66e7f68a0a805311b4",
+      "runRecordedOddSha256": "4ad46a6517ca52aab8c2b4e762c9b0db3c7a1e1d1b5a89b1476443c88303d937"
+    }
+  },
+  "run": {
+    "runId": "run-20270101025439-adoption-morris-00-eb500103",
+    "status": "paused",
+    "completedTrials": 20,
+    "totalTrials": 32,
+    "failedTrials": 0,
+    "activeTrials": 0,
+    "elapsedMs": 184074,
+    "wallBudgetSeconds": 180,
+    "budgetTriggerSeconds": 180.391,
+    "nodeVersion": "v26.13.1",
+    "requiredNodeVersion": ">=26.15.1",
+    "runManifestPath": "spec/empirical/fixtures/agent-adoption-morris-screen-run-manifest.json",
+    "runManifestSha256": "14864a0d5303fbd42cb794d9a86f7ece1f45ae8f403364f58831dfebb0018d35",
+    "oddSha256": "4ad46a6517ca52aab8c2b4e762c9b0db3c7a1e1d1b5a89b1476443c88303d937",
+    "studyDiagnosticLogMessages": 0,
+    "hostMemoryObservationNearRun": "approximately 87–94 MiB available and no swap; supplied by the coordinating project session",
+    "hostContentionConclusion": "cannot be ruled out"
+  },
+  "scope": "Point inputs and run provenance only. No trial outcomes or partial-point sensitivity estimates are included."
+}
