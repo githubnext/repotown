@@ -37,7 +37,7 @@
     "sensitivityScope": "Only screenFactor names a direct input in the frozen Morris design. policyInvestigation changes a mode, not this input independently. Neither is an estimate or a prior. See spec/empirical/enterprise-calibration.md#native-adoption-research-priorities.",
     "gaps": [
       "No independently applicable empirical parameter estimates, fitted native-adoption priors or validation revisions identified.",
-      "No measured joint parameter correlations or quantitative sensitivity estimates identified.",
+      "No measured joint parameter correlations. Only verification minutes has direct, partial synthetic screening evidence; policy contrasts do not identify coefficients.",
       "Quality spread, trust weights and learning rates, defect size/quality exponents, testing trigger/observation coefficients, repair assumptions, calendars and many economic valuations remain outside this bounded audit.",
       "Generic test-asset defaults are not the defaults of every native testing adapter. Enterprise calibration and fixed review replay cannot validate these adoption parameters."
     ],
@@ -158,7 +158,7 @@
         "uncertainty": "Perceived and actual inspection costs may differ by reviewer, change size and route.",
         "calibration": "unknown", "calibrationEligibility": "blocked",
         "identifiability": {"status": "unknown", "limitation": "Elicit expected effort before delegation and observe inspection separately. Changing this setting can affect both."},
-        "sensitivity": {"status": "unknown", "screenFactor": "verificationMinutes", "policyInvestigation": "./repotown studies run agent-adoption-verification --param reviewEffort=matched --jobs 2"},
+        "sensitivity": {"status": "exploratory-synthetic", "screenFactor": "verificationMinutes", "receipt": "spec/empirical/fixtures/agent-adoption-qualification-v1.json#/morris/balanced", "policyInvestigation": "./repotown studies run agent-adoption-verification --param reviewEffort=matched --jobs 2"},
         "lastValidationRevision": "unknown"
       },
       {

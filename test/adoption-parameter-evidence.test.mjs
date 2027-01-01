@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import audit from "../spec/agent-adoption-mechanisms.json" with { type: "json" };
 import design from "../spec/empirical/fixtures/agent-adoption-morris-screen-v1.json" with { type: "json" };
+import receipt from "../spec/empirical/fixtures/agent-adoption-qualification-v1.json" with { type: "json" };
 import { resolveTreatment } from "../src/engine/adoption-treatment.js";
 import { aiTrustTown } from "../public/cracktro/studies/ai-trust-town.js";
 
@@ -22,6 +23,7 @@ test("adoption audit separates numeric provenance from contextual sources and le
     }
     assert.ok(["hypothetical", "convenience assumption"].includes(row.evidenceClass), id);
     assert.equal(row.calibration, "unknown", id);
+    assert.equal(row.lastValidationRevision, "unknown", id);
     assert.equal(row.plausibleRangePrior.empirical, "unknown", id);
     if (typeof row.empiricalSource === "string") assert.equal(row.empiricalSource, "unknown", id);
     else assert.ok(row.empiricalSource.referenceIds.length, id);
@@ -46,14 +48,22 @@ test("research matrix covers the frozen design without attributing policy effect
       assert.match(input, /^None \(/);
       assert.equal(linked.length, 0, factor);
     }
-    assert.equal(sensitivity, "Unknown", factor);
+    const result = receipt.morris.balanced.cleanMerges.statistics[factor.slice(1, -1)];
+    const effect = result.n ? result.muStar.toFixed(3) : "Unsupported";
+    assert.equal(sensitivity, `${effect} (${result.n}/${design.generator.trajectories})`, factor);
     assert.ok(strength && identifiability && priority, factor);
   }
   for (const { identity, sensitivity } of parameters) {
-    assert.equal(sensitivity.status, "unknown", identity);
-    assert.ok(Object.keys(sensitivity).every(key =>
-      ["status", "screenFactor", "policyInvestigation"].includes(key)), identity);
-    if (sensitivity.screenFactor) assert.equal(sensitivity.screenFactor, "verificationMinutes", identity);
+    if (sensitivity.screenFactor) {
+      assert.equal(sensitivity.screenFactor, "verificationMinutes", identity);
+      assert.equal(sensitivity.status, "exploratory-synthetic", identity);
+      const [path, pointer] = sensitivity.receipt.split("#");
+      assert.equal(pointer, "/morris/balanced");
+      assert.deepEqual(JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8")).morris.balanced,
+        receipt.morris.balanced);
+      assert.ok(Object.values(receipt.morris.balanced).some(outcome =>
+        outcome.statistics.verificationMinutes.validTrajectories.length > 0));
+    } else assert.equal(sensitivity.status, "unknown", identity);
   }
 });
 

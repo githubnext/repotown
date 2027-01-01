@@ -1,0 +1,1490 @@
+{
+  "schemaVersion": "repotown.adoption.publication.v1",
+  "publication": "a7547f5f1f001fbc936c50bcc34ca291033dfc5f",
+  "cohort": {
+    "analysis": "phase-2g",
+    "runIds": [
+      "run-20270101083905-agent-adoption-verificat-167d3e74",
+      "run-20270101084320-agent-adoption-verificat-dd9b7687",
+      "run-20270101084619-agent-adoption-verificat-be80ca10",
+      "run-20270101085032-agent-adoption-verificat-2fe4ed46",
+      "run-20270101085427-agent-adoption-verificat-73ae493a"
+    ],
+    "seeds": [
+      810001,
+      810002,
+      810003,
+      810004,
+      810005,
+      810006,
+      810007,
+      810008,
+      810009,
+      810010,
+      810011,
+      810012,
+      810013,
+      810014,
+      810015,
+      810016,
+      810017,
+      810018,
+      810019,
+      810020,
+      810021,
+      810022,
+      810023,
+      810024,
+      810025,
+      810026,
+      810027,
+      810028,
+      810029,
+      810030,
+      810031,
+      810032,
+      810033,
+      810034,
+      810035,
+      810036,
+      810037,
+      810038,
+      810039,
+      810040,
+      810041,
+      810042,
+      810043,
+      810044,
+      810045,
+      810046,
+      810047,
+      810048,
+      810049,
+      810050,
+      810051,
+      810052,
+      810053,
+      810054,
+      810055,
+      810056,
+      810057,
+      810058,
+      810059,
+      810060,
+      810061,
+      810062,
+      810063,
+      810064,
+      810065,
+      810066,
+      810067,
+      810068,
+      810069,
+      810070,
+      810071,
+      810072,
+      810073,
+      810074,
+      810075,
+      810076,
+      810077,
+      810078,
+      810079,
+      810080
+    ],
+    "trialCount": 640,
+    "provenance": {
+      "gitCommit": "1943b193d922b0a2c7ed0e9691a5e8844f78fa96",
+      "workerSha256": "88dbcc1219e747a32dfeb831ac43538a5be4abe3d1196fc1e092cfbb221f4eb7",
+      "recipeSha256": "aba4d16fb43ee8a6282a88df544bed92945c33b5dad7fea359e693f1ac82ce2d",
+      "oddSha256": "83dff7ac3c58b3c5158e1a93f58721e38f629d9a858996784d9e1b1ee1627544",
+      "simRuntimeSha256": "f5631ee21700918e8741f8c1d3e53eb671ec22f2499860a0f7bfd8c4768139ed",
+      "implementationDigest": "78dcbdd390738a098c484017e47413a1692ed0f9a1d86dc4d8ba5c65b3766ed7",
+      "implementationRevision": "RepoTown 1943b193d922b0a2c7ed0e9691a5e8844f78fa96 · v26.15.1 · sha256:78dcbdd390738a098c484017e47413a1692ed0f9a1d86dc4d8ba5c65b3766ed7"
+    },
+    "protocol": "agent-adoption-verification/v1",
+    "audit": {"status":"descriptive","inactive":[]},
+    "phase2g": {
+      "metric": "cleanMerges",
+      "familyAlpha": 0.05,
+      "perContrastAlpha": 0.005555555555555556,
+      "confidenceLevel": 0.9944444444444445,
+      "method": "paired-seed percentile bootstrap",
+      "draws": 1000,
+      "practicalMargin": 1,
+      "targetSeeds": 80,
+      "observedSeeds": 80,
+      "incompleteBlocks": 0,
+      "fixedTargetComplete": true,
+      "family": {
+        "B-A": {
+          "nPairs": 80,
+          "missing": 0,
+          "delta": 0.0875,
+          "simultaneousCi": [-0.7515625,0.9028125000000004],
+          "halfWidth": 0.8271875000000002,
+          "decision": "practically-equivalent"
+        },
+        "D-C": {"nPairs":80,"missing":0,"delta":1.3375,"simultaneousCi":[0.3971875,2.2543750000000014],"halfWidth":0.9285937500000007,"decision":"inconclusive"},
+        "C-A": {"nPairs":80,"missing":0,"delta":1.95,"simultaneousCi":[1.381875,2.580625000000001],"halfWidth":0.5993750000000004,"decision":"increase"},
+        "D-B": {"nPairs":80,"missing":0,"delta":3.2,"simultaneousCi":[2.4596875,3.8903125000000003],"halfWidth":0.7153125000000002,"decision":"increase"},
+        "F-B": {"nPairs":80,"missing":0,"delta":3.4875,"simultaneousCi":[2.883125,4.0653125],"halfWidth":0.59109375,"decision":"increase"},
+        "E-A": {"nPairs":80,"missing":0,"delta":1.45,"simultaneousCi":[1.0471875000000002,1.875],"halfWidth":0.4139062499999999,"decision":"increase"},
+        "(D-C)-(B-A)": {"nPairs":80,"missing":0,"delta":1.25,"simultaneousCi":[0.41375,2.1556250000000006],"halfWidth":0.8709375000000003,"decision":"inconclusive"},
+        "(F-E)-(B-A)": {"nPairs":80,"missing":0,"delta":2.0375,"simultaneousCi":[1.4375,2.725],"halfWidth":0.64375,"decision":"increase"},
+        "((H-G)-(F-E))-((D-C)-(B-A))": {
+          "nPairs": 80,
+          "missing": 0,
+          "delta": -1.4625,
+          "simultaneousCi": [-2.4640625000000003,-0.47624999999999884],
+          "halfWidth": 0.9939062500000007,
+          "decision": "inconclusive"
+        }
+      },
+      "qualification": {
+        "status": "not-qualified",
+        "graphStatus": "incomplete",
+        "graphVersion": 2,
+        "reasonCodes": ["GRAPH_UNKNOWN"],
+        "limitationDeclarationsPresent": true,
+        "scopedLimitationsPresent": true,
+        "message": "The Phase 2G family scorecard is preserved as computed, but its decision labels are not graph-completeness-qualified: the dependency graph is incomplete. Check measurement version and limitation receipts. Treat family decisions as descriptive; downstream affected metrics cannot be ruled out."
+      }
+    },
+    "requalification": {
+      "schemaVersion": "repotown.adoption.qualification.v1",
+      "studyId": "agent-adoption-verification",
+      "revision": "a7547f5f1f001fbc936c50bcc34ca291033dfc5f",
+      "measurementVersion": 1,
+      "nodeVersion": "v26.15.1",
+      "runtimeSha256": "dfe61636ec5b1daf8d2510bfdbb6dec2494bf4628350d81fda9cecfc4f483db8",
+      "implementationDigest": "78dcbdd390738a098c484017e47413a1692ed0f9a1d86dc4d8ba5c65b3766ed7",
+      "graphVersion": 3,
+      "graphFingerprint": "ec82b34059d9aa42ba707fd8d99046a7182dd41bcc0f4723a512151ac81869ca",
+      "recordedGraphVersion": 2,
+      "recordedStatus": "not-qualified",
+      "correctedSources": {"reviewInspectionHours":"playbooks/review-ledger","verdicts":"playbooks/review-ledger/review-attempts"},
+      "failedChecks": [],
+      "replay": [
+        {
+          "runId": "run-20270101083905-agent-adoption-verificat-167d3e74",
+          "cells": 128,
+          "verified": true,
+          "definitionSha256": "fe838c30da5fcf2e7e808af48b6d5c3c02fbbd8d05bca2c04d86aee8cf80d324",
+          "seedManifestSha256": "10563f0aac5a11672ed011d89c4628863a111cb43f3a58ac8bb02738f9b41590",
+          "mismatches": 0,
+          "failedChecks": []
+        },
+        {
+          "runId": "run-20270101084320-agent-adoption-verificat-dd9b7687",
+          "cells": 128,
+          "verified": true,
+          "definitionSha256": "183d12ad761448e5a6fcab117c5aec5d26b89530d9d7328c4e7c22ee50bc4ad9",
+          "seedManifestSha256": "ba123a6aa57a944f500f5ee174107dfce679e1e8156dbd80114957d980088194",
+          "mismatches": 0,
+          "failedChecks": []
+        },
+        {
+          "runId": "run-20270101084619-agent-adoption-verificat-be80ca10",
+          "cells": 128,
+          "verified": true,
+          "definitionSha256": "78334568add5d8778c68e26735445db9ce224ad901029d2e0f575022a3d3725d",
+          "seedManifestSha256": "98ad927cdbe7d42a4130c68e7e72dec5cad68e1132b5c7f4ee7ea5922a79b65f",
+          "mismatches": 0,
+          "failedChecks": []
+        },
+        {
+          "runId": "run-20270101085032-agent-adoption-verificat-2fe4ed46",
+          "cells": 128,
+          "verified": true,
+          "definitionSha256": "ecb81cda867efe6899a66ebc3a81748bfd605c7dc7dc4cfd983c59696846e33a",
+          "seedManifestSha256": "0c44dc9d79992930c70a9ffe742bb795810916a1a8bc9424eb9796b4f126dcce",
+          "mismatches": 0,
+          "failedChecks": []
+        },
+        {
+          "runId": "run-20270101085427-agent-adoption-verificat-73ae493a",
+          "cells": 128,
+          "verified": true,
+          "definitionSha256": "5207694abc0e63b1b752a89525106d372d68d010719e7e7214796f685c723bf3",
+          "seedManifestSha256": "86b642149f29f383b6c514a5f5d1ebf960804200192a54d7a971dc831252f2b1",
+          "mismatches": 0,
+          "failedChecks": []
+        }
+      ],
+      "dimensions": {
+        "execution": {"status":"supported","reasonCodes":["EXECUTION_COMPLETED"]},
+        "reproducibility": {"status":"supported","reasonCodes":["REPRODUCTION_VERIFIED"]},
+        "accounting": {"status":"supported","reasonCodes":["ACCOUNTING_VERIFIED"]},
+        "treatmentExposure": {"status":"supported","reasonCodes":["TREATMENT_EXPOSURE_VERIFIED"]},
+        "dependencyCompleteness": {"status":"supported","reasonCodes":["GRAPH_SEMANTICALLY_AUDITED"]},
+        "statisticalSupport": {"status":"inconclusive","reasonCodes":["DECISION_INCONCLUSIVE"]},
+        "internalValidity": {"status":"conditionally-supported","reasonCodes":["INTERNAL_VALIDITY_VERIFIED","SCOPED_LIMITATIONS"]},
+        "empiricalValidity": {"status":"unqualified","reasonCodes":["EXTERNAL_VALIDATION_MISSING"]},
+        "interventionValidity": {"status":"unqualified","reasonCodes":["INDEPENDENT_INTERVENTION_EVIDENCE_MISSING"]}
+      },
+      "dependencyGraph": {"status":"complete","coverage":"semantically-audited","errors":[]},
+      "dependencyTraces": [
+        {"id":"adoption-empirical-validation-gap","metric":null,"kind":"study","path":[]},
+        {"id":"adoption-cutoff-quality","metric":"cleanMerges","kind":"direct","path":["cleanMerges"]}
+      ],
+      "lostLimitations": [],
+      "limitationIds": ["adoption-empirical-validation-gap","adoption-cutoff-quality"],
+      "reasonCodes": [
+        "EXECUTION_COMPLETED",
+        "REPRODUCTION_VERIFIED",
+        "ACCOUNTING_VERIFIED",
+        "TREATMENT_EXPOSURE_VERIFIED",
+        "GRAPH_SEMANTICALLY_AUDITED",
+        "DECISION_INCONCLUSIVE",
+        "INTERNAL_VALIDITY_VERIFIED",
+        "SCOPED_LIMITATIONS",
+        "EXTERNAL_VALIDATION_MISSING",
+        "INDEPENDENT_INTERVENTION_EVIDENCE_MISSING"
+      ],
+      "contrasts": {
+        "B-A": {"decision":"practically-equivalent","statisticalSupport":"supported","status":"conditionally-supported"},
+        "D-C": {"decision":"inconclusive","statisticalSupport":"inconclusive","status":"inconclusive"},
+        "C-A": {"decision":"increase","statisticalSupport":"supported","status":"conditionally-supported"},
+        "D-B": {"decision":"increase","statisticalSupport":"supported","status":"conditionally-supported"},
+        "F-B": {"decision":"increase","statisticalSupport":"supported","status":"conditionally-supported"},
+        "E-A": {"decision":"increase","statisticalSupport":"supported","status":"conditionally-supported"},
+        "(D-C)-(B-A)": {"decision":"inconclusive","statisticalSupport":"inconclusive","status":"inconclusive"},
+        "(F-E)-(B-A)": {"decision":"increase","statisticalSupport":"supported","status":"conditionally-supported"},
+        "((H-G)-(F-E))-((D-C)-(B-A))": {"decision":"inconclusive","statisticalSupport":"inconclusive","status":"inconclusive"}
+      },
+      "limitations": [
+        {
+          "id": "adoption-empirical-validation-gap",
+          "classification": "unidentifiable",
+          "quantity": "Workplace effects of agent adoption",
+          "basis": "Synthetic tasks, actors and service assumptions do not establish empirical or independent intervention validity.",
+          "applicability": {"population":"synthetic native town","operatingRegime":"adoption and review-ready panels","intendedUse":"mechanism investigation only"}
+        },
+        {
+          "id": "adoption-cutoff-quality",
+          "classification": "unidentifiable",
+          "quantity": "Eventual clean delivery and defect escape",
+          "basis": "Unfinished work is censored at cutoff; latent simulator truth is not a workplace observation.",
+          "measurements": ["cleanMerges","introducedDefects","escapedDefects"],
+          "applicability": {
+            "population": "simulated changes through cutoff",
+            "operatingRegime": "four-day native adoption",
+            "forecastHorizonDays": 4,
+            "intendedUse": "through-cutoff comparison"
+          }
+        }
+      ],
+      "remainingWork": ["Independent workplace observations","Held-out intervention validation","Follow unfinished work and defects beyond cutoff for eventual quality"],
+      "supplemental": {
+        "analysis": "posthoc-phase2g-tail-stability",
+        "metric": "cleanMerges",
+        "familySize": 9,
+        "familyAlpha": 0.05,
+        "perContrastAlpha": 0.005555555555555556,
+        "practicalMargin": 1,
+        "primaryDraws": 1000,
+        "primaryExpectedPerTail": 2.7777777777777777,
+        "draws": 20000,
+        "expectedPerTail": 55.55555555555556,
+        "repetitions": 10,
+        "supplementalCost": {"bootstrapMeans":1800000,"sampledSeedDifferences":144000000},
+        "family": {
+          "B-A": {
+            "nPairs": 80,
+            "delta": 0.0875,
+            "primary": {"simultaneousCi":[-0.7515625,0.9028125000000004],"decision":"practically-equivalent"},
+            "constant": false,
+            "lowerRange": [-0.7125,-0.6875],
+            "upperRange": [0.875,0.925],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:B-A:0","ci":[-0.7125,0.8875],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:1","ci":[-0.7125,0.8805902777777647],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:2","ci":[-0.6875,0.875],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:3","ci":[-0.6875,0.8875],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:4","ci":[-0.7,0.925],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:5","ci":[-0.7,0.875],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:6","ci":[-0.6875,0.875],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:7","ci":[-0.7,0.8875],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:8","ci":[-0.7,0.9],"decision":"practically-equivalent"},
+              {"key":"posthoc-phase2g-tail-stability:B-A:9","ci":[-0.7125,0.9],"decision":"practically-equivalent"}
+            ]
+          },
+          "D-C": {
+            "nPairs": 80,
+            "delta": 1.3375,
+            "primary": {"simultaneousCi":[0.3971875,2.2543750000000014],"decision":"inconclusive"},
+            "constant": false,
+            "lowerRange": [0.3625,0.425],
+            "upperRange": [2.2625,2.2875],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:D-C:0","ci":[0.3875,2.2875],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:1","ci":[0.3875,2.2875],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:2","ci":[0.3875,2.2625],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:3","ci":[0.39440972222222226,2.275],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:4","ci":[0.3875,2.2625],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:5","ci":[0.3625,2.2625],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:6","ci":[0.4,2.275],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:7","ci":[0.375,2.275],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:8","ci":[0.425,2.275],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:D-C:9","ci":[0.4,2.2875],"decision":"inconclusive"}
+            ]
+          },
+          "C-A": {
+            "nPairs": 80,
+            "delta": 1.95,
+            "primary": {"simultaneousCi":[1.381875,2.580625000000001],"decision":"increase"},
+            "constant": false,
+            "lowerRange": [1.375,1.4125],
+            "upperRange": [2.5180902777777647,2.5625],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:C-A:0","ci":[1.4,2.5180902777777647],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:1","ci":[1.4125,2.55],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:2","ci":[1.3875,2.55],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:3","ci":[1.4,2.5375],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:4","ci":[1.4,2.5375],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:5","ci":[1.3875,2.55],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:6","ci":[1.394409722222222,2.5625],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:7","ci":[1.381909722222222,2.5375],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:8","ci":[1.375,2.5375],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:C-A:9","ci":[1.3875,2.55],"decision":"increase"}
+            ]
+          },
+          "D-B": {
+            "nPairs": 80,
+            "delta": 3.2,
+            "primary": {"simultaneousCi":[2.4596875,3.8903125000000003],"decision":"increase"},
+            "constant": false,
+            "lowerRange": [2.5,2.5375],
+            "upperRange": [3.85,3.8875],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:D-B:0","ci":[2.519409722222222,3.8625],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:1","ci":[2.5375,3.85],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:2","ci":[2.5069097222222223,3.8625],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:3","ci":[2.5,3.875],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:4","ci":[2.5,3.8625],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:5","ci":[2.5069097222222223,3.8875],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:6","ci":[2.5125,3.8625],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:7","ci":[2.519409722222222,3.8875],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:8","ci":[2.525,3.875],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:D-B:9","ci":[2.5069097222222223,3.8625],"decision":"increase"}
+            ]
+          },
+          "F-B": {
+            "nPairs": 80,
+            "delta": 3.4875,
+            "primary": {"simultaneousCi":[2.883125,4.0653125],"decision":"increase"},
+            "constant": false,
+            "lowerRange": [2.825,2.8625],
+            "upperRange": [4.1125,4.1375],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:F-B:0","ci":[2.8625,4.1125],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:1","ci":[2.856909722222222,4.1125],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:2","ci":[2.8375,4.1125],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:3","ci":[2.856909722222222,4.1125],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:4","ci":[2.8625,4.1375],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:5","ci":[2.825,4.118090277777765],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:6","ci":[2.85,4.118090277777765],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:7","ci":[2.825,4.125],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:8","ci":[2.8375,4.1375],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:F-B:9","ci":[2.8375,4.125],"decision":"increase"}
+            ]
+          },
+          "E-A": {
+            "nPairs": 80,
+            "delta": 1.45,
+            "primary": {"simultaneousCi":[1.0471875000000002,1.875],"decision":"increase"},
+            "constant": false,
+            "lowerRange": [1.0125,1.0375],
+            "upperRange": [1.8875,1.9125],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:E-A:0","ci":[1.0125,1.9],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:1","ci":[1.0375,1.9],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:2","ci":[1.025,1.9],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:3","ci":[1.025,1.8875],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:4","ci":[1.0125,1.9],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:5","ci":[1.025,1.9],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:6","ci":[1.0125,1.9],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:7","ci":[1.025,1.9],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:8","ci":[1.0125,1.9125],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:E-A:9","ci":[1.025,1.9],"decision":"increase"}
+            ]
+          },
+          "(D-C)-(B-A)": {
+            "nPairs": 80,
+            "delta": 1.25,
+            "primary": {"simultaneousCi":[0.41375,2.1556250000000006],"decision":"inconclusive"},
+            "constant": false,
+            "lowerRange": [0.325,0.375],
+            "upperRange": [2.125,2.1680902777777646],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):0","ci":[0.3625,2.15],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):1","ci":[0.35,2.1625],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):2","ci":[0.325,2.15],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):3","ci":[0.3569097222222222,2.1555902777777645],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):4","ci":[0.35,2.125],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):5","ci":[0.35,2.1375],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):6","ci":[0.375,2.15],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):7","ci":[0.35,2.15],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):8","ci":[0.35,2.1680902777777646],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:(D-C)-(B-A):9","ci":[0.35,2.1375],"decision":"inconclusive"}
+            ]
+          },
+          "(F-E)-(B-A)": {
+            "nPairs": 80,
+            "delta": 2.0375,
+            "primary": {"simultaneousCi":[1.4375,2.725],"decision":"increase"},
+            "constant": false,
+            "lowerRange": [1.375,1.3875],
+            "upperRange": [2.7,2.725],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):0","ci":[1.375,2.725],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):1","ci":[1.375,2.7125],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):2","ci":[1.375,2.725],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):3","ci":[1.375,2.7],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):4","ci":[1.375,2.7125],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):5","ci":[1.375,2.7],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):6","ci":[1.3875,2.7],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):7","ci":[1.375,2.7],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):8","ci":[1.375,2.7],"decision":"increase"},
+              {"key":"posthoc-phase2g-tail-stability:(F-E)-(B-A):9","ci":[1.375,2.7],"decision":"increase"}
+            ]
+          },
+          "((H-G)-(F-E))-((D-C)-(B-A))": {
+            "nPairs": 80,
+            "delta": -1.4625,
+            "primary": {"simultaneousCi":[-2.4640625000000003,-0.47624999999999884],"decision":"inconclusive"},
+            "constant": false,
+            "lowerRange": [-2.4625,-2.418090277777778],
+            "upperRange": [-0.525,-0.4625],
+            "agreements": 10,
+            "runs": [
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):0","ci":[-2.4625,-0.5],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):1","ci":[-2.425,-0.4875],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):2","ci":[-2.4625,-0.525],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):3","ci":[-2.455590277777778,-0.475],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):4","ci":[-2.45,-0.5],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):5","ci":[-2.45,-0.5],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):6","ci":[-2.4625,-0.475],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):7","ci":[-2.418090277777778,-0.475],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):8","ci":[-2.45,-0.4625],"decision":"inconclusive"},
+              {"key":"posthoc-phase2g-tail-stability:((H-G)-(F-E))-((D-C)-(B-A)):9","ci":[-2.4305902777777777,-0.475],"decision":"inconclusive"}
+            ]
+          }
+        }
+      }
+    }
+  },
+  "morris": {
+    "amendment": "adoption-morris-v2",
+    "amendmentSha256": "de3d9db39343d2b7df365d0690e2bc641cdde82e9afb42ed78768c109ced154c",
+    "designSha256": "103e00b30e642e2f981d12b1a54b9327e3f6325ea6e7e6b21e7893645a01ed6f",
+    "runtimeSha256": "dfe61636ec5b1daf8d2510bfdbb6dec2494bf4628350d81fda9cecfc4f483db8",
+    "nodeVersion": "v26.15.1",
+    "plannedPoints": 32,
+    "completedPoints": 32,
+    "plannedCells": 1024,
+    "completedCells": 1024,
+    "remainingCells": 0,
+    "nextPoint": null,
+    "points": [
+      {"index":0,"runId":"run-20270101084554-adoption-morris-v2-00-7844beb5","definitionSha256":"f61a7da5e6d4f7e058ede077379363235b72ca69ec02cf49b07fd04b6150ec38","seedManifestSha256":"d36e407f21f81e956674ea1127c4783b202da6788cc9ca096fbd48ba367f45c4","checkpointDigest":"69b8c345a2317b8a5f15f2bebe2729bb2c87e0226ed054c289f257826d99c460","elapsedMs":17188,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":44,"staffingService":null},
+      {"index":1,"runId":"run-20270101084613-adoption-morris-v2-01-f18acd1e","definitionSha256":"3096432dfa6844f4dd2e3460baec125d3e3298e1164e8bc68d393df65ec45bc6","seedManifestSha256":"89dd67ea0e4c82e160b8b166412559739d769d43272079de03a5740edc3efff5","checkpointDigest":"3bfe98040deeebfc12617ae2999ec0b90951a55f5e91ee49cb3ac0e573b440a5","elapsedMs":16098,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":47,"staffingService":null},
+      {"index":2,"runId":"run-20270101084630-adoption-morris-v2-02-be876b3e","definitionSha256":"a132a574e2123ecba06df6b55524c6e85cff01ad922e3db57d747969bb4b31d0","seedManifestSha256":"d26d6526f44c9fd84f1851525a91e544148201c5e1721ef0fb3270e1d1faac21","checkpointDigest":"6b4367f037c1709a7f18385d665e34d6f01a10a7879edb76d70706e1c7dd0b71","elapsedMs":22268,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":70,"staffingService":null},
+      {"index":3,"runId":"run-20270101084654-adoption-morris-v2-03-bc914a68","definitionSha256":"4e08436837c8d6831403e2b6d1bb59efd88cc79c38bccd707543a5a984e0e94c","seedManifestSha256":"44a952aebb05033c061971c09d290662ad6b7d863e8fd4087077b5791a81b944","checkpointDigest":"437ad306b5f880a3954b5a39a8b58ee5a0190e5a7dbd1afe7582ed8d33c4a583","elapsedMs":47536,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":66,"staffingService":{"measurement":"extraPeerRepairHours","eligible":16,"exercised":7,"missing":0}},
+      {"index":4,"runId":"run-20270101084743-adoption-morris-v2-04-dca13aea","definitionSha256":"d4120dc4270d2fda3577ebabb4da122a99b39bb13e9d7b689767b19d8d03663c","seedManifestSha256":"a4122b63b649325902715e0debf949d0e046bc5d10f29eefb94aafa1ab8009a8","checkpointDigest":"9c6b3941c19b77f328b0eee2f5efdcb04b41b71580122c87d062047edd98a49d","elapsedMs":27020,"verified":true,"mismatches":0,"usableCells":6,"inactive":[],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950103","B:950104","C:950102","C:950103","C:950104","D:950101","D:950102","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","G:950102","G:950103","G:950104","H:950101","H:950102","H:950104"],"missing":[],"censoredDefects":72,"staffingService":{"measurement":"extraPeerRepairHours","eligible":16,"exercised":7,"missing":0}},
+      {"index":5,"runId":"run-20270101084812-adoption-morris-v2-05-db779150","definitionSha256":"a5b051a8b0bf8e5305210ff41646b4dbd994c6467ddea847048e82c9e476634b","seedManifestSha256":"67e909eaf358a250358dc629b60d28894d1c3f13d72ba7e6e62f8f816a607900","checkpointDigest":"05b45d7acedf64529063b1a4455ad4e9766a95b8ec84c580b308a8514f2dde95","elapsedMs":32507,"verified":true,"mismatches":0,"usableCells":5,"inactive":[],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950104","E:950101","E:950102","E:950103","E:950104","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101"],"missing":[],"censoredDefects":74,"staffingService":{"measurement":"extraPeerRepairHours","eligible":16,"exercised":5,"missing":0}},
+      {"index":6,"runId":"run-20270101084850-adoption-morris-v2-06-0c1afce8","definitionSha256":"85da64728f345cbe393e4527bb2980714d144bbfba04586b02c1f024870387b5","seedManifestSha256":"7d2bc7e5a76aa0c1db66ae00caffba4b3aeae3e0869f58883b91fa955595e244","checkpointDigest":"06dd987c4ac5f991513a7cbe2dea4ff0e898a058f3be8744d0e45cb087d5bab3","elapsedMs":30768,"verified":true,"mismatches":0,"usableCells":5,"inactive":[],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101"],"missing":[],"censoredDefects":76,"staffingService":{"measurement":"extraPeerRepairHours","eligible":16,"exercised":4,"missing":0}},
+      {"index":7,"runId":"run-20270101084923-adoption-morris-v2-07-74fb7325","definitionSha256":"1f3a7c09e2a82fe58919bb2d8c44467d90e4c801c57f496fbd5742ec144d10b1","seedManifestSha256":"1eb0b8911d66e14d86f237c3dd0a06dc54c33dd71c9b38e969c262880809c12b","checkpointDigest":"6542e71b69912dfaf12ecddb7d02deecff373e601df93527a5e51ea831780c0e","elapsedMs":29852,"verified":true,"mismatches":0,"usableCells":5,"inactive":[],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101"],"missing":[],"censoredDefects":76,"staffingService":{"measurement":"extraPeerRepairHours","eligible":16,"exercised":4,"missing":0}},
+      {"index":8,"runId":"run-20270101084956-adoption-morris-v2-08-3f56bb27","definitionSha256":"1984cfa3bc8d9199dadac24a2bc3d74c3df6a19bde1311d54c78b64f45a91bfc","seedManifestSha256":"6712642884877fe94d19c1ad4dbc4d455dc2a14b1cda6a25c63248ff12caf78a","checkpointDigest":"278457c688a0cf90d3cbef3c3132d88452fa833b93a6cc8154ef3fe82fe326c5","elapsedMs":38568,"verified":true,"mismatches":0,"usableCells":2,"inactive":["E:950101","G:950101"],"noGeneratedCandidate":["A:950101","A:950102","A:950103","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103"],"missing":[{"arm":"E","seed":950101,"outcomes":["escapeProbability"]},{"arm":"G","seed":950101,"outcomes":["escapeProbability"]}],"censoredDefects":55,"staffingService":null},
+      {"index":9,"runId":"run-20270101085038-adoption-morris-v2-09-ffc8d3a9","definitionSha256":"ce5144f5ac1aeed64082ea194ed654fade5f25a7f37a1b2fd620cfbe4f98b081","seedManifestSha256":"2f7fa741097346644028458adb540aa5af8aac688fe939e99eb760d030da49b8","checkpointDigest":"0a9e16d8c09f6dee07e3371dd53af4ff238ec7bc70f3d1fa65815f4c23fea3f1","elapsedMs":34317,"verified":true,"mismatches":0,"usableCells":1,"inactive":["E:950101","G:950101"],"noGeneratedCandidate":["A:950101","A:950102","A:950103","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103","H:950104"],"missing":[{"arm":"E","seed":950101,"outcomes":["escapeProbability"]},{"arm":"G","seed":950101,"outcomes":["escapeProbability"]}],"censoredDefects":34,"staffingService":null},
+      {"index":10,"runId":"run-20270101085117-adoption-morris-v2-10-f494e7c5","definitionSha256":"8e86cbd3580a1697a7682a0eb5caecd047abb1e74bb3267651a81652b5575573","seedManifestSha256":"ee2fad6cc59c6081791f2a8ba7b00382eb9f7dafa5c8d7e36294a4a8ecfa34ff","checkpointDigest":"47b343fd1610ca3b74044742969200462835d7075e35132ff996740bfc88bf13","elapsedMs":21927,"verified":true,"mismatches":0,"usableCells":3,"inactive":["E:950101","G:950101","E:950102","F:950102","G:950102","H:950102","G:950103"],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950102","H:950103","H:950104"],"missing":[{"arm":"E","seed":950102,"outcomes":["escapeProbability"]},{"arm":"G","seed":950102,"outcomes":["escapeProbability"]}],"censoredDefects":39,"staffingService":null},
+      {"index":11,"runId":"run-20270101085141-adoption-morris-v2-11-425992de","definitionSha256":"cbef09efeb40ee892cb335cec4448f00ddc3bf15cb1c803b5bdafbda77601009","seedManifestSha256":"c6ac87a6d468c6bf8b10c8dde5235355d284903963ab44f56cfc3337aa7cb6ab","checkpointDigest":"2b6db0f16624694b73730d0ddb1249c8b3df5c1c0928f3c9d543ced498140c9a","elapsedMs":26678,"verified":true,"mismatches":0,"usableCells":1,"inactive":[],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103","H:950104"],"missing":[],"censoredDefects":69,"staffingService":null},
+      {"index":12,"runId":"run-20270101085211-adoption-morris-v2-12-69db228b","definitionSha256":"59d11f32acf0176da5941dec104002a7a237e22eb3162e843ff8922358954e76","seedManifestSha256":"f76412187d38d669794cdd3dc120adb565efe0f10b09bad26bcbc7672177931c","checkpointDigest":"7d9c5ee82fffec37e54baf8577a6b35464ee7d2d69ecb26f36e96c09df987926","elapsedMs":18635,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":69,"staffingService":null},
+      {"index":13,"runId":"run-20270101085231-adoption-morris-v2-13-0b128fff","definitionSha256":"5ffe30ff1cedb09414b586e4d63629eb154da9d5aa6e1de3c88f1e3308512721","seedManifestSha256":"4086484b4eeb9e74747a3fca6efc20ac866232ec09ecf90d82ac92647a78ae73","checkpointDigest":"cae6d6a1dd4421d9d2328be9945c94a23f79460abc0260f05b79d502d17589e7","elapsedMs":24443,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":94,"staffingService":null},
+      {"index":14,"runId":"run-20270101085258-adoption-morris-v2-14-64acc594","definitionSha256":"fc84d2af9d66bef2c6fa3c59011f3516f1c0e6690c2b38569c4fd5c88180554b","seedManifestSha256":"c06c30a6f349a198f20889742b563b51ef8c17fab1672a7993d4755db5a396e1","checkpointDigest":"98ebf5cffb8816d520f567db8e1626af449f4ad7b9d00a0b17618a832e4143db","elapsedMs":27986,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":90,"staffingService":null},
+      {"index":15,"runId":"run-20270101085330-adoption-morris-v2-15-321fe4c2","definitionSha256":"42c91e766391e6e75ee815a2f58f6ba9a5d6184c15d6417cb5039c62eca892d2","seedManifestSha256":"52b678f269fcbf4ef190374ba1a0a2af63a19e952bec1a2f15a4c8c9ea5ced2f","checkpointDigest":"026651194011fb7db7f6ad9e10807854fba1400ebfe8bc7d1b64807426217f4d","elapsedMs":30957,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":90,"staffingService":null},
+      {"index":16,"runId":"run-20270101085404-adoption-morris-v2-16-ccdcf1a8","definitionSha256":"f22c45c44111c5b865f81e5b9c2b7383e96a5ff296ba8664bd58a7c9e55acbc2","seedManifestSha256":"4992bb253eb339bdb86163a4ad8e460394d3b185e402e681f2c79c82cc7b4214","checkpointDigest":"1f1ee50f9ad08370139b905a42cdec18e5e1cab841f0192c32ff57fe4cd9557e","elapsedMs":32163,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":85,"staffingService":null},
+      {"index":17,"runId":"run-20270101085440-adoption-morris-v2-17-97366bd9","definitionSha256":"1f0df5a238c3a821225c58de900a74a149b502939259af5f81bf481b5ce31024","seedManifestSha256":"d23425231e84f7644cd269c6ab2783d19b69477f94128dd892901e714028b5b7","checkpointDigest":"00838db2181d58a90197f2b944dc50a64e3bdc3ba849f2339da950f84a9c6698","elapsedMs":33872,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":86,"staffingService":null},
+      {"index":18,"runId":"run-20270101085518-adoption-morris-v2-18-6287da8e","definitionSha256":"1cd1e0227edd11541193db94a4378b96f2776563e933afc01e169f6ce1614a23","seedManifestSha256":"b57a02bcad3f8dc9126e6ffa9f0ece0b876fe79eb1a54e07d91c75c01c381dda","checkpointDigest":"6325ed5fb6a16994bbec6e0ebc901180b2c41c7ccf20aaa27fde4e2748b874ae","elapsedMs":25061,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":44,"staffingService":null},
+      {"index":19,"runId":"run-20270101085548-adoption-morris-v2-19-fb20fce1","definitionSha256":"cea4551fbabde6a0c3cebc02a18394ca7c1d8ff5462ab52d0a0b63784d304604","seedManifestSha256":"43dd6a5c010fbf1d464b82a48d09e2f250ce883e057badd2807481bd5ed36f0e","checkpointDigest":"1bf6fbc1cc013a4bcb2e044735a8c9ec388c208e0f3f994cf58463eaf8bdd23c","elapsedMs":35607,"verified":true,"mismatches":0,"usableCells":31,"inactive":["H:950101"],"noGeneratedCandidate":[],"missing":[],"censoredDefects":38,"staffingService":{"measurement":"authorInspectionHours","eligible":32,"exercised":30,"missing":0}},
+      {"index":20,"runId":"run-20270101085628-adoption-morris-v2-20-0d085869","definitionSha256":"690248a3d40cf11165a7b1e7be9d763fc4d57550307e9544f9a5f48edde90f7c","seedManifestSha256":"f74c89e9afe08560d603086a406b462078f64e813cf282661fe8e10c1c5824ca","checkpointDigest":"9531261957883f2d15072c6dda536994e6bc7625216b7c110ad664f7480803a5","elapsedMs":35317,"verified":true,"mismatches":0,"usableCells":1,"inactive":["H:950101"],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103","H:950104"],"missing":[],"censoredDefects":37,"staffingService":{"measurement":"authorInspectionHours","eligible":32,"exercised":30,"missing":0}},
+      {"index":21,"runId":"run-20270101085709-adoption-morris-v2-21-89fe21df","definitionSha256":"7c2deee30eef90ba69eef3838568044f0541c6be923272e45bb8b0bed42fd878","seedManifestSha256":"672c675cbe6af304cea2db0d276e65ef3045ed91801001a2ab398c49ccdade7b","checkpointDigest":"59ca6c418459a83c6f49c27add1f047fecab80899a60152911fd33f8ee99f8a1","elapsedMs":32734,"verified":true,"mismatches":0,"usableCells":1,"inactive":[],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103","H:950104"],"missing":[],"censoredDefects":34,"staffingService":{"measurement":"authorInspectionHours","eligible":32,"exercised":30,"missing":0}},
+      {"index":22,"runId":"run-20270101085745-adoption-morris-v2-22-ece55396","definitionSha256":"1358dc7b48636dc2f3ed7be318b18f151509d712feab64d1e6e967f7640a4d05","seedManifestSha256":"4d3a31f11df166870a1fa52b98499d1dc463e8892f906b1055f14e6e7132cc1a","checkpointDigest":"e548d521f3793327358ff98748dcebe5cf1b20187880fe9212f39ce05e6fc5d7","elapsedMs":29983,"verified":true,"mismatches":0,"usableCells":1,"inactive":["H:950104"],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103","H:950104"],"missing":[],"censoredDefects":43,"staffingService":{"measurement":"authorInspectionHours","eligible":32,"exercised":30,"missing":0}},
+      {"index":23,"runId":"run-20270101085817-adoption-morris-v2-23-6f377a81","definitionSha256":"42ac9c5e775199c97efc28ed213c8410110343d2e1174115832495f02d6b6eff","seedManifestSha256":"04b60b5854ba21b00ae2d1e3baf3c1ae111b7372b00f3669df983d8f449ffa34","checkpointDigest":"0b8e06224adea2e3d24f75ba236d0e16ca4216e17357e2e7743adbc76be3fd19","elapsedMs":15717,"verified":true,"mismatches":0,"usableCells":1,"inactive":["H:950104"],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103","H:950104"],"missing":[],"censoredDefects":43,"staffingService":{"measurement":"authorInspectionHours","eligible":32,"exercised":30,"missing":0}},
+      {"index":24,"runId":"run-20270101085834-adoption-morris-v2-24-d9a7443c","definitionSha256":"c7d516f19ff14d000cade3a4d46b9f422240aa1f647903a21710f8e6190b0ff4","seedManifestSha256":"b20f20fcd2c1827fc563db0785753063e771f7b869a684e39c99cced252b90b5","checkpointDigest":"0964f18f8bed5d793fda4056d6a4656f72c1168a8bfa98e45e39b6e3a6caa8b5","elapsedMs":14080,"verified":true,"mismatches":0,"usableCells":5,"inactive":["F:950102","H:950102"],"noGeneratedCandidate":["A:950101","A:950102","A:950104","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950102","D:950103","D:950104","E:950101","E:950102","E:950104","F:950101","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950102","H:950103","H:950104"],"missing":[],"censoredDefects":82,"staffingService":{"measurement":"authorInspectionHours","eligible":32,"exercised":28,"missing":0}},
+      {"index":25,"runId":"run-20270101085851-adoption-morris-v2-25-450f3cd2","definitionSha256":"90217dcbe76c187cf76c46ba45188a7382e498b0f3e942973230eb113d5ef2e8","seedManifestSha256":"61e32d0419efb3d21877b917283036f13d1274caa01241ebadbe2b5b159f8824","checkpointDigest":"026caaa365cacad990adddfd8cda219b0ed16fbd494b37f88ce996ca6bb1d779","elapsedMs":16579,"verified":true,"mismatches":0,"usableCells":4,"inactive":["H:950103"],"noGeneratedCandidate":["A:950101","A:950102","A:950104","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","E:950101","E:950102","E:950104","F:950101","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103"],"missing":[],"censoredDefects":71,"staffingService":{"measurement":"authorInspectionHours","eligible":32,"exercised":28,"missing":0}},
+      {"index":26,"runId":"run-20270101085909-adoption-morris-v2-26-d55e174f","definitionSha256":"f350b20a5db1bf9cca5ca458bf6015c00e2199cb1fce42a33098994842e57a74","seedManifestSha256":"aee6cd7a2da98b95ed3c4b1be5d554e756fc5706d3c6072cbd7d3afe36c69be3","checkpointDigest":"72c9e26fa4cf7b7cf36d282c5d994d815b9dcc303eb75642dc0437b30bbfb7e1","elapsedMs":17740,"verified":true,"mismatches":0,"usableCells":1,"inactive":["H:950104"],"noGeneratedCandidate":["A:950101","A:950102","A:950103","A:950104","B:950101","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103","H:950104"],"missing":[],"censoredDefects":52,"staffingService":{"measurement":"authorInspectionHours","eligible":32,"exercised":30,"missing":0}},
+      {"index":27,"runId":"run-20270101085930-adoption-morris-v2-27-560ef7de","definitionSha256":"39b87bf5834bcd9008598ccf66443033e3f9776c768fdbdc43151052006dafd1","seedManifestSha256":"df11ee17758f2d07dce1ea00288af3cf1a35b8bcd5e23c149788317f9af77520","checkpointDigest":"8f81f953bb7b1755e769f979893aa09cbac5e903440d4476ac6c4cdda266918c","elapsedMs":16473,"verified":true,"mismatches":0,"usableCells":1,"inactive":[],"noGeneratedCandidate":["A:950101","A:950102","A:950103","B:950101","B:950102","B:950103","B:950104","C:950101","C:950102","C:950103","C:950104","D:950101","D:950102","D:950103","D:950104","E:950101","E:950102","E:950103","E:950104","F:950101","F:950102","F:950103","F:950104","G:950101","G:950102","G:950103","G:950104","H:950101","H:950102","H:950103","H:950104"],"missing":[],"censoredDefects":62,"staffingService":null},
+      {"index":28,"runId":"run-20270101085948-adoption-morris-v2-28-16a9eeef","definitionSha256":"81fe7b6fc4049f450a6002f162992ac1d641b0b157dae4b61e0f3daefb777934","seedManifestSha256":"144f446013905f00008e20a4f737397ea58df8372e80abdf279176c36360b9a6","checkpointDigest":"925e08f1c6cbfca7275b72923aa9dd3a2d0d22427a0ca40976769a7a0996ac73","elapsedMs":11366,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":62,"staffingService":null},
+      {"index":29,"runId":"run-20270101090001-adoption-morris-v2-29-78552d52","definitionSha256":"8745079042ee74142c57251bf4abb0a1e3aa6afbbad08efe471df63db63835a5","seedManifestSha256":"f0009eded965d3877f7d64fbe4c72119ea2bd22716e732f1b2a5df92a683d5de","checkpointDigest":"2be350af6b2a8bf9e5ccf60fb29f32c8eab8625eb1b9042e5a5ea7cd23998f21","elapsedMs":10751,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":54,"staffingService":null},
+      {"index":30,"runId":"run-20270101090013-adoption-morris-v2-30-d7544e87","definitionSha256":"8f55d0f2527f95565762564151dd5d7516ed9230716f43e2fc37f88b9e9cf6f8","seedManifestSha256":"ac3e0a7b381def99fd0114d6fc97836f82534a65b51cd6a40070641c482f67a8","checkpointDigest":"ae63061a752c507974ea17cd9df4d05d028e4ade95c4a689d26f9873231363e1","elapsedMs":11534,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":46,"staffingService":null},
+      {"index":31,"runId":"run-20270101090027-adoption-morris-v2-31-b8148f06","definitionSha256":"e407ce78c4ef38dfc8f969b73bffb4d88484f3a2debb8bd2f083720cfb4c0615","seedManifestSha256":"4934eeb756055e8046eefe58841a0e66a412d2f0a066a3c1de27779a40a26298","checkpointDigest":"758f4a1bd155e6d6d38817cf1cb48e6de3d24a01c8884c71effefbe92627b6b8","elapsedMs":12541,"verified":true,"mismatches":0,"usableCells":32,"inactive":[],"noGeneratedCandidate":[],"missing":[],"censoredDefects":46,"staffingService":null}
+    ],
+    "executionRevision": "d004e470943ea4cd38530e1267cbd7ec3312e21e",
+    "graphFingerprint": "ec82b34059d9aa42ba707fd8d99046a7182dd41bcc0f4723a512151ac81869ca",
+    "measurementVersion": 1,
+    "graphVersion": 3,
+    "analysisSha256": "9c4b686fedcdc65a1eca015d73ab95af9d7cdb0bf5bae75c4851472f293ca7f0",
+    "status": "exploratory",
+    "missingPoints": [],
+    "seeds": [950101,950102,950103,950104],
+    "arms": ["A","B","C","D","E","F","G","H"],
+    "trajectories": 4,
+    "factorOrder": ["implementation","defects","staffing","strategy","verificationMinutes","reviewPair","delegation"],
+    "step": 0.5,
+    "scale": "prior quantile",
+    "interpretation": "Synthetic policy assignment sensitivity only; not service effects, causal attribution or empirical validation.",
+    "balanced": {
+      "cleanMerges": {
+        "ranking": ["defects","implementation","verificationMinutes","reviewPair","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":2,"n":2,"muStar":0.875,"sd":1.2374368670764582,"completePairs":8,"signedMean":-0.875,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1.75,null,0,null],"leaveOneOutRanks":[4,3,1,2]},
+          "defects": {"rank":1,"n":2,"muStar":1,"sd":0.8838834764831844,"completePairs":8,"signedMean":-1,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.375,null,-1.625,null],"leaveOneOutRanks":[1,2,4,1]},
+          "staffing": {"rank":5,"n":1,"muStar":0.1875,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-0.1875,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":3,"n":2,"muStar":0.71875,"sd":1.016465997955662,"completePairs":8,"signedMean":-0.34375,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.375,null,-1.0625],"leaveOneOutRanks":[2,1,2,3]},
+          "reviewPair": {"rank":4,"n":2,"muStar":0.5,"sd":0.1767766952966369,"completePairs":8,"signedMean":-0.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.375,null,-0.625],"leaveOneOutRanks":[3,4,3,3]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[4,6,6,6]}
+        }
+      },
+      "implementationHours": {
+        "ranking": ["verificationMinutes","implementation","defects","reviewPair","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":2,"n":2,"muStar":3.8563194444444377,"sd":1.9130675755726796,"completePairs":8,"signedMean":3.8563194444444377,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[5.2090624999999875,null,2.503576388888888,null],"leaveOneOutRanks":[2,2,2,2]},
+          "defects": {"rank":3,"n":2,"muStar":1.1634635416666583,"sd":1.6453859199516228,"completePairs":8,"signedMean":0.6726649305555554,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.4907986111111029,null,1.8361284722222138,null],"leaveOneOutRanks":[3,3,4,4]},
+          "staffing": {"rank":5,"n":1,"muStar":0.00008680555555429237,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-0.00008680555555429237,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":1,"n":2,"muStar":29.793246527777768,"sd":3.509680314245603,"completePairs":8,"signedMean":29.793246527777768,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,27.31152777777777,null,32.27496527777777],"leaveOneOutRanks":[1,1,1,1]},
+          "reviewPair": {"rank":4,"n":2,"muStar":0.9800434027777527,"sd":0.37723410206740693,"completePairs":8,"signedMean":-0.9800434027777527,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1.2467881944444343,null,-0.7132986111110711],"leaveOneOutRanks":[4,4,3,3]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+        }
+      },
+      "supervisionHours": {
+        "ranking": ["verificationMinutes","implementation","defects","reviewPair","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":2,"n":2,"muStar":0.3208333333333333,"sd":0.09722718241315041,"completePairs":8,"signedMean":-0.3208333333333333,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.3895833333333334,null,-0.2520833333333332,null],"leaveOneOutRanks":[2,2,2,2]},
+          "defects": {"rank":3,"n":2,"muStar":0.06874999999999987,"sd":0.09722718241315009,"completePairs":8,"signedMean":0.018750000000000044,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0.08749999999999991,null,-0.04999999999999982,null],"leaveOneOutRanks":[3,3,3,3]},
+          "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":1,"n":2,"muStar":0.5895833333333332,"sd":0.11490485194281419,"completePairs":8,"signedMean":-0.5895833333333332,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5083333333333331,null,-0.6708333333333334],"leaveOneOutRanks":[1,1,1,1]},
+          "reviewPair": {"rank":4,"n":2,"muStar":0.016666666666666607,"sd":0,"completePairs":8,"signedMean":0.016666666666666607,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.016666666666666607,null,0.016666666666666607],"leaveOneOutRanks":[4,4,4,4]},
+          "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+        }
+      },
+      "readyObligations": {
+        "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":1,"n":2,"muStar":3.3125,"sd":1.6793786053180504,"completePairs":8,"signedMean":-3.3125,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2.125,null,-4.5,null],"leaveOneOutRanks":[1,1,1,1]},
+          "defects": {"rank":2,"n":2,"muStar":1.28125,"sd":1.811961126790528,"completePairs":8,"signedMean":-0.78125,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2.0625,null,0.5,null],"leaveOneOutRanks":[2,2,2,2]},
+          "staffing": {"rank":5,"n":1,"muStar":0.125,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0.125,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":3,"n":2,"muStar":0.15625,"sd":0.2209708691207961,"completePairs":8,"signedMean":0.09375,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.0625,null,0.25],"leaveOneOutRanks":[3,3,3,5]},
+          "reviewPair": {"rank":3,"n":2,"muStar":0.15625,"sd":0.2209708691207961,"completePairs":8,"signedMean":0.15625,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.3125,null,0],"leaveOneOutRanks":[3,5,3,3]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,6,6]}
+        }
+      },
+      "requestedInspectionHours": {
+        "ranking": ["reviewPair","implementation","defects","verificationMinutes","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":2,"n":2,"muStar":2.5187500000000007,"sd":0.38006989488778037,"completePairs":8,"signedMean":-2.5187500000000007,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2.7875000000000085,null,-2.249999999999993,null],"leaveOneOutRanks":[2,2,2,2]},
+          "defects": {"rank":3,"n":2,"muStar":1.1854166666666686,"sd":0.6923753899118311,"completePairs":8,"signedMean":-1.1854166666666686,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.6958333333333329,null,-1.6750000000000043,null],"leaveOneOutRanks":[3,3,3,3]},
+          "staffing": {"rank":5,"n":1,"muStar":0.375,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-0.375,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":4,"n":2,"muStar":0.408333333333335,"sd":0.3358757210636211,"completePairs":8,"signedMean":-0.408333333333335,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.6458333333333428,null,-0.17083333333332718],"leaveOneOutRanks":[4,5,4,4]},
+          "reviewPair": {"rank":1,"n":2,"muStar":4.633854166666662,"sd":0.07144724768239108,"completePairs":8,"signedMean":4.633854166666662,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,4.684374999999996,null,4.583333333333329],"leaveOneOutRanks":[1,1,1,1]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+        }
+      },
+      "reviewInspectionHours": {
+        "ranking": ["reviewPair","implementation","defects","staffing","verificationMinutes","delegation"],
+        "statistics": {
+          "implementation": {"rank":2,"n":2,"muStar":3.1518142361111074,"sd":0.22225986585733543,"completePairs":8,"signedMean":-3.1518142361111074,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-3.3089756944444417,null,-2.994652777777773,null],"leaveOneOutRanks":[2,2,2,2]},
+          "defects": {"rank":3,"n":2,"muStar":1.5819270833333405,"sd":1.4101624297725457,"completePairs":8,"signedMean":-1.5819270833333405,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.5847916666666748,null,-2.5790625000000063,null],"leaveOneOutRanks":[3,3,3,3]},
+          "staffing": {"rank":4,"n":1,"muStar":0.5721874999999983,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0.5721874999999983,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":5,"n":2,"muStar":0.5342708333333341,"sd":0.7555730584803766,"completePairs":8,"signedMean":-0.5276215277777787,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.006649305555555429,null,-1.0618923611111128],"leaveOneOutRanks":[4,4,5,5]},
+          "reviewPair": {"rank":1,"n":2,"muStar":4.189131944444441,"sd":0.8443542432293556,"completePairs":8,"signedMean":4.189131944444441,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,4.786180555555553,null,3.5920833333333277],"leaveOneOutRanks":[1,1,1,1]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+        }
+      },
+      "reviewWaitingHours": {
+        "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":1,"n":2,"muStar":71.51608506944442,"sd":101.1390174330363,"completePairs":8,"signedMean":-41.181397569444385,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[30.33468750000003,null,-112.6974826388888,null],"leaveOneOutRanks":[1,1,4,1]},
+          "defects": {"rank":2,"n":2,"muStar":58.53902777777776,"sd":82.78668701146866,"completePairs":8,"signedMean":13.483263888888956,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-45.055763888888805,null,72.02229166666672,null],"leaveOneOutRanks":[2,3,2,2]},
+          "staffing": {"rank":5,"n":1,"muStar":0.37505208333323026,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-0.37505208333323026,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":3,"n":2,"muStar":47.60486111111115,"sd":67.32344021822091,"completePairs":8,"signedMean":19.99824652777781,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-27.60661458333334,null,67.60310763888896],"leaveOneOutRanks":[3,2,1,4]},
+          "reviewPair": {"rank":4,"n":2,"muStar":41.17306423611112,"sd":9.872278691231582,"completePairs":8,"signedMean":41.17306423611112,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,34.19230902777781,null,48.15381944444442],"leaveOneOutRanks":[4,4,3,3]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+        }
+      },
+      "introducedDefects": {
+        "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":1,"n":2,"muStar":2.5,"sd":0.7071067811865476,"completePairs":8,"signedMean":-2.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2,null,-3,null],"leaveOneOutRanks":[1,1,2,1]},
+          "defects": {"rank":2,"n":2,"muStar":2.40625,"sd":0.397747564417433,"completePairs":8,"signedMean":-2.40625,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2.6875,null,-2.125,null],"leaveOneOutRanks":[2,2,1,2]},
+          "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":3,"n":2,"muStar":0.96875,"sd":1.3700193885489358,"completePairs":8,"signedMean":-0.96875,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1.9375,null,0],"leaveOneOutRanks":[3,3,3,3]},
+          "reviewPair": {"rank":4,"n":2,"muStar":0.125,"sd":0.1767766952966369,"completePairs":8,"signedMean":-0.125,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.25,null,0],"leaveOneOutRanks":[4,3,4,4]},
+          "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,3,5,5]}
+        }
+      },
+      "escapedDefects": {
+        "ranking": ["implementation","verificationMinutes","reviewPair","staffing","defects","delegation"],
+        "statistics": {
+          "implementation": {"rank":1,"n":2,"muStar":0.96875,"sd":0.5745242597140698,"completePairs":8,"signedMean":-0.96875,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1.375,null,-0.5625,null],"leaveOneOutRanks":[2,2,1,1]},
+          "defects": {"rank":5,"n":2,"muStar":0.125,"sd":0.1767766952966369,"completePairs":8,"signedMean":0.0625,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0.1875,null,-0.0625,null],"leaveOneOutRanks":[4,5,4,5]},
+          "staffing": {"rank":4,"n":1,"muStar":0.1875,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0.1875,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":2,"n":2,"muStar":0.75,"sd":0.3535533905932738,"completePairs":8,"signedMean":-0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,-1],"leaveOneOutRanks":[1,1,2,2]},
+          "reviewPair": {"rank":3,"n":2,"muStar":0.28125,"sd":0.04419417382415922,"completePairs":8,"signedMean":-0.28125,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.25,null,-0.3125],"leaveOneOutRanks":[3,3,3,3]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+        }
+      },
+      "escapeProbability": {
+        "ranking": ["defects","verificationMinutes","reviewPair","implementation","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":4,"n":2,"muStar":0.028149888306138238,"sd":0.03980995382182849,"completePairs":8,"signedMean":-0.013764794233544209,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.041914682539682446,null,0.014385094072594029,null],"leaveOneOutRanks":[4,4,4,4]},
+          "defects": {"rank":1,"n":2,"muStar":0.2003521651959151,"sd":0.005721475167661398,"completePairs":8,"signedMean":0.2003521651959151,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0.2043978590853589,null,0.19630647130647128,null],"leaveOneOutRanks":[1,1,1,1]},
+          "staffing": {"rank":5,"n":1,"muStar":0.02034181096681098,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0.02034181096681098,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":2,"n":2,"muStar":0.10199175824175827,"sd":0.14423812775577244,"completePairs":8,"signedMean":-0.027274114774114844,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.07471764346764342,null,-0.1292658730158731],"leaveOneOutRanks":[2,2,2,2]},
+          "reviewPair": {"rank":3,"n":2,"muStar":0.048053075396825407,"sd":0.01218847254277389,"completePairs":8,"signedMean":-0.048053075396825407,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.03943452380952395,null,-0.056671626984126866],"leaveOneOutRanks":[3,3,3,3]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+        }
+      },
+      "costPerCleanMergeUsd": {
+        "ranking": ["implementation","defects","reviewPair","verificationMinutes","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":1,"n":2,"muStar":1105.6880204643157,"sd":1563.6789942940957,"completePairs":8,"signedMean":55.807931408428885,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[1161.4959518727446,null,-1049.8800890558869,null],"leaveOneOutRanks":[2,1,1,1]},
+          "defects": {"rank":2,"n":2,"muStar":695.0570226282189,"sd":847.1220268320036,"completePairs":8,"signedMean":695.0570226282189,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[96.05129296281666,null,1294.062752293621,null],"leaveOneOutRanks":[1,2,5,3]},
+          "staffing": {"rank":5,"n":1,"muStar":191.67790701494232,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[191.67790701494232,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":4,"n":2,"muStar":376.60778075494454,"sd":497.6527975284424,"completePairs":8,"signedMean":-376.60778075494454,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-728.5014485637621,null,-24.71411294612699],"leaveOneOutRanks":[4,5,3,2]},
+          "reviewPair": {"rank":3,"n":2,"muStar":398.86314719411257,"sd":100.83148097510092,"completePairs":8,"signedMean":398.86314719411257,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,327.56452323953636,null,470.1617711486888],"leaveOneOutRanks":[3,3,2,4]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+        }
+      },
+      "verdicts": {
+        "ranking": ["implementation","defects","reviewPair","verificationMinutes","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":1,"n":2,"muStar":2.71875,"sd":0.2209708691207961,"completePairs":8,"signedMean":-2.71875,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2.875,null,-2.5625,null],"leaveOneOutRanks":[1,1,1,1]},
+          "defects": {"rank":2,"n":2,"muStar":0.96875,"sd":0.30935921676911454,"completePairs":8,"signedMean":-0.96875,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1.1875,null,-0.75,null],"leaveOneOutRanks":[2,4,2,2]},
+          "staffing": {"rank":5,"n":1,"muStar":0.0625,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-0.0625,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":4,"n":2,"muStar":0.65625,"sd":0.9280776503073436,"completePairs":8,"signedMean":-0.40625,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.25,null,-1.0625],"leaveOneOutRanks":[4,2,4,4]},
+          "reviewPair": {"rank":3,"n":2,"muStar":0.75,"sd":0.4419417382415922,"completePairs":8,"signedMean":-0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.4375,null,-1.0625],"leaveOneOutRanks":[2,2,3,3]},
+          "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+        }
+      },
+      "unfinishedDemand": {
+        "ranking": ["implementation","verificationMinutes","defects","reviewPair","staffing","delegation"],
+        "statistics": {
+          "implementation": {"rank":1,"n":2,"muStar":1.65625,"sd":1.4584077361972543,"completePairs":8,"signedMean":1.65625,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[2.6875,null,0.625,null],"leaveOneOutRanks":[4,2,1,1]},
+          "defects": {"rank":3,"n":2,"muStar":0.78125,"sd":1.1048543456039805,"completePairs":8,"signedMean":0.21875,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.5625,null,1,null],"leaveOneOutRanks":[1,4,4,2]},
+          "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+          "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+          "verificationMinutes": {"rank":2,"n":2,"muStar":1,"sd":1.4142135623730951,"completePairs":8,"signedMean":0.8125,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.1875,null,1.8125],"leaveOneOutRanks":[1,1,2,4]},
+          "reviewPair": {"rank":4,"n":2,"muStar":0.6875,"sd":0.3535533905932738,"completePairs":8,"signedMean":0.6875,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.4375,null,0.9375],"leaveOneOutRanks":[3,3,3,3]},
+          "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+        }
+      }
+    },
+    "supplemental": {
+      "B-A": {
+        "cleanMerges": {
+          "ranking": ["defects","implementation","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":4.5,"sd":6.363961030678928,"completePairs":8,"signedMean":-1,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-5.5,null,3.5,null],"leaveOneOutRanks":[1,2,2,2]},
+            "defects": {"rank":1,"n":2,"muStar":5.25,"sd":4.596194077712559,"completePairs":8,"signedMean":5.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[8.5,null,2,null],"leaveOneOutRanks":[2,1,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1.75,"sd":2.4748737341529163,"completePairs":8,"signedMean":0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,2,null,-1.5],"leaveOneOutRanks":[3,3,3,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":-0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,0],"leaveOneOutRanks":[4,4,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,4,5,5]}
+          }
+        },
+        "readyObligations": {
+          "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":6.75,"sd":3.8890872965260113,"completePairs":8,"signedMean":-6.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-4,null,-9.5,null],"leaveOneOutRanks":[1,1,2,1]},
+            "defects": {"rank":2,"n":2,"muStar":4.75,"sd":6.7175144212722016,"completePairs":8,"signedMean":-1.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-6.5,null,3,null],"leaveOneOutRanks":[2,2,1,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1.25,"sd":1.7677669529663689,"completePairs":8,"signedMean":0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,2],"leaveOneOutRanks":[3,3,3,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.5,null,0],"leaveOneOutRanks":[4,4,4,3]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,4,5,5]}
+          }
+        },
+        "requestedInspectionHours": {
+          "ranking": ["implementation","verificationMinutes","defects","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":10.25,"sd":14.495689014324224,"completePairs":8,"signedMean":-6.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-17,null,3.5,null],"leaveOneOutRanks":[4,2,1,2]},
+            "defects": {"rank":3,"n":2,"muStar":9,"sd":4.242640687119285,"completePairs":8,"signedMean":9,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[12,null,6,null],"leaveOneOutRanks":[3,3,2,3]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":9.5,"sd":5.656854249492381,"completePairs":8,"signedMean":-9.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-5.5,null,-13.5],"leaveOneOutRanks":[1,1,3,4]},
+            "reviewPair": {"rank":4,"n":2,"muStar":7.75,"sd":10.960155108391486,"completePairs":8,"signedMean":-4.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-12.5,null,3],"leaveOneOutRanks":[2,4,4,1]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "reviewInspectionHours": {
+          "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":8.456875,"sd":8.635443355965544,"completePairs":8,"signedMean":-8.456875,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-14.563055555555554,null,-2.3506944444444464,null],"leaveOneOutRanks":[4,2,1,2]},
+            "defects": {"rank":2,"n":2,"muStar":7.214027777777777,"sd":3.754737008100563,"completePairs":8,"signedMean":7.214027777777777,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[9.869027777777774,null,4.55902777777778,null],"leaveOneOutRanks":[3,3,2,3]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":6.294027777777776,"sd":7.358820988098332,"completePairs":8,"signedMean":-6.294027777777776,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1.0905555555555555,null,-11.497499999999997],"leaveOneOutRanks":[1,1,3,4]},
+            "reviewPair": {"rank":4,"n":2,"muStar":5.898333333333335,"sd":8.341502995397308,"completePairs":8,"signedMean":-3.293750000000001,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-9.192083333333336,null,2.604583333333334],"leaveOneOutRanks":[2,4,4,1]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "reviewWaitingHours": {
+          "ranking": ["defects","implementation","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":220.05548611111107,"sd":311.20545293293753,"completePairs":8,"signedMean":-175.69604166666664,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[44.35944444444442,null,-395.7515277777777,null],"leaveOneOutRanks":[1,2,4,2]},
+            "defects": {"rank":1,"n":2,"muStar":228.98395833333342,"sd":323.8322194408758,"completePairs":8,"signedMean":-227.81465277777778,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-456.7986111111112,null,1.16930555555561,null],"leaveOneOutRanks":[4,1,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":85.74590277777779,"sd":121.26301862625819,"completePairs":8,"signedMean":-30.979513888888874,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-116.72541666666666,null,54.76638888888891],"leaveOneOutRanks":[2,4,2,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":67.99840277777777,"sd":35.86298280265424,"completePairs":8,"signedMean":67.99840277777777,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,42.63944444444442,null,93.35736111111112],"leaveOneOutRanks":[3,3,3,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "introducedDefects": {
+          "ranking": ["defects","implementation","verificationMinutes","staffing","reviewPair","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":6.25,"sd":3.181980515339464,"completePairs":8,"signedMean":-6.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-4,null,-8.5,null],"leaveOneOutRanks":[1,2,2,2]},
+            "defects": {"rank":1,"n":2,"muStar":7,"sd":1.4142135623730951,"completePairs":8,"signedMean":-7,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-8,null,-6,null],"leaveOneOutRanks":[2,1,1,1]},
+            "staffing": {"rank":4,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":2.5,"sd":3.5355339059327378,"completePairs":8,"signedMean":-2.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-5,null,0],"leaveOneOutRanks":[3,3,3,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":0,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[4,3,4,4]},
+            "delegation": {"rank":4,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[4,3,4,4]}
+          }
+        },
+        "escapedDefects": {
+          "ranking": ["defects","implementation","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":1.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":-1.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1,null,-1.5,null],"leaveOneOutRanks":[2,3,2,2]},
+            "defects": {"rank":1,"n":2,"muStar":2.25,"sd":1.0606601717798212,"completePairs":8,"signedMean":-2.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1.5,null,-3,null],"leaveOneOutRanks":[1,1,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1,"sd":0.7071067811865476,"completePairs":8,"signedMean":-1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,-1.5],"leaveOneOutRanks":[3,2,2,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.75,"sd":0.3535533905932738,"completePairs":8,"signedMean":-0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,-1],"leaveOneOutRanks":[4,4,4,3]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "escapeProbability": {
+          "ranking": ["defects","verificationMinutes","reviewPair","implementation","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":4,"n":2,"muStar":0.023710317460317466,"sd":0.029322483584918343,"completePairs":8,"signedMean":-0.023710317460317466,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.04444444444444445,null,-0.0029761904761904795,null],"leaveOneOutRanks":[4,4,4,4]},
+            "defects": {"rank":1,"n":2,"muStar":0.15192307692307694,"sd":0.13168676654515035,"completePairs":8,"signedMean":-0.15192307692307694,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.05880647130647132,null,-0.24503968253968253,null],"leaveOneOutRanks":[1,2,3,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":0.12202380952380955,"sd":0.1725677263610027,"completePairs":8,"signedMean":-0.027976190476190474,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.09404761904761907,null,-0.15000000000000002],"leaveOneOutRanks":[2,3,1,2]},
+            "reviewPair": {"rank":3,"n":2,"muStar":0.12142857142857143,"sd":0.07071067811865477,"completePairs":8,"signedMean":-0.12142857142857143,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.07142857142857142,null,-0.17142857142857143],"leaveOneOutRanks":[3,1,2,3]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "costPerCleanMergeUsd": {
+          "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":9112.296481626985,"sd":12886.733268681519,"completePairs":8,"signedMean":-833.045292579367,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[8279.251189047618,null,-9945.341774206352,null],"leaveOneOutRanks":[1,1,2,1]},
+            "defects": {"rank":2,"n":2,"muStar":8892.163019166666,"sd":6897.485723485908,"completePairs":8,"signedMean":-8892.163019166666,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-13769.421947380952,null,-4014.90409095238,null],"leaveOneOutRanks":[2,2,1,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1404.392144543651,"sd":1986.1104177038674,"completePairs":8,"signedMean":-1354.1249107341275,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-2758.5170552777786,null,50.26723380952353],"leaveOneOutRanks":[3,4,3,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":944.9367490476193,"sd":1336.342366087885,"completePairs":8,"signedMean":9.086247539681153,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,954.0229965873004,null,-935.8505015079381],"leaveOneOutRanks":[4,3,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "verdicts": {
+          "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":4.75,"sd":3.8890872965260113,"completePairs":8,"signedMean":-4.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-7.5,null,-2,null],"leaveOneOutRanks":[1,1,1,1]},
+            "defects": {"rank":2,"n":2,"muStar":3.5,"sd":2.1213203435596424,"completePairs":8,"signedMean":3.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[5,null,2,null],"leaveOneOutRanks":[1,2,2,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1.75,"sd":2.4748737341529163,"completePairs":8,"signedMean":0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,2,null,-1.5],"leaveOneOutRanks":[3,3,3,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.75,"sd":1.0606601717798212,"completePairs":8,"signedMean":0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,1,null,-0.5],"leaveOneOutRanks":[4,4,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "unfinishedDemand": {
+          "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":4.5,"sd":6.363961030678928,"completePairs":8,"signedMean":2,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[6.5,null,-2.5,null],"leaveOneOutRanks":[1,1,2,1]},
+            "defects": {"rank":2,"n":2,"muStar":4,"sd":5.656854249492381,"completePairs":8,"signedMean":-3.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-7.5,null,0.5,null],"leaveOneOutRanks":[4,2,1,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":2.25,"sd":3.181980515339464,"completePairs":8,"signedMean":0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1.5,null,3],"leaveOneOutRanks":[2,3,3,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":1,"sd":0,"completePairs":8,"signedMean":1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,1,null,1],"leaveOneOutRanks":[3,4,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        }
+      },
+      "F-E": {
+        "cleanMerges": {
+          "ranking": ["implementation","staffing","verificationMinutes","defects","reviewPair","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":1.5,"sd":0,"completePairs":8,"signedMean":-1.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1.5,null,-1.5,null],"leaveOneOutRanks":[1,2,1,1]},
+            "defects": {"rank":4,"n":2,"muStar":0.75,"sd":1.0606601717798212,"completePairs":8,"signedMean":-0.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1,null,0.5,null],"leaveOneOutRanks":[4,5,2,3]},
+            "staffing": {"rank":2,"n":1,"muStar":1,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-1,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":1,"sd":1.4142135623730951,"completePairs":8,"signedMean":-1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,-2],"leaveOneOutRanks":[2,1,2,5]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.75,"sd":0.3535533905932738,"completePairs":8,"signedMean":0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.5,null,1],"leaveOneOutRanks":[3,3,5,4]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,5]}
+          }
+        },
+        "readyObligations": {
+          "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":6.75,"sd":3.181980515339464,"completePairs":8,"signedMean":-6.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-4.5,null,-9,null],"leaveOneOutRanks":[1,1,2,1]},
+            "defects": {"rank":2,"n":2,"muStar":3,"sd":3.5355339059327378,"completePairs":8,"signedMean":-3,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-5.5,null,-0.5,null],"leaveOneOutRanks":[4,2,1,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1.25,"sd":1.0606601717798212,"completePairs":8,"signedMean":-1.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-2,null,-0.5],"leaveOneOutRanks":[2,4,3,3]},
+            "reviewPair": {"rank":3,"n":2,"muStar":1.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":-1.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1.5,null,-1],"leaveOneOutRanks":[2,3,3,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "requestedInspectionHours": {
+          "ranking": ["reviewPair","defects","implementation","verificationMinutes","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":3,"n":2,"muStar":8.5,"sd":8.48528137423857,"completePairs":8,"signedMean":-8.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2.5,null,-14.5,null],"leaveOneOutRanks":[2,3,4,4]},
+            "defects": {"rank":2,"n":2,"muStar":11,"sd":9.192388155425117,"completePairs":8,"signedMean":-11,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-17.5,null,-4.5,null],"leaveOneOutRanks":[4,2,2,3]},
+            "staffing": {"rank":5,"n":1,"muStar":2,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-2,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":4,"n":2,"muStar":6.25,"sd":8.131727983645296,"completePairs":8,"signedMean":-6.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-12,null,-0.5],"leaveOneOutRanks":[3,5,3,2]},
+            "reviewPair": {"rank":1,"n":2,"muStar":19,"sd":1.4142135623730951,"completePairs":8,"signedMean":-19,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-18,null,-20],"leaveOneOutRanks":[1,1,1,1]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "reviewInspectionHours": {
+          "ranking": ["implementation","verificationMinutes","defects","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":11.807083333333333,"sd":3.91737156777347,"completePairs":8,"signedMean":-11.807083333333333,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-9.037083333333335,null,-14.57708333333333,null],"leaveOneOutRanks":[1,1,2,1]},
+            "defects": {"rank":3,"n":2,"muStar":6.993611111111106,"sd":1.8793326895535745,"completePairs":8,"signedMean":-6.993611111111106,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-8.322499999999991,null,-5.66472222222222,null],"leaveOneOutRanks":[3,4,3,3]},
+            "staffing": {"rank":5,"n":1,"muStar":4.636388888888895,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[4.636388888888895,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":9.502500000000001,"sd":1.9492576934709156,"completePairs":8,"signedMean":-9.502500000000001,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-10.880833333333333,null,-8.124166666666667],"leaveOneOutRanks":[2,3,1,2]},
+            "reviewPair": {"rank":4,"n":2,"muStar":4.6531249999999975,"sd":5.192226168687718,"completePairs":8,"signedMean":-4.6531249999999975,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.9816666666666656,null,-8.32458333333333],"leaveOneOutRanks":[4,2,4,5]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "reviewWaitingHours": {
+          "ranking": ["defects","implementation","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":141.53395833333332,"sd":200.1592434113485,"completePairs":8,"signedMean":-53.46493055555556,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[88.06902777777775,null,-194.99888888888887,null],"leaveOneOutRanks":[1,2,3,2]},
+            "defects": {"rank":1,"n":2,"muStar":153.48215277777774,"sd":217.05654204055267,"completePairs":8,"signedMean":-117.99993055555552,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-271.48208333333326,null,35.482222222222234,null],"leaveOneOutRanks":[4,1,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0.4618055555555429,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-0.4618055555555429,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":105.72645833333334,"sd":149.51979127667394,"completePairs":8,"signedMean":15.729791666666664,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-89.99666666666667,null,121.45625],"leaveOneOutRanks":[2,3,2,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":65.98736111111108,"sd":93.32022102854424,"completePairs":8,"signedMean":-16.006111111111082,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-81.99347222222217,null,49.98125],"leaveOneOutRanks":[3,4,4,4]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "introducedDefects": {
+          "ranking": ["implementation","defects","verificationMinutes","staffing","reviewPair","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":3.25,"sd":1.0606601717798212,"completePairs":8,"signedMean":-3.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-4,null,-2.5,null],"leaveOneOutRanks":[2,1,1,1]},
+            "defects": {"rank":2,"n":2,"muStar":3,"sd":2.8284271247461903,"completePairs":8,"signedMean":-3,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1,null,-5,null],"leaveOneOutRanks":[1,2,3,2]},
+            "staffing": {"rank":4,"n":1,"muStar":1,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[1,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1.5,"sd":2.1213203435596424,"completePairs":8,"signedMean":-1.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-3,null,0],"leaveOneOutRanks":[3,4,2,2]},
+            "reviewPair": {"rank":4,"n":2,"muStar":1,"sd":1.4142135623730951,"completePairs":8,"signedMean":1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,2,null,0],"leaveOneOutRanks":[4,4,3,4]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,4,6,6]}
+          }
+        },
+        "escapedDefects": {
+          "ranking": ["defects","implementation","staffing","verificationMinutes","reviewPair","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":1.5,"sd":2.1213203435596424,"completePairs":8,"signedMean":-1.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-3,null,0,null],"leaveOneOutRanks":[4,2,1,2]},
+            "defects": {"rank":1,"n":2,"muStar":2,"sd":2.8284271247461903,"completePairs":8,"signedMean":-1.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0.5,null,-3.5,null],"leaveOneOutRanks":[1,1,5,1]},
+            "staffing": {"rank":3,"n":1,"muStar":1,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[1,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":4,"n":2,"muStar":0.75,"sd":1.0606601717798212,"completePairs":8,"signedMean":-0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,-1.5],"leaveOneOutRanks":[2,2,3,5]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.75,"sd":1.0606601717798212,"completePairs":8,"signedMean":0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,1,null,-0.5],"leaveOneOutRanks":[2,5,3,3]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[4,6,6,5]}
+          }
+        },
+        "escapeProbability": {
+          "ranking": ["verificationMinutes","reviewPair","defects","staffing","implementation","delegation"],
+          "statistics": {
+            "implementation": {"rank":5,"n":2,"muStar":0.03869047619047618,"sd":0.0008417937871268196,"completePairs":8,"signedMean":-0.03869047619047618,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.0380952380952381,null,-0.03928571428571426,null],"leaveOneOutRanks":[3,5,5,5]},
+            "defects": {"rank":3,"n":2,"muStar":0.1070436507936508,"sd":0.14128105727278834,"completePairs":8,"signedMean":-0.1070436507936508,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.20694444444444443,null,-0.007142857142857173,null],"leaveOneOutRanks":[4,3,1,2]},
+            "staffing": {"rank":4,"n":1,"muStar":0.08535353535353535,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0.08535353535353535,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":1,"n":2,"muStar":0.15396825396825398,"sd":0.21774399293680988,"completePairs":8,"signedMean":-0.03015873015873012,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.12380952380952384,null,-0.18412698412698408],"leaveOneOutRanks":[1,2,2,1]},
+            "reviewPair": {"rank":2,"n":2,"muStar":0.12450396825396826,"sd":0.09694658448410798,"completePairs":8,"signedMean":0.12450396825396826,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.055952380952380976,null,0.19305555555555554],"leaveOneOutRanks":[2,1,3,4]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "costPerCleanMergeUsd": {
+          "ranking": ["defects","reviewPair","implementation","staffing","verificationMinutes","delegation"],
+          "statistics": {
+            "implementation": {"rank":3,"n":2,"muStar":1467.9470393476433,"sd":2075.9906118908684,"completePairs":8,"signedMean":-631.3294852735687,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2099.276524621212,null,836.6175540740746,null],"leaveOneOutRanks":[3,3,2,2]},
+            "defects": {"rank":1,"n":2,"muStar":3339.6696283140936,"sd":4723.006082207305,"completePairs":8,"signedMean":1295.4223024410767,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[4635.09193075517,null,-2044.247325873017,null],"leaveOneOutRanks":[1,1,1,1]},
+            "staffing": {"rank":4,"n":1,"muStar":1129.6169765740738,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[1129.6169765740738,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":5,"n":2,"muStar":447.0350793392255,"sd":399.91082419866194,"completePairs":8,"signedMean":-447.0350793392255,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-729.8147350000006,null,-164.25542367845037],"leaveOneOutRanks":[4,5,5,4]},
+            "reviewPair": {"rank":2,"n":2,"muStar":1695.1641251851854,"sd":2397.3240962852124,"completePairs":8,"signedMean":-996.350189090909,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,698.8139360942764,null,-2691.5143142760944],"leaveOneOutRanks":[2,2,3,5]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "verdicts": {
+          "ranking": ["implementation","verificationMinutes","defects","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":5.5,"sd":0.7071067811865476,"completePairs":8,"signedMean":-5.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-5,null,-6,null],"leaveOneOutRanks":[1,1,1,1]},
+            "defects": {"rank":3,"n":2,"muStar":0.75,"sd":0.3535533905932738,"completePairs":8,"signedMean":-0.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1,null,-0.5,null],"leaveOneOutRanks":[3,3,3,3]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":2,"sd":0.7071067811865476,"completePairs":8,"signedMean":-2,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1.5,null,-2.5],"leaveOneOutRanks":[2,2,2,2]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.5,"sd":0.7071067811865476,"completePairs":8,"signedMean":0,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.5,null,-0.5],"leaveOneOutRanks":[3,4,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "unfinishedDemand": {
+          "ranking": ["implementation","verificationMinutes","defects","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":3.25,"sd":1.7677669529663689,"completePairs":8,"signedMean":3.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[4.5,null,2,null],"leaveOneOutRanks":[1,2,1,1]},
+            "defects": {"rank":3,"n":2,"muStar":1,"sd":1.4142135623730951,"completePairs":8,"signedMean":0.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.5,null,1.5,null],"leaveOneOutRanks":[3,3,4,3]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":2,"sd":2.8284271247461903,"completePairs":8,"signedMean":1.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,3.5],"leaveOneOutRanks":[1,1,2,4]},
+            "reviewPair": {"rank":3,"n":2,"muStar":1,"sd":0.7071067811865476,"completePairs":8,"signedMean":-1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1.5,null,-0.5],"leaveOneOutRanks":[4,4,3,2]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        }
+      },
+      "(F-E)-(B-A)": {
+        "cleanMerges": {
+          "ranking": ["defects","implementation","verificationMinutes","staffing","reviewPair","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":4.5,"sd":6.363961030678928,"completePairs":8,"signedMean":-0.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[4,null,-5,null],"leaveOneOutRanks":[1,2,2,2]},
+            "defects": {"rank":1,"n":2,"muStar":5.5,"sd":5.656854249492381,"completePairs":8,"signedMean":-5.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-9.5,null,-1.5,null],"leaveOneOutRanks":[2,1,1,1]},
+            "staffing": {"rank":4,"n":1,"muStar":1,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-1,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1.25,"sd":1.0606601717798212,"completePairs":8,"signedMean":-1.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-2,null,-0.5],"leaveOneOutRanks":[3,5,3,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":1,"sd":0,"completePairs":8,"signedMean":1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,1,null,1],"leaveOneOutRanks":[4,3,4,4]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "readyObligations": {
+          "ranking": ["defects","verificationMinutes","reviewPair","implementation","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":4,"n":2,"muStar":0.5,"sd":0.7071067811865476,"completePairs":8,"signedMean":0,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.5,null,0.5,null],"leaveOneOutRanks":[4,4,4,4]},
+            "defects": {"rank":1,"n":2,"muStar":2.25,"sd":3.181980515339464,"completePairs":8,"signedMean":-1.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[1,null,-3.5,null],"leaveOneOutRanks":[1,2,3,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":2,"sd":0.7071067811865476,"completePairs":8,"signedMean":-2,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1.5,null,-2.5],"leaveOneOutRanks":[2,1,1,3]},
+            "reviewPair": {"rank":3,"n":2,"muStar":1.5,"sd":0.7071067811865476,"completePairs":8,"signedMean":-1.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-2,null,-1],"leaveOneOutRanks":[3,3,2,2]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "requestedInspectionHours": {
+          "ranking": ["defects","implementation","reviewPair","verificationMinutes","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":16.25,"sd":22.980970388562795,"completePairs":8,"signedMean":-1.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[14.5,null,-18,null],"leaveOneOutRanks":[1,3,2,2]},
+            "defects": {"rank":1,"n":2,"muStar":20,"sd":13.435028842544403,"completePairs":8,"signedMean":-20,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-29.5,null,-10.5,null],"leaveOneOutRanks":[3,2,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":2,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-2,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":4,"n":2,"muStar":9.75,"sd":13.788582233137676,"completePairs":8,"signedMean":3.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-6.5,null,13],"leaveOneOutRanks":[4,4,4,3]},
+            "reviewPair": {"rank":3,"n":2,"muStar":14.25,"sd":12.374368670764582,"completePairs":8,"signedMean":-14.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-5.5,null,-23],"leaveOneOutRanks":[2,1,3,4]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "reviewInspectionHours": {
+          "ranking": ["defects","reviewPair","implementation","verificationMinutes","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":3,"n":2,"muStar":8.876180555555553,"sd":12.552814923739017,"completePairs":8,"signedMean":-3.3502083333333292,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[5.525972222222224,null,-12.226388888888883,null],"leaveOneOutRanks":[1,3,4,3]},
+            "defects": {"rank":1,"n":2,"muStar":14.207638888888887,"sd":5.6340696976541444,"completePairs":8,"signedMean":-14.207638888888887,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-18.191527777777775,null,-10.22375,null],"leaveOneOutRanks":[2,1,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":4.636388888888881,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[4.636388888888881,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":4,"n":2,"muStar":6.581805555555555,"sd":9.30807868156925,"completePairs":8,"signedMean":-3.208472222222225,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-9.79027777777778,null,3.3733333333333295],"leaveOneOutRanks":[4,5,3,2]},
+            "reviewPair": {"rank":2,"n":2,"muStar":9.569791666666664,"sd":13.53372916408502,"completePairs":8,"signedMean":-1.3593749999999956,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,8.210416666666669,null,-10.92916666666666],"leaveOneOutRanks":[3,2,2,4]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "reviewWaitingHours": {
+          "ranking": ["implementation","defects","reviewPair","verificationMinutes","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":122.23111111111112,"sd":111.04620952158905,"completePairs":8,"signedMean":122.23111111111112,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[43.70958333333334,null,200.7526388888889,null],"leaveOneOutRanks":[1,1,4,2]},
+            "defects": {"rank":2,"n":2,"muStar":109.81472222222223,"sd":106.775677400323,"completePairs":8,"signedMean":109.81472222222223,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[185.31652777777782,null,34.31291666666664,null],"leaveOneOutRanks":[4,2,1,3]},
+            "staffing": {"rank":5,"n":1,"muStar":0.4618055555555429,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[-0.4618055555555429,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":4,"n":2,"muStar":46.70930555555552,"sd":28.256772650415716,"completePairs":8,"signedMean":46.70930555555552,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,26.72874999999999,null,66.68986111111104],"leaveOneOutRanks":[3,3,3,4]},
+            "reviewPair": {"rank":3,"n":2,"muStar":84.00451388888882,"sd":57.45723822589004,"completePairs":8,"signedMean":-84.00451388888882,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-124.63291666666659,null,-43.37611111111107],"leaveOneOutRanks":[2,4,2,1]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "introducedDefects": {
+          "ranking": ["defects","implementation","staffing","verificationMinutes","reviewPair","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":3,"sd":4.242640687119285,"completePairs":8,"signedMean":3,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0,null,6,null],"leaveOneOutRanks":[1,2,5,2]},
+            "defects": {"rank":1,"n":2,"muStar":4,"sd":4.242640687119285,"completePairs":8,"signedMean":4,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[7,null,1,null],"leaveOneOutRanks":[2,1,1,1]},
+            "staffing": {"rank":3,"n":1,"muStar":1,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[1,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":1,"sd":1.4142135623730951,"completePairs":8,"signedMean":1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,2,null,0],"leaveOneOutRanks":[2,4,2,3]},
+            "reviewPair": {"rank":3,"n":2,"muStar":1,"sd":1.4142135623730951,"completePairs":8,"signedMean":1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,2,null,0],"leaveOneOutRanks":[2,4,2,3]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,4,5,6]}
+          }
+        },
+        "escapedDefects": {
+          "ranking": ["implementation","defects","staffing","reviewPair","verificationMinutes","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":1.75,"sd":2.4748737341529163,"completePairs":8,"signedMean":-0.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2,null,1.5,null],"leaveOneOutRanks":[1,1,1,1]},
+            "defects": {"rank":2,"n":2,"muStar":1.25,"sd":1.7677669529663689,"completePairs":8,"signedMean":0.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[2,null,-0.5,null],"leaveOneOutRanks":[3,2,1,3]},
+            "staffing": {"rank":3,"n":1,"muStar":1,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[1,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":5,"n":2,"muStar":0.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.5,null,0],"leaveOneOutRanks":[4,5,5,5]},
+            "reviewPair": {"rank":3,"n":2,"muStar":1,"sd":0.7071067811865476,"completePairs":8,"signedMean":1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,1.5,null,0.5],"leaveOneOutRanks":[2,4,3,2]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,6,6]}
+          }
+        },
+        "escapeProbability": {
+          "ranking": ["reviewPair","defects","staffing","verificationMinutes","implementation","delegation"],
+          "statistics": {
+            "implementation": {"rank":5,"n":2,"muStar":0.021329365079365073,"sd":0.030164277372045172,"completePairs":8,"signedMean":-0.014980158730158719,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0.006349206349206354,null,-0.03630952380952379,null],"leaveOneOutRanks":[3,5,5,5]},
+            "defects": {"rank":2,"n":2,"muStar":0.19301739926739925,"sd":0.2729678238179387,"completePairs":8,"signedMean":0.044879426129426137,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.1481379731379731,null,0.23789682539682538,null],"leaveOneOutRanks":[2,2,2,1]},
+            "staffing": {"rank":3,"n":1,"muStar":0.08535353535353535,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0.08535353535353535,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":4,"n":2,"muStar":0.03194444444444437,"sd":0.0451762665758071,"completePairs":8,"signedMean":-0.0021825396825396297,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.029761904761904746,null,-0.034126984126984006],"leaveOneOutRanks":[4,4,4,4]},
+            "reviewPair": {"rank":1,"n":2,"muStar":0.24593253968253964,"sd":0.16765726260276267,"completePairs":8,"signedMean":0.24593253968253964,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.1273809523809524,null,0.3644841269841269],"leaveOneOutRanks":[1,1,1,2]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "costPerCleanMergeUsd": {
+          "ranking": ["implementation","defects","staffing","verificationMinutes","reviewPair","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":10580.243520974629,"sd":14962.723880572388,"completePairs":8,"signedMean":201.71580730579808,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-10378.527713668831,null,10781.959328280427,null],"leaveOneOutRanks":[1,1,2,1]},
+            "defects": {"rank":2,"n":2,"muStar":10187.585321607743,"sd":11620.491805693215,"completePairs":8,"signedMean":10187.585321607743,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[18404.513878136124,null,1970.6567650793636,null],"leaveOneOutRanks":[2,2,1,2]},
+            "staffing": {"rank":3,"n":1,"muStar":1129.616976574076,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[1129.616976574076,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":4,"n":2,"muStar":1121.6124888828763,"sd":1586.199593505206,"completePairs":8,"signedMean":907.089831394902,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,2028.7023202777784,null,-214.52265748797436],"leaveOneOutRanks":[3,5,4,3]},
+            "reviewPair": {"rank":5,"n":2,"muStar":1005.43643663059,"sd":1060.9817301973276,"completePairs":8,"signedMean":-1005.43643663059,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-255.2090604930238,null,-1755.6638127681563],"leaveOneOutRanks":[4,3,5,5]},
+            "delegation": {"rank":6,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,6,6,6]}
+          }
+        },
+        "verdicts": {
+          "ranking": ["defects","implementation","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":3.25,"sd":4.596194077712559,"completePairs":8,"signedMean":-0.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[2.5,null,-4,null],"leaveOneOutRanks":[1,2,2,3]},
+            "defects": {"rank":1,"n":2,"muStar":4.25,"sd":2.4748737341529163,"completePairs":8,"signedMean":-4.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-6,null,-2.5,null],"leaveOneOutRanks":[2,1,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":2.25,"sd":1.7677669529663689,"completePairs":8,"signedMean":-2.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-3.5,null,-1],"leaveOneOutRanks":[3,3,3,2]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":-0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,0],"leaveOneOutRanks":[4,4,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,4,5,5]}
+          }
+        },
+        "unfinishedDemand": {
+          "ranking": ["defects","implementation","reviewPair","verificationMinutes","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":3.25,"sd":4.596194077712559,"completePairs":8,"signedMean":1.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2,null,4.5,null],"leaveOneOutRanks":[1,2,2,2]},
+            "defects": {"rank":1,"n":2,"muStar":4,"sd":4.242640687119285,"completePairs":8,"signedMean":4,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[7,null,1,null],"leaveOneOutRanks":[3,1,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":4,"n":2,"muStar":0.75,"sd":0.3535533905932738,"completePairs":8,"signedMean":0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,1,null,0.5],"leaveOneOutRanks":[4,4,4,4]},
+            "reviewPair": {"rank":3,"n":2,"muStar":2,"sd":0.7071067811865476,"completePairs":8,"signedMean":-2,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-2.5,null,-1.5],"leaveOneOutRanks":[2,3,2,3]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        }
+      },
+      "(D-C)-(B-A)": {
+        "cleanMerges": {
+          "ranking": ["implementation","verificationMinutes","defects","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":1.5,"sd":2.1213203435596424,"completePairs":8,"signedMean":0,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[1.5,null,-1.5,null],"leaveOneOutRanks":[1,1,1,1]},
+            "defects": {"rank":3,"n":2,"muStar":0.5,"sd":0,"completePairs":8,"signedMean":-0.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.5,null,-0.5,null],"leaveOneOutRanks":[3,3,3,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":1,"sd":0.7071067811865476,"completePairs":8,"signedMean":-1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,-1.5],"leaveOneOutRanks":[2,1,2,2]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":-0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.5,null,0],"leaveOneOutRanks":[4,4,4,2]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,4,5,5]}
+          }
+        },
+        "readyObligations": {
+          "ranking": ["defects","verificationMinutes","reviewPair","implementation","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":4,"n":2,"muStar":1,"sd":1.4142135623730951,"completePairs":8,"signedMean":0.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-0.5,null,1.5,null],"leaveOneOutRanks":[1,3,4,3]},
+            "defects": {"rank":1,"n":2,"muStar":2.5,"sd":3.5355339059327378,"completePairs":8,"signedMean":1,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[3.5,null,-1.5,null],"leaveOneOutRanks":[1,1,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":1.5,"sd":2.1213203435596424,"completePairs":8,"signedMean":-1,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.5,null,-2.5],"leaveOneOutRanks":[1,1,2,4]},
+            "reviewPair": {"rank":3,"n":2,"muStar":1.25,"sd":1.7677669529663689,"completePairs":8,"signedMean":-0.75,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-2,null,0.5],"leaveOneOutRanks":[4,4,3,2]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "requestedInspectionHours": {
+          "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":10.587499999999999,"sd":14.972986091625142,"completePairs":8,"signedMean":4.812499999999999,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[15.399999999999999,null,-5.775,null],"leaveOneOutRanks":[4,2,1,2]},
+            "defects": {"rank":2,"n":2,"muStar":9.195833333333331,"sd":3.77712872283814,"completePairs":8,"signedMean":-9.195833333333331,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-11.866666666666664,null,-6.5249999999999995,null],"leaveOneOutRanks":[3,3,2,3]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":8.937500000000002,"sd":4.684582425360874,"completePairs":8,"signedMean":8.937500000000002,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,5.6250000000000036,null,12.25],"leaveOneOutRanks":[1,1,3,4]},
+            "reviewPair": {"rank":4,"n":2,"muStar":6.791666666666668,"sd":9.604867111117272,"completePairs":8,"signedMean":4.291666666666668,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,11.083333333333336,null,-2.5],"leaveOneOutRanks":[2,4,4,1]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "reviewInspectionHours": {
+          "ranking": ["defects","implementation","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":6.5690972222222195,"sd":9.290106384214088,"completePairs":8,"signedMean":6.558541666666666,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[13.127638888888885,null,-0.010555555555553653,null],"leaveOneOutRanks":[4,3,1,3]},
+            "defects": {"rank":1,"n":2,"muStar":7.0673611111111105,"sd":3.491536150658902,"completePairs":8,"signedMean":-7.0673611111111105,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-9.536249999999995,null,-4.598472222222226,null],"leaveOneOutRanks":[3,2,2,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":6.053055555555554,"sd":6.948895473560466,"completePairs":8,"signedMean":6.053055555555554,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,1.1394444444444431,null,10.966666666666665],"leaveOneOutRanks":[1,1,3,4]},
+            "reviewPair": {"rank":4,"n":2,"muStar":4.915000000000002,"sd":6.950859659063765,"completePairs":8,"signedMean":2.811527777777779,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,7.726527777777781,null,-2.103472222222223],"leaveOneOutRanks":[2,4,4,1]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "reviewWaitingHours": {
+          "ranking": ["verificationMinutes","defects","implementation","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":3,"n":2,"muStar":84.16291666666665,"sd":51.11360651517019,"completePairs":8,"signedMean":84.16291666666665,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[48.02013888888891,null,120.30569444444438,null],"leaveOneOutRanks":[2,3,3,3]},
+            "defects": {"rank":2,"n":2,"muStar":85.36694444444443,"sd":108.08932466492736,"completePairs":8,"signedMean":85.36694444444443,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[161.7976388888889,null,8.936249999999944,null],"leaveOneOutRanks":[4,2,1,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":1,"n":2,"muStar":144.1248611111111,"sd":35.79394168221339,"completePairs":8,"signedMean":144.1248611111111,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,169.435,null,118.8147222222222],"leaveOneOutRanks":[1,1,2,1]},
+            "reviewPair": {"rank":4,"n":2,"muStar":43.470486111111086,"sd":39.785068415635614,"completePairs":8,"signedMean":-43.470486111111086,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-15.338194444444412,null,-71.60277777777776],"leaveOneOutRanks":[3,4,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "introducedDefects": {
+          "ranking": ["defects","reviewPair","verificationMinutes","implementation","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":4,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":0,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0,null,0,null],"leaveOneOutRanks":[4,2,4,4]},
+            "defects": {"rank":1,"n":2,"muStar":1.75,"sd":2.4748737341529163,"completePairs":8,"signedMean":0.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1.5,null,2,null],"leaveOneOutRanks":[1,1,1,1]},
+            "staffing": {"rank":4,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":0.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":0.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.5,null,0],"leaveOneOutRanks":[3,2,3,3]},
+            "reviewPair": {"rank":2,"n":2,"muStar":0.5,"sd":0.7071067811865476,"completePairs":8,"signedMean":-0.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1,null,0],"leaveOneOutRanks":[2,2,2,2]},
+            "delegation": {"rank":4,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[4,2,4,4]}
+          }
+        },
+        "escapedDefects": {
+          "ranking": ["defects","verificationMinutes","implementation","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":3,"n":2,"muStar":1.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":-1.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1.5,null,-1,null],"leaveOneOutRanks":[2,2,3,3]},
+            "defects": {"rank":1,"n":2,"muStar":2,"sd":2.8284271247461903,"completePairs":8,"signedMean":-2,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-4,null,0,null],"leaveOneOutRanks":[4,1,1,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":1,"n":2,"muStar":2,"sd":1.4142135623730951,"completePairs":8,"signedMean":-2,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-3,null,-1],"leaveOneOutRanks":[1,3,2,1]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.5,"sd":0.7071067811865476,"completePairs":8,"signedMean":-0.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1,null,0],"leaveOneOutRanks":[3,4,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[4,4,5,5]}
+          }
+        },
+        "escapeProbability": {
+          "ranking": ["verificationMinutes","defects","reviewPair","implementation","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":4,"n":2,"muStar":0.07306929181929181,"sd":0.013544246190310083,"completePairs":8,"signedMean":0.07306929181929181,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0.06349206349206349,null,0.08264652014652013,null],"leaveOneOutRanks":[4,3,4,4]},
+            "defects": {"rank":2,"n":2,"muStar":0.16786616161616155,"sd":0.025266568065125408,"completePairs":8,"signedMean":0.16786616161616155,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[0.1857323232323232,null,0.1499999999999999,null],"leaveOneOutRanks":[2,2,1,1]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":1,"n":2,"muStar":0.17916666666666664,"sd":0.0698688843315279,"completePairs":8,"signedMean":-0.17916666666666664,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-0.12976190476190474,null,-0.22857142857142854],"leaveOneOutRanks":[1,1,2,3]},
+            "reviewPair": {"rank":3,"n":2,"muStar":0.1047619047619048,"sd":0.047140452079103196,"completePairs":8,"signedMean":0.1047619047619048,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0.13809523809523816,null,0.07142857142857145],"leaveOneOutRanks":[3,4,3,2]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "costPerCleanMergeUsd": {
+          "ranking": ["implementation","defects","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":1,"n":2,"muStar":6753.199045608466,"sd":9550.465679704534,"completePairs":8,"signedMean":681.4762248941825,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-6071.722820714283,null,7434.675270502648,null],"leaveOneOutRanks":[1,1,1,1]},
+            "defects": {"rank":2,"n":2,"muStar":4721.759874263467,"sd":147.87444606680506,"completePairs":8,"signedMean":4721.759874263467,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[4826.322897841509,null,4617.196850685425,null],"leaveOneOutRanks":[2,2,2,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":3,"n":2,"muStar":929.9986374657267,"sd":1074.4953076863012,"completePairs":8,"signedMean":-929.9986374657267,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-1689.781555883836,null,-170.2157190476173],"leaveOneOutRanks":[3,4,3,3]},
+            "reviewPair": {"rank":4,"n":2,"muStar":411.4643598809515,"sd":581.8984781768056,"completePairs":8,"signedMean":81.89120829365231,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-329.5731515872992,null,493.35556817460383],"leaveOneOutRanks":[4,3,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,5,5,5]}
+          }
+        },
+        "verdicts": {
+          "ranking": ["verificationMinutes","reviewPair","implementation","defects","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":3,"n":2,"muStar":1.75,"sd":2.4748737341529163,"completePairs":8,"signedMean":0.25,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[2,null,-1.5,null],"leaveOneOutRanks":[3,2,3,3]},
+            "defects": {"rank":4,"n":2,"muStar":1.5,"sd":1.4142135623730951,"completePairs":8,"signedMean":-1.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-2.5,null,-0.5,null],"leaveOneOutRanks":[4,3,1,4]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":1,"n":2,"muStar":2.25,"sd":0.3535533905932738,"completePairs":8,"signedMean":-2.25,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-2.5,null,-2],"leaveOneOutRanks":[1,1,2,2]},
+            "reviewPair": {"rank":2,"n":2,"muStar":2,"sd":2.8284271247461903,"completePairs":8,"signedMean":-2,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,-4,null,0],"leaveOneOutRanks":[2,4,3,1]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,4,5,5]}
+          }
+        },
+        "unfinishedDemand": {
+          "ranking": ["defects","implementation","verificationMinutes","reviewPair","staffing","delegation"],
+          "statistics": {
+            "implementation": {"rank":2,"n":2,"muStar":2,"sd":2.8284271247461903,"completePairs":8,"signedMean":0.5,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[-1.5,null,2.5,null],"leaveOneOutRanks":[1,2,3,3]},
+            "defects": {"rank":1,"n":2,"muStar":2.25,"sd":3.181980515339464,"completePairs":8,"signedMean":1.75,"validTrajectories":[0,2],"missingTransitions":[],"unsupportedTransitions":[1,3],"elementaryEffects":[4,null,-0.5,null],"leaveOneOutRanks":[3,1,1,2]},
+            "staffing": {"rank":5,"n":1,"muStar":0,"sd":null,"completePairs":4,"signedMean":null,"validTrajectories":[0],"missingTransitions":[],"unsupportedTransitions":[1,2,3],"elementaryEffects":[0,null,null,null],"leaveOneOutRanks":null},
+            "strategy": {"rank":null,"n":0,"muStar":null,"sd":null,"completePairs":0,"signedMean":null,"validTrajectories":[],"missingTransitions":[],"unsupportedTransitions":[0,1,2,3],"elementaryEffects":[null,null,null,null],"leaveOneOutRanks":null},
+            "verificationMinutes": {"rank":2,"n":2,"muStar":2,"sd":1.4142135623730951,"completePairs":8,"signedMean":2,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,3,null,1],"leaveOneOutRanks":[2,3,2,1]},
+            "reviewPair": {"rank":4,"n":2,"muStar":0.5,"sd":0.7071067811865476,"completePairs":8,"signedMean":0.5,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,1,null,0],"leaveOneOutRanks":[3,4,4,4]},
+            "delegation": {"rank":5,"n":2,"muStar":0,"sd":0,"completePairs":8,"signedMean":null,"validTrajectories":[1,3],"missingTransitions":[],"unsupportedTransitions":[0,2],"elementaryEffects":[null,0,null,0],"leaveOneOutRanks":[5,4,5,5]}
+          }
+        }
+      }
+    }
+  },
+  "resources": {
+    "cohort": {"calls":5,"elapsedMs":1166348,"peakRssKiB":339072,"cpuMs":706216,"oneMinuteStartLoad":[4.93,8.89]},
+    "requalification": {"calls":1,"elapsedMs":253218,"peakRssKiB":523380,"cpuMs":212189,"oneMinuteStartLoad":[6.19,6.19]},
+    "tails": {"ms":2624.4326089999995,"cpu":{"user":1052389,"system":9833}},
+    "screen": {"calls":32,"elapsedMs":878520,"peakRssKiB":397956,"cpuMs":383069,"oneMinuteStartLoad":[4.6,10.18]},
+    "analysis": {"calls":1,"elapsedMs":2902,"peakRssKiB":242164,"cpuMs":2659,"oneMinuteStartLoad":[3.84,3.84]},
+    "verification": {"calls":32,"elapsedMs":333016,"peakRssKiB":437160,"cpuMs":336261,"oneMinuteStartLoad":[2.39,4.73]},
+    "storeBytes": 131588902,
+    "pairedPilot": [
+      {
+        "i": 0,
+        "rev": "baseline",
+        "runId": "run-20270101085324-paired-pilot-096681c2",
+        "load": 8.97,
+        "startupMs": 2416,
+        "trialMs": 2095,
+        "checkpointMs": 1,
+        "runMs": 20259,
+        "verifyMs": 18525,
+        "rss": 258496,
+        "verifyRSS": 228728,
+        "bytes": 2095902
+      },
+      {
+        "i": 0,
+        "rev": "reviewed",
+        "runId": "run-20270101085403-paired-pilot-5363b610",
+        "load": 8.68,
+        "startupMs": 1499,
+        "trialMs": 2142,
+        "checkpointMs": 1,
+        "runMs": 20173,
+        "verifyMs": 9439,
+        "rss": 247652,
+        "verifyRSS": 301236,
+        "bytes": 2128413
+      },
+      {
+        "i": 1,
+        "rev": "baseline",
+        "runId": "run-20270101085433-paired-pilot-ede15e9e",
+        "load": 9.64,
+        "startupMs": 1086,
+        "trialMs": 2224.5,
+        "checkpointMs": 1,
+        "runMs": 20552,
+        "verifyMs": 20187,
+        "rss": 253376,
+        "verifyRSS": 228004,
+        "bytes": 2095906
+      },
+      {
+        "i": 1,
+        "rev": "reviewed",
+        "runId": "run-20270101085515-paired-pilot-17c53911",
+        "load": 9.53,
+        "startupMs": 1530,
+        "trialMs": 2489.5,
+        "checkpointMs": 1,
+        "runMs": 21686,
+        "verifyMs": 9287,
+        "rss": 276348,
+        "verifyRSS": 300516,
+        "bytes": 2128427
+      },
+      {
+        "i": 2,
+        "rev": "baseline",
+        "runId": "run-20270101085546-paired-pilot-1b172f06",
+        "load": 9.19,
+        "startupMs": 1348,
+        "trialMs": 2430.5,
+        "checkpointMs": 1,
+        "runMs": 23285,
+        "verifyMs": 20583,
+        "rss": 249028,
+        "verifyRSS": 224360,
+        "bytes": 2095920
+      },
+      {
+        "i": 2,
+        "rev": "reviewed",
+        "runId": "run-20270101085631-paired-pilot-91c3f847",
+        "load": 9.81,
+        "startupMs": 1451,
+        "trialMs": 2591.5,
+        "checkpointMs": 1,
+        "runMs": 23328,
+        "verifyMs": 12424,
+        "rss": 251700,
+        "verifyRSS": 300760,
+        "bytes": 2128428
+      },
+      {
+        "i": 3,
+        "rev": "baseline",
+        "runId": "run-20270101085707-paired-pilot-20740acd",
+        "load": 9.79,
+        "startupMs": 1303,
+        "trialMs": 2695,
+        "checkpointMs": 1,
+        "runMs": 22452,
+        "verifyMs": 17018,
+        "rss": 248028,
+        "verifyRSS": 225808,
+        "bytes": 2095911
+      },
+      {
+        "i": 3,
+        "rev": "reviewed",
+        "runId": "run-20270101085747-paired-pilot-22dc715b",
+        "load": 8.76,
+        "startupMs": 987,
+        "trialMs": 2162,
+        "checkpointMs": 0.5,
+        "runMs": 19126,
+        "verifyMs": 9385,
+        "rss": 255228,
+        "verifyRSS": 293308,
+        "bytes": 2128428
+      }
+    ],
+    "micro": [
+      {
+        "i": 0,
+        "revision": "baseline",
+        "load": 9.63,
+        "graph": [0.0009971249999989596,0.000915],
+        "metadata": [0.5536979299999996,0.1626],
+        "limitations": [0.03775463500000001,0.01879],
+        "explicit": 3,
+        "graphStatus": "incomplete"
+      },
+      {
+        "i": 0,
+        "revision": "reviewed",
+        "load": 9.63,
+        "graph": [0.6139934199999993,0.211955],
+        "metadata": [1.9568880999999987,0.48688],
+        "limitations": [0.14578013499999998,0.029095],
+        "qualification": [0.48640535999999884,0.14299],
+        "explicit": 13,
+        "graphStatus": "complete"
+      },
+      {
+        "i": 1,
+        "revision": "baseline",
+        "load": 9.82,
+        "graph": [0.00044746000000031925,0.00042],
+        "metadata": [0.4180268000000001,0.092125],
+        "limitations": [0.013507560000000467,0.011925],
+        "explicit": 3,
+        "graphStatus": "incomplete"
+      },
+      {
+        "i": 1,
+        "revision": "reviewed",
+        "load": 9.82,
+        "graph": [0.221308140000001,0.097205],
+        "metadata": [1.5041293650000012,0.47853],
+        "limitations": [0.16721679500000164,0.06339],
+        "qualification": [0.4596449099999995,0.16866],
+        "explicit": 13,
+        "graphStatus": "complete"
+      },
+      {
+        "i": 2,
+        "revision": "baseline",
+        "load": 9.82,
+        "graph": [0.013941704999999728,0.004925],
+        "metadata": [0.34137338,0.13233],
+        "limitations": [0.019883760000000167,0.00694],
+        "explicit": 3,
+        "graphStatus": "incomplete"
+      },
+      {
+        "i": 2,
+        "revision": "reviewed",
+        "load": 9.82,
+        "graph": [0.2061694599999987,0.060175],
+        "metadata": [1.581254590000001,0.34884],
+        "limitations": [0.10069378500000312,0.025055],
+        "qualification": [0.4418224049999981,0.090115],
+        "explicit": 13,
+        "graphStatus": "complete"
+      },
+      {
+        "i": 3,
+        "revision": "baseline",
+        "load": 9.82,
+        "graph": [0.00021161000000120112,0.00023],
+        "metadata": [0.3641044600000032,0.13129],
+        "limitations": [0.014254065000000083,0.007915],
+        "explicit": 3,
+        "graphStatus": "incomplete"
+      },
+      {
+        "i": 3,
+        "revision": "reviewed",
+        "load": 9.82,
+        "graph": [0.2819433300000037,0.051335],
+        "metadata": [1.5809230449999996,0.41165],
+        "limitations": [0.12341885999999704,0.0227],
+        "qualification": [0.35687960499999916,0.08818],
+        "explicit": 13,
+        "graphStatus": "complete"
+      }
+    ],
+    "postConsolidation": [
+      {
+        "i": 0,
+        "revision": "a7547f5",
+        "load": 4.76,
+        "graph": [0.28955783999999996,0.15274],
+        "metadata": [0.2770860299999998,0.258305],
+        "limitations": [0.03138224499999978,0.030825],
+        "qualification": [0.14782907500000023,0.13102]
+      },
+      {
+        "i": 1,
+        "revision": "a7547f5",
+        "load": 4.76,
+        "graph": [0.07790813000000014,0.05839],
+        "metadata": [0.45222992499999976,0.30111],
+        "limitations": [0.09429735999999991,0.052035],
+        "qualification": [0.35003350999999955,0.200615]
+      },
+      {
+        "i": 2,
+        "revision": "a7547f5",
+        "load": 4.76,
+        "graph": [0.13273170499999992,0.06282],
+        "metadata": [0.26335173000000056,0.162],
+        "limitations": [0.026225754999999254,0.02436],
+        "qualification": [0.1856647350000003,0.105135]
+      },
+      {
+        "i": 3,
+        "revision": "a7547f5",
+        "load": 4.76,
+        "graph": [0.10331018500000028,0.050065],
+        "metadata": [0.29110790500000006,0.15346],
+        "limitations": [0.042265469999999826,0.022105],
+        "qualification": [0.15116031000000021,0.07954]
+      }
+    ]
+  }
+}

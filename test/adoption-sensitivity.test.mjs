@@ -2,9 +2,40 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { screen } from "../scripts/empirical/inference.mjs";
 import design from "../spec/empirical/fixtures/agent-adoption-morris-screen-v1.json" with { type: "json" };
+import receipt from "../spec/empirical/fixtures/agent-adoption-qualification-v1.json" with { type: "json" };
 import { adoptionSensitivity, screenAdoptionPanels } from "../src/studies/adoption-sensitivity.mjs";
 
 const { generator, response: { outcomes }, replication: { seeds, arms } } = design;
+
+test("published support follows audited exposure at both ends, not completed trial counts", () => {
+  const { morris, cohort } = receipt;
+  assert.equal(morris.runtimeSha256, cohort.requalification.runtimeSha256);
+  assert.equal(morris.graphFingerprint, cohort.requalification.graphFingerprint);
+  assert.equal(new Set(morris.points.map(p => p.runId)).size, design.replication.plannedPoints);
+  assert.equal(morris.points.length, design.points.length);
+  assert.equal(morris.completedCells, seeds.length * arms.length * morris.points.length);
+  assert.ok(morris.points.every(p => p.verified && !p.mismatches));
+  const active = morris.points.map(p => !p.inactive.length && !p.noGeneratedCandidate.length);
+  for (const [i, factor] of generator.factorOrder.entries()) {
+    const eligible = [];
+    for (let t = 0; t < generator.trajectories; t++) {
+      const start = t * (generator.factorOrder.length + 1) + i;
+      if (active[start] && active[start + 1]) eligible.push(t);
+    }
+    for (const metric of outcomes) {
+      const { ranking, statistics } = morris.balanced[metric];
+      const observed = statistics[factor];
+      assert.deepEqual(observed.validTrajectories, eligible.filter(t => {
+        const start = t * (generator.factorOrder.length + 1) + i;
+        return !morris.points.slice(start, start + 2).some(p =>
+          p.missing.some(row => row.outcomes.includes(metric)));
+      }));
+      assert.equal(observed.completePairs, observed.validTrajectories.length * seeds.length);
+      assert.equal(ranking.includes(factor), observed.completePairs > 0);
+      if (!observed.completePairs) assert.equal(observed.muStar, null);
+    }
+  }
+});
 
 function panels() {
   return design.points.map(item => {

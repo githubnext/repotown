@@ -254,6 +254,8 @@ not reconstruct missing edges from those requirements. Run
 `node --test test/study-limitation-scoping.test.mjs` to check the catalog,
 browser snapshot, run metadata and adversarial mutations.
 
+The [Phase 2G.1 assessment](empirical/adoption-qualification.md) keeps the
+historical scorecard above separate from the new qualification receipts.
 Across 93 catalog entries (1,644 metric occurrences), **one** template has
 an audited version-3 graph; 92 remain unknown. Adoption went from 3/13 to
 13/13 explicit `dependsOn` lists. Eleven are leaves **among catalog
@@ -898,8 +900,10 @@ This is descriptive metadata in the existing audit, not a second registry
 or input to fitting. Legal implementation bounds are **not plausible priors**;
 `coupledTo` describes code dependencies, **not empirical correlations**.
 No independently applicable empirical estimates, calibrated native-adoption
-priors, quantitative sensitivity estimates or validation revisions were
-identified for these entries, so those fields are explicitly `unknown`.
+priors or validation revisions were identified for these entries. The
+[recovered screen](empirical/adoption-qualification.md#morris-execution-is-not-exposure)
+adds partial synthetic sensitivity for verification minutes only. The
+other 14 individual sensitivities remain `unknown`.
 Existing developer, supervision, review and testing evidence catalogs supply
 context and directional motivation, not numerical estimates for these inputs.
 Their population/estimand mismatches and source-verification gaps remain
