@@ -68,12 +68,31 @@ A separate Actions fixture includes one running and one capacity-queued job.
 Workshop branches record the same parent checkpoint and their exact
 intervention identities.
 
-These are implementation checks, not empirical validation. Interrupted
-assignments, pending organizational decisions and blocked steering requests
-have not yet been verified at explicit live cuts. Other checkpoint boundaries
-remain limited to the cases and steps in the table above. Branches with a
-shared prefix are paired descendants, not independent replications; fresh
-seeds supply the replication units.
+An interrupted-review fixture cuts while the reviewer answers a delegate's
+clarification and retains a review job traveling toward its pull. Both
+trajectories resume that review and produce identical checkpoints; productive
+review had not begun at the cut, so preservation of already-delivered effort
+is not established by this fixture. A second fixture cuts during a scheduled
+meeting after productive review has begun; the restored review resumes with
+its prior work retained and matches the uninterrupted checkpoints. This does
+not cover every interruption source or schedule. A separate command-boundary
+fixture preserves a pending organizational vote and decision gate, records
+the same explicit decision after restore, and compares the subsequent
+evaluated decision and full checkpoint.
+
+A blocked-steering fixture cuts a native Study J town while a verification
+request is waiting for its busy supervisor. After restoration, both
+trajectories service the request, record the same positive steering delay and
+clear the blocked count; their full checkpoints match at the next frame and
+after 80 frames. This covers one verification request, not blocked brief or
+clarification requests, other schedules or cross-host transport.
+
+These are implementation checks, not empirical validation. Other interruption
+and governance protocols remain unverified at explicit live cuts. Other
+checkpoint boundaries remain limited to the cases and steps in the table above.
+Branches with a shared prefix are paired descendants, not independent
+replications; fresh seeds supply the replication
+units.
 
 ## Reproduction
 

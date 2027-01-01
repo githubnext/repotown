@@ -1,7 +1,7 @@
 // Pre-execution resource planning, budget estimation, historical run calibration,
 // host compute vs simulated enterprise cost separation, and sequential allocation hints (#576).
 import { availableParallelism } from "node:os";
-import { studyDefinitionFingerprint } from "./provenance.mjs";
+import { METRIC_DEPENDENCY_GRAPH_VERSION, studyDefinitionFingerprint } from "./provenance.mjs";
 
 export const FIDELITY_SELECTION_SCHEMA = {
   type: "object",
@@ -88,6 +88,7 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
     question: definition.question,
     interpretation: definition.interpretation ?? null,
     metrics: definition.metrics?.items ?? [],
+    metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
     factorial: definition.factorial ?? null,
     limitations: definition.limitations ?? [],
   });

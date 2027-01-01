@@ -140,6 +140,30 @@ the fixed seeds and stopping rule were unchanged. All five batches replayed
 all 640 cells without mismatch at that revision, with fingerprints and
 checkpoints verified independently of the exposure audit.
 
+The same fixed seeds and arms were re-executed at
+`6cc78c7fdcb6b978c875487c0ead3715b1736d13`, with Node 26.15.1 and two
+workers. All 640 cells completed, passed the exposure and matched-input
+audit, and replayed without mismatch at that revision. The nine-effect
+family exactly matches the table below. This is implementation reproduction
+on reused seeds, not a second independent replication. Execution wall times
+for the five batches were 100.558, 107.103, 96.194, 100.863 and 66.685
+seconds; replay times were approximately 68, 71, 70, 70 and 77 seconds.
+No external inference was used. The runs are, in seed order:
+`run-20270101010923-agent-adoption-verificat-20400106`,
+`run-20270101011118-agent-adoption-verificat-45ee4bf8`,
+`run-20270101011305-agent-adoption-verificat-89000cc7`,
+`run-20270101011443-agent-adoption-verificat-723ac5a8`, and
+`run-20270101011624-agent-adoption-verificat-47bb10fc`.
+The original cohort does not pass the later implementation fingerprint
+check; the new runs retain their own execution provenance.
+Their shared SHA-256 fingerprints were worker
+`510e1c7731f250dab6d08f111d26091d07be31bb21e80021e589552f567c7d9f`,
+recipe `aba4d16fb43ee8a6282a88df544bed92945c33b5dad7fea359e693f1ac82ce2d`,
+execution-time ODD `bb7803c2281ce0f4af9e0f63ce9ab741c4b8da50bbc5a2d313cc88afad1537a2`,
+runtime `f5631ee21700918e8741f8c1d3e53eb671ec22f2499860a0f7bfd8c4768139ed`
+and implementation `a1f7925656d2429ad9fec93f6d6d0667e89f599bf0f4d6f815d8e32d40ef9936`.
+The ODD has subsequently changed to record this reproduction.
+
 The table gives paired mean differences in clean merges at cutoff, rounded
 to three decimals, and the nine adjusted percentile-bootstrap intervals.
 The existing `adoptionFactorial` Phase 2G option resamples complete seed
@@ -243,7 +267,12 @@ repair, detection or regression.
 All 128 cells completed at revision
 `8d4ea70aa6bc44d25a9740cdb917768286998c28` with zero inactive treatments.
 Input tapes and non-treatment population attributes matched within each
-seed across settings; no replay verification is claimed for this panel.
+seed across settings. A later one-worker replay of each of the four runs
+passed all seven verification checks, with 32 checkpoints per run and no
+mismatches. The checkout advanced from `6aeb5cd` through `160a6bd` during
+these replays, so they are not a single fixed-revision verification. An
+initial two-worker attempt timed out while initializing a simulator; the
+one-worker retry succeeded. Replay checks do not establish empirical validity.
 Each cell below is the four-seed mean of
 `implementation hours / introduced defects / clean merges / unfinished issues / censored defects`.
 These are descriptive cutoff measurements, not estimated causal effects.
@@ -331,6 +360,87 @@ stationary extension. These results do not validate real-world effects.
 Local run IDs: `run-20261231232827-agent-adoption-verificat-309fea94`
 and `run-20261231232954-agent-adoption-verificat-fecabe93`.
 
+### Fixed 16-seed horizon follow-up: preregistration
+
+Before either horizon is executed, reserve the previously unused synthetic
+seeds 940001–940016 inclusive for exactly 16 complete A–H blocks at each
+horizon, using the same default configurations and cutoff definitions as
+the two-seed panel above. The horizons share seed, arm and the exact first
+four days of inputs; compare full populations and common-prefix inputs for
+every seed/arm pair and audit all within-horizon inputs and complete blocks.
+No seed, cell, arm, outcome or horizon is selected or discarded after
+inspection. Resume a budget-interrupted run without changing its target.
+Report failure or incompleteness instead of silently substituting data.
+
+Summarize B−A and F−E for clean merges and unfinished demand by horizon,
+including the mean of each seed's seven-day minus four-day contrast.
+Report arrivals, scheduled hours, pending verifications and censored defects
+by arm and horizon, plus elapsed computational time, workers and reproducible
+run identifiers. These are exploratory synthetic observations, not a
+confirmatory or empirical validation. The 16 seeds are independent simulation
+blocks; the two horizon branches within each block share a prefix and must not
+be counted as independent replications. Different exposure and right
+censoring prevent interpreting cumulative outcomes as stationary rates or
+eventual effects. Preserve the two-seed findings separately.
+
+```sh
+./repotown studies run agent-adoption-verification --seeds 940001,940002,940003,940004,940005,940006,940007,940008,940009,940010,940011,940012,940013,940014,940015,940016 --jobs 2 --budget-seconds 1800
+./repotown studies run agent-adoption-verification --seeds 940001,940002,940003,940004,940005,940006,940007,940008,940009,940010,940011,940012,940013,940014,940015,940016 --param horizon=seven-day-exploratory --jobs 2 --budget-seconds 1800
+```
+
+Both runs completed all 128 cells with no failed or inactive cells. The
+native adoption reducer audited each complete block; all 128 cross-horizon
+seed/arm pairs also matched exactly on configuration apart from the horizon,
+population, non-demand inputs and the first four days' demand. Each
+seven-day tape added Friday's four issues and no weekend issues.
+
+The following are means of the 16 within-seed contrasts; the last column
+first subtracts the four-day contrast from the seven-day contrast within
+each seed, then averages those 16 differences. No confidence interval or
+confirmatory decision is claimed.
+
+| Outcome | Contrast | Four days | Seven days | Paired horizon difference |
+|---|---|---:|---:|---:|
+| Clean merges | B−A | 0.1250 | 0.0000 | −0.1250 |
+| Clean merges | F−E | 1.4375 | 2.3750 | 0.9375 |
+| Unfinished demand | B−A | −1.0000 | −1.1250 | −0.1250 |
+| Unfinished demand | F−E | −2.4375 | −3.0000 | −0.5625 |
+
+For cutoff context, each cell below is the per-seed mean of
+`clean merges / unfinished issues / pending verifications / censored defects`.
+All cells had 16 arrivals at four days and 20 at seven days. Scheduled
+person-hours were 192 and 240 for A–D, and 256 and 320 for E–H.
+
+| Arm | Four days | Seven days |
+|---|---|---|
+| A | 4.8750/10.6250/0.5000/3.1875 | 6.5000/12.7500/0.4375/3.6250 |
+| B | 5.0000/9.6250/0.6875/6.1875 | 6.5000/11.6250/0.9375/7.5000 |
+| C | 7.6250/6.9375/0.5625/1.8125 | 9.5000/8.2500/0.6875/1.6875 |
+| D | 8.1250/4.5625/0.5000/2.6875 | 10.5000/5.5625/0.8750/3.4375 |
+| E | 7.1875/7.5625/0.5000/2.0000 | 9.5625/8.5000/1.0625/1.7500 |
+| F | 8.6250/5.1250/1.4375/2.7500 | 11.9375/5.5000/2.0625/4.0625 |
+| G | 8.5000/5.6875/1.0000/1.0000 | 11.2500/6.3125/1.4375/1.0625 |
+| H | 9.9375/2.1875/1.1250/0.9375 | 12.5625/2.3125/1.5000/1.1250 |
+
+The runs used Node 26.15.1 at execution revision
+`3e93e51bacb9e5567ce5e1b97df39130e43624a6` and two worker threads;
+four-day execution took 71.451 seconds and seven-day execution 84.848 seconds
+of elapsed host time, excluding replay and analysis. There were no external
+inference calls. The shared implementation digest was
+`a1f7925656d2429ad9fec93f6d6d0667e89f599bf0f4d6f815d8e32d40ef9936`;
+the preregistered ODD digest was
+`7f0a01fff392e67c1ffae73b0229a5cc97eddc9dd46a7d1f38a645071302eaec`.
+Run IDs are `run-20270101005935-agent-adoption-verificat-7850cb48` and
+`run-20270101010052-agent-adoption-verificat-f6f3d649`. Use
+`./repotown studies verify RUN_ID --json` with those retained runs at the
+execution revision for deterministic replay. Both runs passed fingerprint,
+checkpoint, log, reduction and deterministic replay checks with zero
+mismatches across all 256 cells; replay time was not measured. The seeds are distinct
+synthetic blocks, not workplace data; repeated horizon prefixes are not
+additional replications. Different cohort ages, unfinished work and
+right-censored defects limit the comparisons and do not establish
+stationarity, eventual safety or empirical validity.
+
 * Intake matches assigned author, domain, maintenance priority, unique region
   and day. Tasks have no dependencies or extra size variation at release.
   The same seeded skills, initial quality model, repository and CI apply.
@@ -370,6 +480,17 @@ effective effort, findings, confirmation and verdict. Agent verification is
 not independent approval. Comprehension is a subset of supervision; unattended
 session time and queue residence are not occupied person-hours. Spare author
 hours are not transferred to reviewers by default.
+
+The catalog declares metric dependencies only where the reducer directly uses
+another catalog metric: `escapeProbability` divides `escapedDefects` by
+`introducedDefects`, and `costPerCleanMergeUsd` divides modeled cost by
+`cleanMerges`. A zero denominator is unavailable. The modeled-cost numerator
+is not itself a catalog metric. `cleanMerges` subtracts defective merges from
+managed merges; neither operand is a catalog metric. Assigned quotations,
+inspection time, waiting and verdicts are separately reduced from review
+records, not computed from one another. Shared events do not establish another
+metric dependency. This is not a claim that unlisted dependencies or empirical
+limitations are absent, and it does not change retained run metadata.
 
 `quality` separates first discoveries per active hour (including partial
 hours) from escaped defects per accepted change, per delivered issue and

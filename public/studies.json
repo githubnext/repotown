@@ -341,6 +341,15 @@
     "interpretation": "Projects identical 1-hour synthetic surge trajectories across 16 matched seeds onto event, hourly, daily and weekly observation grids under persistent and weekly-cancel backlog modes. Quantifies aggregation bias, peak attenuation, transient miss rates and FHWA envelope collapse strictly within the synthetic enterprise twin.",
     "exploreMode": "aggregate",
     "odd": "enterprise-temporal-resolution.md",
+    "fidelityProfile": {
+      "executionPath": "enterprise-temporal-resolution.js runs campaignSurgeTrial and projects its lifecycle events with enterprise-measurement.js.",
+      "granularity": "Synthetic team and repository lifecycle events are projected to event, hourly, daily and weekly observation grids; this changes observation, not the underlying simulation resolution.",
+      "time": "The registered 42-day horizon uses an hourly internal simulation step. Sub-hour dynamics are not observed; variants may change the horizon.",
+      "workload": "Four synthetic teams and twenty repositories share the surge workload. Sixteen matched seeds compare persistent and weekly-cancel regimes.",
+      "interventions": "Observation grids and backlog regimes; this is not a comparison of workplace productivity policies.",
+      "limitations": "No empirical telemetry calibration is supplied. Independently validated operating range and applicability to real organizations are unknown; synthetic projection accuracy is not empirical accuracy.",
+      "basis": "spec/empirical/enterprise-temporal-resolution.md"
+    },
     "metrics": [
       "reviewQueueAbsBias", "reviewQueueBias", "reviewQueueRelBias", "reviewQueueMean",
       "reviewQueueTrue", "reviewQueuePeak", "reviewPeakAttenuation", "reviewTransientMissRate",
@@ -403,6 +412,15 @@
     "title": "The Calibrated Enterprise",
     "question": "Can two towns match the same history but disagree about adding runners?",
     "odd": "calibrated-enterprise.md",
+    "fidelityProfile": {
+      "executionPath": "calibrated-enterprise.js calls the portfolio adapter; the registered illustration is not a fitted posterior or private enterprise replay.",
+      "granularity": "Four synthetic repository teams, twelve people, work items, approvals and a shared pool of owned and borrowed runners.",
+      "time": "Each step advances one portfolio hour. The registered horizon is 192 hours, with an owned-capacity intervention at hour 168 and no queue drain.",
+      "workload": "Four matched seeds compare three synthetic configurations on recurring routine work, an initial migration and an incident.",
+      "interventions": "The Owned and Borrowed arms increase owned runner capacity to five while retaining borrowed slots; Unchanged does not.",
+      "limitations": "The registered Study is an illustration, not calibrated enterprise data. Independently validated workplace operating range and applicability are unknown; the separate calibration workflow has distinct inputs and evidence.",
+      "basis": "spec/empirical/calibrated-enterprise.md"
+    },
     "interpretation": "Synthetic illustration, not a fitted enterprise. After seven days the Owned and Borrowed arms set owned runners to five and keep any borrowed capacity for day eight.",
     "metrics": ["completed", "unfinished", "wait", "runnerHours", "reviews", "arrived"],
     "assets": ["calibrated-enterprise-model.js"]
@@ -412,6 +430,15 @@
     "title": "The Centralization Dividend",
     "question": "When does sharing a repair pay for the platform team, migration and correlated outages?",
     "odd": "centralization-dividend.md",
+    "fidelityProfile": {
+      "executionPath": "centralization-dividend.js calls the centralization ownership and service model.",
+      "granularity": "Synthetic enterprise, teams and workflow installations; a platform reserves staff from the same workforce. Each seed is an enterprise, not an independent repository.",
+      "time": "One step closes a fiscal month with weekly service. The registered screen spans twelve months; unfinished queues are not drained.",
+      "workload": "The registered greenfield screen uses 100 synthetic repositories, eight seeds and one reserved platform engineer when needed.",
+      "interventions": "Local, Templates, Reusable, CAO and Hybrid ownership strategies; the registered recipe fixes targets and execution demand.",
+      "limitations": "The registered screen uses synthetic inputs and no production calibration. Independently validated workplace operating range and applicability are unknown; separate migration and calibration protocols are not this recipe.",
+      "basis": "spec/empirical/centralization-dividend.md"
+    },
     "interpretation": "Synthetic greenfield year, 100 repositories. Targets and execution demand are fixed. Benefit values accepted work less ownership cost and outage loss, discounted monthly. Each seed is one enterprise.",
     "metrics": ["benefit", "cost", "useful", "backlog", "maintenance", "localHours", "platformHours", "saturation", "clean", "repoHours", "unsupported", "credits", "runnerHours"],
     "assets": ["ownership-lab.js", "ownership-surface.json", "optimize-centralization.json", "ownership-schema.js"]
@@ -849,7 +876,8 @@
         "classification": "assumed",
         "quantity": "Gameplay outcomes and player enjoyment",
         "basis": "Scenario rates, costs and scores are modeled assumptions; automated gameplay results do not establish human enjoyment or workplace outcomes.",
-        "applicability": { "population": "synthetic gameplay policies", "operatingRegime": "Going Viral", "intendedUse": "mechanical and educational evaluation" }
+        "applicability": { "population": "synthetic gameplay policies", "operatingRegime": "Going Viral", "intendedUse": "mechanical and educational evaluation" },
+        "gameplayApplications": [{ "version": 1, "gameId": "going-viral", "gameVersion": 3, "simulator": "automation-economics@2" }]
       }
     ],
     "metrics": ["uptime", "featureVelocity", "week16Uptime", "week16FeatureVelocity", "featureDemand", "productDemand", "features", "unfinishedFeatures", "deployments", "rawFeatures", "featureDeployments", "preDeploymentHours", "availableHours", "outageHours", "deployedUptime", "outages", "recoveries", "openOutages", "escapes", "manualCaught", "testsCaught", "reviewCaught", "manualTestHours", "testRunnerHours", "repairHours", "mainTestHours", "mainFailures", "mainRepairPRs", "mainBlocked", "mainBlockedHours", "mainDeveloperHours", "testCost", "automationCost", "staffHours", "runnerHours", "staffCost", "runnerCost", "vendorCost", "score", "product", "outstanding", "credits", "incidents", "gameAccepted", "firstDecisionWeeks", "decisionDensity", "diversity", "repetitionShare", "administrativeShare", "waitingWeeks", "firstChapterWeeks", "reachability", "peakPressure", "scarceWeeks", "accountingViolations", "warningCoverage", "warningLeadRatio", "recoveryOptions", "recoveryCost", "recoveryWeeks", "unfairFailures", "retainedAssets", "downstreamQueue", "maintenanceHours", "migrations", "sustainability", "cash", "profit", "financialSurvival", "investmentReturn", "savings", "capacityReleased", "paybackWeeks", "opportunityCost", "resourceEfficiency", "tailMargin", "exploitSignals", "responseHours", "withinShift"],
@@ -925,6 +953,15 @@
     "title": "The Automation Tax",
     "question": "Which repository workflows still pay for themselves after a year of changes?",
     "odd": "automation-economics.md",
+    "fidelityProfile": {
+      "executionPath": "automation-economics.js advances the automation economics host and shared portfolio scheduler.",
+      "granularity": "Individual synthetic workflow assets, maintenance obligations and service receipts share people, reviews and runners; monetary measures are modeled costs and avoided labor value.",
+      "time": "One step is a 40-working-hour week; the registered horizon is 52 weeks and unfinished work remains at cutoff.",
+      "workload": "Two synthetic developers and two runner slots share matched weekly demand and shocks; only accepted work earns value.",
+      "interventions": "Manual, Local, Agentic, Shared, Managed and Hybrid workflow policies.",
+      "limitations": "Recipe workload and prices are pedagogical, not empirically calibrated. Independently validated workplace operating range and applicability are unknown; avoided labor is not realized revenue.",
+      "basis": "spec/empirical/automation-economics.md"
+    },
     "interpretation": "52 synthetic work weeks. Cost and savings are dollars; gross, net, debt and displaced are hours. Break-even is the first nonnegative week after useful output. Missing rates and break-even are −1.",
     "metrics": ["week", "cost", "gross", "net", "savings", "maintenance", "perWorkflow", "share", "perOutcome", "reliability", "incidents", "frequency", "breakEven", "backlog", "debt", "displaced", "product", "value", "manual", "accepted", "human", "hours", "exposure", "runs", "failures", "rejected", "outstanding", "concentration", "workflows", "sustainability", "implementation", "supervision", "retired"],
     "assets": []
@@ -1034,6 +1071,15 @@
     "question": "When does sharing staff help a migration, and what gets left behind?",
     "interpretation": "Each seed represents one organization. Compare finished work with realized value. Lost slots are part of human time spent; waiting and blocking are item-slots, not labor.",
     "odd": "coordination-tax.md",
+    "fidelityProfile": {
+      "executionPath": "coordination-tax.js builds one matched synthetic organization and advances the shared portfolio scheduler.",
+      "granularity": "Individual people, work items, reviews and shared runners across four repositories; waiting and blocking are item-slots, not labor.",
+      "time": "One step is one scheduler slot. The registered panel stops after 24 slots without warm-up or queue drain.",
+      "workload": "Each seed creates four teams and twelve people, three migration waves, routine work and a platform incident; workload is fixed before treatments.",
+      "interventions": "Staff sharing, reviewer routing, runner reservation and other bundled policies; automation changes labor, cost and failure together.",
+      "limitations": "Parameters are pedagogical rather than repository-calibrated. Independently validated workplace operating range and applicability are unknown; graph holdouts test synthetic dependency shapes only.",
+      "basis": "spec/empirical/coordination-tax.md"
+    },
     "metrics": ["completed", "unfinished", "value", "delivered", "switches", "lost", "spent", "credits", "wait", "runnerSlots", "blocked", "reviewWait", "outage", "restored"],
     "assets": ["coordination-tax-model.js"]
   },
@@ -1099,6 +1145,15 @@
     "title": "The Price of Success",
     "question": "What happens to users and unfinished work when adoption grows faster than the team?",
     "odd": "price-of-success.md",
+    "fidelityProfile": {
+      "executionPath": "price-of-success.js runs a native town with the adoption model; only the Clear and storm arms enable the production host.",
+      "granularity": "One synthetic repository, three residents and user cohorts; users are not GitHub accounts and cohort flows are not individual user histories.",
+      "time": "One step observes a simulated board day; the registered panel runs 28 days without draining queues. Production arms sample service at quarter-hour intervals.",
+      "workload": "Eight paired seeds use synthetic roadmap work and a finite 10,000-user market; user reports and outside arrivals are distinct.",
+      "interventions": "Adoption pressure, prioritization, release cadence, documentation and other scenario policies, including separately configured production storms.",
+      "limitations": "Numerical inputs are pedagogical, not calibrated user behavior. Independently validated workplace operating range and applicability to real populations are unknown.",
+      "basis": "spec/empirical/price-of-success.md"
+    },
     "interpretation": "Synthetic users, not GitHub accounts. Compare active users with cumulative acquisition and churn. Open counts issues and pull requests, debt is in minutes, investment in person-seconds. Only Clear and the storms run the production service.",
     "metrics": ["active", "acquired", "activated", "churned", "silentChurn", "reactivated", "retention", "satisfaction", "saturation", "dau", "wau", "mau", "stars", "reports", "duplicates", "contributions", "incomingIssues", "incomingPulls", "open", "merges", "releases", "deliveredValue", "realizedValue", "debt", "pressure", "unmet", "workload", "failures", "incidents", "reviewHours", "invested", "spent", "calls", "tokenCost", "cost"],
     "assets": ["success-town.js"]
@@ -1118,6 +1173,15 @@
     "question": "Can automated dependency updates reduce exposure without increasing downstream incidents or maintenance work?",
     "interpretation": "Synthetic package network. A published update is not a deployment. Compare exposure and recovery minutes, CI failures, incidents, remaining work and costs. One seed is one whole ecosystem.",
     "odd": "fragile-ecosystem.md",
+    "fidelityProfile": {
+      "executionPath": "fragile-ecosystem.js advances the fragile-town scenario using the ecosystem network, resolver and simulation.",
+      "granularity": "A seeded network of synthetic producers and consumers with package versions, repositories, deployments and maintenance budgets; one seed is an ecosystem.",
+      "time": "Each step observes one 1,440-minute day; the registered horizon is 14 days without queue drain.",
+      "workload": "The default panel starts 100 repositories in a seeded preferential network with scheduled synthetic release and advisory events.",
+      "interventions": "Manual and automated updates, pinning, tests, feedback and capacity policies; publication does not guarantee deployment or repair.",
+      "limitations": "Graph, event and capacity assumptions are not calibrated to a package registry. Independently validated operating range and applicability to real ecosystems are unknown.",
+      "basis": "spec/empirical/fragile-ecosystem.md"
+    },
     "metrics": ["exposureMinutes", "incidents", "affected", "recovered", "recoveryMinutes", "usersAtRisk", "lag", "unsupported", "fragmentation", "opened", "merged", "failed", "backlog", "peakOpen", "blocked", "releases", "consumers", "deployments", "issues", "contributions", "developerMinutes", "ciMinutes", "cost", "lagMinutes", "missedFixes", "migrations", "maxCascade", "automation", "exposed", "potential", "maintenancePerConsumer", "successRate", "timeToUpgrade", "replacementCost", "downstreamUsers"],
     "assets": ["fragile-town.js"]
   },

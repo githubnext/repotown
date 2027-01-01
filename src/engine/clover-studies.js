@@ -2,8 +2,8 @@
 import { elements } from "./dom.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import {
-  compareStudyArms, DECISION_META, explainStudyResult, formatNum, formatSigned,
-  metricDefinition, normalizeDirection, summarizeStudyRun,
+  compareStudyArms, DECISION_META, explainStudyResult, formatNum, formatSigned, formatStudyLimitations,
+  metricDefinition, normalizeDirection, studyLimitations, summarizeStudyRun,
 } from "./study-semantics.js";
 
 /** @type {ReadonlyArray<{ id: string, title: string, category: string, odd: string, summary: string, question: string, arms: ReadonlyArray<string>, metrics: ReadonlyArray<string>, seeds: ReadonlyArray<number>, steps: number, keywords: ReadonlyArray<string> }>} */
@@ -421,6 +421,7 @@ export function buildBrowserStudyCard(study, {
     arms: Object.keys(design.arms),
     referenceArm: comp?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
     selectedMetrics: metrics,
+    limitations: studyLimitations(entry, selectedMetrics?.length ? selectedMetrics : entry.metrics, undefined, comp?.evaluatedGuardrails, comp?.implicitDecisionMetrics),
     armSummaries: armSummaries.map(a => ({
       arm: a.arm,
       completedSeeds: a.completedSeeds,
@@ -614,6 +615,8 @@ export function renderStudyCard(doc, initialCard, handlers = {}) {
       card.referenceArm ? h("div", {}, `Reference arm: ${card.referenceArm}`) : null,
       card.odd ? h("div", {}, `ODD: spec/empirical/${card.odd}`) : null,
       ...(decision.caveats ?? []).map(caveat => h("div", {}, `Caveat: ${caveat}`)),
+      card.limitationNotice ? h("div", {}, `Note: ${card.limitationNotice}`) : null,
+      ...(formatStudyLimitations(card.limitations ?? [], card.template ?? card.studyId)).map(note => h("div", {}, note)),
       card.interpretation ? h("div", {}, card.interpretation) : null));
 
     const actBtn = (action, labelText, iconName = null, primary = false) => h("button", {
@@ -912,6 +915,11 @@ export function createCloverStudiesController({
       `${arm}: ${entry.metrics.map((name, i) => `${name} ${observations[i].length ? +means[i].toFixed(3) : "—"}`).join(", ")}`).join("\n");
   }
 
+  function withLimitations(text, card) {
+    const notes = formatStudyLimitations(card.limitations ?? [], card.template ?? card.studyId);
+    return [text, ...(card.limitationNotice ? [`Note: ${card.limitationNotice}`] : []), ...notes].join("\n");
+  }
+
   function resolveDisambiguatedRun(targetArg, { filterStatus = null, actionName = "inspect" } = {}) {
     if (targetArg) {
       const exact = context.previousRuns.find(r => r.runId === targetArg);
@@ -1161,7 +1169,7 @@ export function createCloverStudiesController({
     const body = trimmed.replace(/^\/studies(?:\s+|$)/i, "").trim();
 
     if (/^workshop(?:\s|$)/i.test(body)) {
-      const { replayWorkshop, workshopBalance } = await import("./gameplay.js");
+      const { replayWorkshop, workshopBalance, workshopLimitations, workshopLimitationSummary } = await import("./gameplay.js");
       const args = body.slice("workshop".length).trim();
       const [task, action, extra] = args.split(/\s+/);
       const input = args.startsWith("{") ? JSON.parse(args) : { policy: "human", ...(args && { preview: { task, action } }) };
@@ -1176,7 +1184,9 @@ export function createCloverStudiesController({
       const delivery = week ? `${(100 * uptime).toFixed(1)}% uptime since start · ${featureVelocity.toFixed(2)} features/week` :
         "No release time observed";
       const branch = mainBlocked ? "Main failed: team feature work paused until a repair PR passes" : "Main not blocked";
-      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${workshopBalance(report)}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}\nCheckpoint ${report.checkpoint.id}`,
+      const context = workshopLimitations(report.game, mod.catalog.get("going-viral"));
+      const caveats = workshopLimitationSummary(context);
+      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${workshopBalance(report)}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}\n${caveats}\nCheckpoint ${report.checkpoint.id}`,
         checkpoint: report.checkpoint,
         href: url.href, label: "Open Automation Workshop" };
     }
@@ -1558,13 +1568,14 @@ export function createCloverStudiesController({
         const summary = Array.isArray(full.rows) && full.rows.length === study.runs.length
           ? mod.dashboard(study, full.rows)
           : [];
+        const card = {
+          ...full.studyCard,
+          runSource: "server",
+          dashboardUrl: mod.studyRunLink(resolved.runId, { spec: study.spec, token: serverApi.token }),
+        };
         return {
-          text: summary.length ? formatMeansReply(study, summary) : `${study.spec.id} · ${full.rows?.length ?? 0} / ${study.runs.length} trials.`,
-          card: {
-            ...full.studyCard,
-            runSource: "server",
-            dashboardUrl: mod.studyRunLink(resolved.runId, { spec: study.spec, token: serverApi.token }),
-          },
+          text: withLimitations(summary.length ? formatMeansReply(study, summary) : `${study.spec.id} · ${full.rows?.length ?? 0} / ${study.runs.length} trials.`, card),
+          card,
         };
       }
 
@@ -1586,7 +1597,9 @@ export function createCloverStudiesController({
         ...safeStudyLinks(mod, study.spec),
       });
       return {
-        text: summary.length ? formatMeansReply(study, summary) : `${study.spec.id} · ${rows.length} / ${study.runs.length} trials observed.`,
+        text: withLimitations(summary.length ? formatMeansReply(study, summary) : `${study.spec.id} · ${rows.length} / ${study.runs.length} trials observed.`, {
+          ...card, limitations: studyLimitations(study.entry, study.entry.metrics),
+        }),
         card,
       };
     }
@@ -1617,7 +1630,7 @@ export function createCloverStudiesController({
         });
         const comp = res.comparison;
         return {
-          text: `${comp.studyId} vs "${comp.referenceArm}" · ${comp.decision.label}: ${comp.decision.rationale}`,
+          text: withLimitations(`${comp.studyId} vs "${comp.referenceArm}" · ${comp.decision.label}: ${comp.decision.rationale}`, res.studyCard),
           card: {
             ...res.studyCard,
             runSource: "server",
@@ -1647,7 +1660,7 @@ export function createCloverStudiesController({
         ...safeStudyLinks(mod, study.spec),
       });
       return {
-        text: `${report.title} (${report.studyId}) vs "${report.referenceArm}" · ${report.decision.label}: ${report.decision.rationale}`,
+        text: withLimitations(`${report.title} (${report.studyId}) vs "${report.referenceArm}" · ${report.decision.label}: ${report.decision.rationale}`, card),
         card,
       };
     }

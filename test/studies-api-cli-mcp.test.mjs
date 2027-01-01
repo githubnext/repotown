@@ -141,6 +141,36 @@ test("fidelity selection abstains without validated applicability and accuracy",
   assert.match(text.stdout, /Fidelity selection:\s+abstain; no model selected/);
 });
 
+test("fidelity profiles and synthetic panels do not establish validated selection ranges", async () => {
+  const service = createStudiesService({ cwd: join(REPO_ROOT, ".fidelity-selection-no-runs"), repoRoot: REPO_ROOT });
+  const request = {
+    question: "How do capacity partitions affect surge queues and recovery?",
+    requiredOutcomes: ["queue", "recovery"],
+    population: "synthetic four-team, twenty-repository towns",
+    intervention: "pooled versus partitioned capacity",
+    observationHorizon: "42 days",
+    resolution: "hourly",
+    accuracy: "within one simulated day",
+    candidates: ["actions-capacity"],
+  };
+  for (const target of [
+    "enterprise-campaign-surge",
+    { id: "surge-one-day", template: "enterprise-campaign-surge", seeds: [7], steps: 1, arms: ["000000"] },
+  ]) {
+    const plan = await service.plan(target, { fidelitySelection: request, budget: { budgetSeconds: 1 } });
+    assert.equal(plan.fidelitySelection.status, "abstain");
+    assert.equal(plan.fidelitySelection.selected, null);
+    assert.equal(plan.fidelitySelection.costRanking.status, "not-performed");
+    assert.deepEqual(plan.fidelitySelection.rejected.map(candidate => candidate.templateId),
+      ["enterprise-campaign-surge", "actions-capacity"]);
+    for (const candidate of plan.fidelitySelection.rejected) {
+      assert.ok(candidate.reasons.some(reason => reason.code === "validated-range-unknown"));
+      assert.ok(candidate.reasons.some(reason => reason.code === "accuracy-unknown"));
+    }
+    if (typeof target !== "string") assert.equal(plan.horizon.steps, 1);
+  }
+});
+
 test("fidelity profile is catalog-backed discovery metadata across Studies transports", async () => {
   const cwd = join(REPO_ROOT, ".fidelity-profile-no-runs");
   const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
@@ -170,6 +200,69 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
   assert.deepEqual((await service.schema("actions-capacity"))["x-repotown-study"].scientificContext.fidelityProfile, actionsProfile);
 
   const fidelityStudies = [
+    {
+      id: "calibrated-enterprise",
+      executionPath: /portfolio adapter.*not a fitted posterior or private enterprise replay/,
+      granularity: /Four synthetic repository teams, twelve people/,
+      time: /portfolio hour.*192 hours.*hour 168.*no queue drain/,
+      workload: /Four matched seeds.*three synthetic configurations/,
+      limitations: /not calibrated enterprise data.*validated workplace operating range.*unknown/i,
+      basis: "spec/empirical/calibrated-enterprise.md",
+    },
+    {
+      id: "enterprise-temporal-resolution",
+      executionPath: /campaignSurgeTrial.*enterprise-measurement/,
+      granularity: /observation.*not the underlying simulation resolution/,
+      time: /42-day horizon.*hourly internal simulation/,
+      workload: /Four synthetic teams.*twenty repositories.*Sixteen matched seeds/,
+      limitations: /no empirical telemetry calibration.*validated operating range.*unknown/i,
+      basis: "spec/empirical/enterprise-temporal-resolution.md",
+    },
+    {
+      id: "centralization-dividend",
+      executionPath: /centralization-dividend\.js.*centralization/,
+      granularity: /each seed is an enterprise.*not an independent repository/i,
+      time: /fiscal month.*twelve months.*not drained/,
+      workload: /greenfield.*100 synthetic repositories.*eight seeds/,
+      limitations: /no production calibration.*validated workplace operating range.*unknown/i,
+      basis: "spec/empirical/centralization-dividend.md",
+    },
+    {
+      id: "automation-economics",
+      executionPath: /automation-economics\.js.*portfolio scheduler/,
+      granularity: /workflow assets.*modeled costs and avoided labor/,
+      time: /40-working-hour week.*52 weeks.*cutoff/,
+      workload: /Two synthetic developers and two runner slots/,
+      limitations: /not empirically calibrated.*validated workplace operating range.*unknown/i,
+      basis: "spec/empirical/automation-economics.md",
+    },
+    {
+      id: "coordination-tax",
+      executionPath: /coordination-tax\.js.*portfolio scheduler/,
+      granularity: /four repositories.*item-slots, not labor/,
+      time: /scheduler slot.*24 slots.*without warm-up or queue drain/,
+      workload: /four teams and twelve people.*workload is fixed before treatments/i,
+      limitations: /rather than repository-calibrated.*validated workplace operating range.*unknown/i,
+      basis: "spec/empirical/coordination-tax.md",
+    },
+    {
+      id: "price-of-success",
+      executionPath: /native town.*adoption model.*Clear and storm/,
+      granularity: /user cohorts.*not GitHub accounts.*not individual user histories/,
+      time: /28 days without draining queues.*quarter-hour/,
+      workload: /Eight paired seeds.*10,000-user market/,
+      limitations: /not calibrated user behavior.*validated workplace operating range.*unknown/i,
+      basis: "spec/empirical/price-of-success.md",
+    },
+    {
+      id: "fragile-ecosystem",
+      executionPath: /fragile-town.*ecosystem network, resolver and simulation/,
+      granularity: /producers and consumers.*one seed is an ecosystem/i,
+      time: /1,440-minute day.*14 days without queue drain/,
+      workload: /100 repositories.*seeded preferential network/,
+      limitations: /not calibrated to a package registry.*validated operating range.*unknown/i,
+      basis: "spec/empirical/fragile-ecosystem.md",
+    },
     {
       id: "enterprise-digital-twin",
       executionPath: /illustrative priors.*not replay a private enterprise history/,
@@ -235,6 +328,7 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
     assert.match(profile.granularity, expected.granularity);
     assert.match(profile.time, expected.time);
     assert.match(profile.workload, expected.workload);
+    if (expected.limitations) assert.match(profile.limitations, expected.limitations);
     assert.equal(profile.basis, expected.basis);
 
     const listing = await service.search({ query: expected.id, details: true });
@@ -263,6 +357,14 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
     assert.equal(Object.hasOwn(manifest, "fidelityProfile"), false);
     assert.equal(Object.hasOwn(manifest.studyMetadata ?? {}, "fidelityProfile"), false);
   }
+
+  const temporalVariant = { id: "temporal-short-profile", template: "enterprise-temporal-resolution",
+    seeds: [7], steps: 1, arms: ["persistent-event"] };
+  const temporalPlan = await service.plan(temporalVariant, { fidelitySelection: fidelityRequest });
+  assert.equal(temporalPlan.horizon.steps, 1);
+  assert.deepEqual(temporalPlan.fidelityProfile, (await service.describe("enterprise-temporal-resolution")).fidelityProfile);
+  assert.equal(temporalPlan.fidelitySelection.status, "abstain");
+  assert.equal(temporalPlan.fidelitySelection.selected, null);
 
   const resolved = (await validateAndResolveStudy(variant, { cwd, repoRoot: REPO_ROOT })).resolved;
   assert.ok(resolved);
@@ -648,6 +750,7 @@ test("persisted pre-annotation manifests verify without acquiring newly scoped l
     caveat.includes("[measurements: recoveryDays, postSurgeRecoveryHours]")));
 
   // Recreate the persisted metadata shape from before metric-scoped annotations existed.
+  delete manifest.studyMetadata.metricDependencyGraphVersion;
   manifest.studyMetadata.metricsMeta = manifest.studyMetadata.metricsMeta.map(
     (/** @type {any} */ metric) => {
       const { limitations, ...legacyMetric } = metric;
@@ -1896,6 +1999,11 @@ test("runtime budget pause, cross-run horizon/multi-arm compare, tamper detectio
   const definitionCheck = verifyTamperedMetadata.checks.find((/** @type {any} */ c) => c.id === "definition-fingerprint");
   assert.ok(definitionCheck);
   assert.equal(definitionCheck.ok, false);
+  const graphTamperedManifest = JSON.parse(originalManifestText);
+  delete graphTamperedManifest.studyMetadata.metricDependencyGraphVersion;
+  await writeFile(manifestJsonPath, `${JSON.stringify(graphTamperedManifest, null, 2)}\n`, "utf8");
+  const verifyTamperedGraph = await service.verify(twoSeedRun.runId, { jobs: 2 });
+  assert.equal(verifyTamperedGraph.checks.find((/** @type {any} */ c) => c.id === "definition-fingerprint").ok, false);
   await writeFile(manifestJsonPath, originalManifestText, "utf8");
 
   // 4. Historical Format v1 (`2026-12-26-rollout-policy` multi-baseline `references` + `2026-12-14-flow` verify & drift replay)

@@ -2194,6 +2194,7 @@ export function createStudiesService(config = {}) {
       question: manifest.protocol.question,
       interpretation: manifest.studyMetadata?.interpretation ?? null,
       metrics: manifest.studyMetadata?.metricsMeta ?? [],
+      metricDependencyGraphVersion: manifest.studyMetadata?.metricDependencyGraphVersion,
       factorial: manifest.studyMetadata?.factorial ?? null,
       limitations: manifest.studyMetadata?.limitations ?? [],
     });
@@ -2493,14 +2494,16 @@ export function createStudiesService(config = {}) {
     async workshop(trace = {}) {
       if (!isObject(trace)) throw validationStudyError("Workshop trace must be an object.");
       const { runId, ...input } = trace;
-      const { replayWorkshop } = await import("../engine/gameplay.js");
+      const { replayWorkshop, workshopLimitations } = await import("../engine/gameplay.js");
       let report;
       try {
         report = replayWorkshop(input).report;
       } catch (error) {
         throw validationStudyError(error.message);
       }
-      if (runId == null) return report;
+      const scientificContext = workshopLimitations(report.game, catalog.get("going-viral"));
+      const enrichedReport = { ...report, scientificContext };
+      if (runId == null) return enrichedReport;
       const record = store.loadRunRecord(runId);
       if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 3)
         throw validationStudyError("Select a matching gameplay study and measurement version.");
@@ -2512,7 +2515,7 @@ export function createStudiesService(config = {}) {
           isDeepStrictEqual(gameSettings(report.game, cfg), report.settings);
       }).map(({ arm, state }) => ({ arm, state }));
       if (!synthetic.length) throw validationStudyError("No synthetic rows match the game, settings, seed and cutoff.");
-      return { ...report, comparison: { runId, synthetic } };
+      return { ...enrichedReport, comparison: { runId, synthetic } };
     },
     create,
     validate,

@@ -51,6 +51,38 @@ cityTest("enterprise campaign surge exposes factorial assumptions and model limi
   assert.match(demoText, /Aggregate only/);
   assert.match(demoText, /no faithful interactive town replay/);
   assert.doesNotMatch(demoText, /Explore 000000/);
+  assert.match(demoText, /Measurement limitations/);
+  assert.match(demoText, /Sampled worker runtime - unidentifiable/);
+  assert.match(demoText, /Metric source mechanism:/);
+  assert.match(demoText, /population: synthetic enterprise twin/);
+  assert.match(demoText, /forecast horizon: 42 days/);
+
+  const fallbackSpec = encodeURIComponent(JSON.stringify({
+    id: "unscoped-limitations-browser-test",
+    template: "developer-assistance-productivity",
+    seeds: [7],
+    steps: 4,
+    arms: ["manual"],
+  }));
+  const fallbackLoaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#${fallbackSpec}` });
+  await fallbackLoaded;
+  const fallbackText = await evaluate(async ({ document }) => {
+    let button;
+    for (let i = 0; i < 200; i++) {
+      button = Array.from(document.querySelectorAll("button"))
+        .find(candidate => candidate.textContent === "Run study");
+      if (button) break;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    button.click();
+    for (let i = 0; i < 200 && !document.body.innerText.includes("Run complete."); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return document.body.innerText;
+  });
+  assert.match(fallbackText, /Study-level limitations/);
+  assert.match(fallbackText, /Applicability not declared/);
 });
 
 cityTest("research laboratory spends a paired budget and separates screening from evidence", async ({ evaluate, send, waitForNavigation }) => {
@@ -475,10 +507,18 @@ cityTest("Going Viral keeps authored duties distinct from the default branch and
     error: document.getElementById("error").textContent, city: !!document.querySelector("#city canvas"),
     duties: Array.from(document.querySelectorAll("#target option"), o => o.value),
     actions: document.querySelectorAll("#action option").length,
+    limitation: document.getElementById("evidence-limitations").textContent,
   }));
   assert.equal(result.error, "");
   assert.ok(result.city && result.actions);
   assert.ok(result.duties.includes("branch") && result.duties.includes("mona"));
+  assert.match(result.limitation, /Current catalog context \(not recorded attempt evidence\): Applicable limitation linkage is unknown/);
+  assert.doesNotMatch(result.limitation, /automated gameplay results do not establish human enjoyment/);
+  const next = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?game=from-zero&seed=7` });
+  await next;
+  assert.match(await evaluate(({ document }) => document.getElementById("evidence-limitations").textContent),
+    /Applicable limitation linkage is unknown/);
 });
 
 cityTest("Going Viral quotes a workflow before investment and reports paid labor after review", async ({ evaluate, send, waitForNavigation }) => {
@@ -494,13 +534,15 @@ cityTest("Going Viral quotes a workflow before investment and reports paid labor
     el("apply").click();
     el("advance").click();
     return { quote, actual: el("realized").textContent, cash: el("balance").textContent,
-      value: el("return").textContent, error: el("error").textContent };
+      value: el("return").textContent, error: el("error").textContent, limitation: el("evidence-limitations").textContent };
   });
   assert.equal(result.error, "");
   assert.match(result.quote, /up front.*Manual:.*released.*pay back/s);
   assert.match(result.actual, /deployment.*-100\.0% labor ROI/s);
   assert.match(result.cash, /cash .* revenue .* total spend .* operating profit/);
   assert.match(result.value, /extra hours used .* labor value after costs \(not cash\)/);
+  assert.match(result.limitation, /Current catalog context \(not recorded attempt evidence\):/);
+  assert.match(result.limitation, /automated gameplay results do not establish human enjoyment or workplace outcomes/);
   const checkpoint = await evaluate(w => w.history.state.workshop.id);
   const reloaded = waitForNavigation();
   await send("Page.reload", {});

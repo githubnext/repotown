@@ -153,6 +153,18 @@ ranking is performed. A finer resolution or a descriptive profile does not
 establish greater accuracy. Existing plans, estimates, and historical protocols
 are unchanged when the option is absent.
 
+The evidence reviewed for selection does not justify a positive case:
+[testing scenario checks](testing-study-propagation.md#what-the-authoritative-sources-establish)
+are not matched independent observations; the
+[predictive confirmation](predictive-calibration.md#independent-confirmation-abstain)
+failed its criteria without scoring a real enterprise; and the
+[policy audit](prospective-interventions.md#trace--readiness-and-confirmation)
+reports zero supported cells. The first public benchmark's fitted ranges are
+search results, not validated operating ranges, and its held-out results do not
+establish predictive or causal validity ([benchmark](README.md)).
+These findings do not establish that every model is invalid; they do not
+establish a selection meeting a specified accuracy requirement either.
+
 For cross-study inspection, `studies list --details` adds a `definition` object
 to each existing catalog row; `study_list` accepts the same `details: true`
 option. Catalog rows support top-level projection of `id`, `template`, `title`,
@@ -217,8 +229,13 @@ empirical validity or complete domain constraints.
 There is no authoritative cross-study mechanism/model registry; do not infer
 mechanism coverage from worker names, fidelity labels, or similar parameters.
 The catalog's optional `fidelityProfile` records explicitly evidenced execution
-path, granularity, time and workload assumptions for enterprise-campaign-surge
-and actions-capacity, with ODD references. It describes the template, not external validity or a
+path, granularity, time and workload assumptions for profiled Studies, with
+ODD references. Profiles include the distinct synthetic automation economics,
+portfolio coordination, user-adoption, package-network and telemetry-projection
+paths, as well as the separate synthetic calibration illustration. Their
+limitations distinguish unknown empirical applicability and validated
+operating ranges from configured synthetic workloads. The profile
+describes the template, not external validity or a
 guarantee that a variant uses the registered horizon. An absent profile means
 unknown, not absent mechanisms. Profiles are current discovery metadata, not
 part of persisted run manifests or definition fingerprints; historical runs
