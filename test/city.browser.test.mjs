@@ -792,6 +792,35 @@ cityTest("the repository map toggle announces entering and leaving the map", asy
   }
 });
 
+cityTest("N does not open a minimap that the repository map hides", async ({ navigate, evaluate, send }) => {
+  await navigate("?islands&cityTime&config=%7B%7D");
+  const settle = () => evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const press = async () => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN" });
+    await settle();
+  };
+  const read = () => evaluate(({ town, document }) => ({
+    minimap: town.viewer.minimap(),
+    said: document.querySelector(".ccity-info").textContent,
+  }));
+  const pressed = () => evaluate(({ document }) => document.querySelector(".ccity-island-nav").getAttribute("aria-pressed"));
+  if (await pressed() !== "true") {
+    await evaluate(({ document }) => document.querySelector(".ccity-island-nav").click());
+    await settle();
+  }
+  assert.equal(await pressed(), "true", "the repository map is open");
+  await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-gl").focus());
+  await press();
+  const overview = await read();
+  assert.equal(overview.minimap, false, "N leaves the minimap closed while the repository map hides it");
+  assert.doesNotMatch(overview.said, /Minimap shown/, `N does not announce a minimap that is not drawn, said "${overview.said}"`);
+  await evaluate(({ document }) => document.querySelector(".ccity-island-nav").click());
+  await settle();
+  await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-gl").focus());
+  await press();
+  assert.equal(await evaluate(({ town }) => town.viewer.minimap()), true, "N still opens the minimap in the town view");
+});
+
 cityTest("inspector cameras wait for idle and selecting a pane returns to play without detaching", async ({ navigate, evaluate, send }) => {
   await navigate("?cityTime&config=%7B%7D");
   const result = await evaluate(({ town, RepoTown, document }) => {
