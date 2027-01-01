@@ -507,10 +507,12 @@ cityTest("Going Viral keeps authored duties distinct from the default branch and
     error: document.getElementById("error").textContent, city: !!document.querySelector("#city canvas"),
     duties: Array.from(document.querySelectorAll("#target option"), o => o.value),
     actions: document.querySelectorAll("#action option").length,
+    limitation: document.getElementById("evidence-limitations").textContent,
   }));
   assert.equal(result.error, "");
   assert.ok(result.city && result.actions);
   assert.ok(result.duties.includes("branch") && result.duties.includes("mona"));
+  assert.equal(result.limitation, "");
 });
 
 cityTest("Going Viral quotes a workflow before investment and reports paid labor after review", async ({ evaluate, send, waitForNavigation }) => {
@@ -526,13 +528,14 @@ cityTest("Going Viral quotes a workflow before investment and reports paid labor
     el("apply").click();
     el("advance").click();
     return { quote, actual: el("realized").textContent, cash: el("balance").textContent,
-      value: el("return").textContent, error: el("error").textContent };
+      value: el("return").textContent, error: el("error").textContent, limitation: el("evidence-limitations").textContent };
   });
   assert.equal(result.error, "");
   assert.match(result.quote, /up front.*Manual:.*released.*pay back/s);
   assert.match(result.actual, /deployment.*-100\.0% labor ROI/s);
   assert.match(result.cash, /cash .* revenue .* total spend .* operating profit/);
   assert.match(result.value, /extra hours used .* labor value after costs \(not cash\)/);
+  assert.match(result.limitation, /automated gameplay results do not establish human enjoyment or workplace outcomes/);
   const checkpoint = await evaluate(w => w.history.state.workshop.id);
   const reloaded = waitForNavigation();
   await send("Page.reload", {});

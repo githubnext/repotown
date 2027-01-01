@@ -57,22 +57,20 @@ is recorded separately and only when supplied under the protocol below.
 
 The [Studies limitation contract](testing-study-propagation.md) attaches
 measurement caveats only to explicitly named measurements and their declared
-`dependsOn` relationships. The Going Viral Study declares a study-level
-synthetic-gameplay limitation, but no measurement dependencies, and the game
-contributions do not declare a versioned relationship from a Study limitation
-to a game or its outputs. The testing-model validation discrepancies concern a
-different simulation; sharing testing terminology does not establish
-applicability. An absent link means **unknown**, not that a game or measurement
-has no limitations.
+`dependsOn` relationships. The Going Viral Study's study-level
+synthetic-gameplay limitation explicitly links to the unchanged built-in Going
+Viral game v3. Workshop reports, Clover summaries and the interactive page
+show that caveat as **current catalog context**, not as a recorded property of
+an earlier attempt or a measurement-scoped finding. Workshop checkpoints and
+historical Study manifests are unchanged.
 
-Consequently, Workshop reports, Clover summaries and the interactive page do
-not currently inherit structured Studies limitations. A safe migration needs
-reviewed, versioned links from applicable mechanism limitations to each
-game's actual outputs, declared in the existing authoritative metadata;
-study-level caveats must remain distinct from measurement-scoped ones. New
-reports must preserve those declared versions without rewriting historical
-Study manifests or Workshop checkpoints. Do not infer links from a simulator
-name, similar metrics, or game membership.
+From Zero, Automation Overload and custom game definitions have no such
+declared link and do not inherit it. The testing-model validation
+discrepancies concern a different simulation; sharing testing terminology
+does not establish applicability. An absent link means **unknown**, not that a
+game or measurement has no limitations. Further propagation requires
+reviewed, versioned links in authoritative metadata; do not infer them from
+a simulator name, similar metrics or game membership.
 
 ## Design concepts
 

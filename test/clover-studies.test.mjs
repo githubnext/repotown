@@ -776,6 +776,9 @@ test("/studies slash commands, context tracking, follow-ups, and run disambiguat
     assert.equal(changed.checkpoint.parent, trace.checkpoint.id);
     assert.equal(changed.checkpoint.clock.position, 3);
     assert.match(trace.text, /% uptime since start · \d+\.\d{2} features\/week/);
+    assert.match(trace.text, /automated gameplay results do not establish human enjoyment or workplace outcomes/);
+    const fromZero = await controller.handleCommand('/studies workshop {"gameId":"from-zero","week":2}');
+    assert.doesNotMatch(fromZero.text, /automated gameplay results do not establish human enjoyment/);
     assert.match(trace.text, /\$24,107\.75 cash · \$593\.75 revenue · \$6,486\.00 total spend · -\$5,892\.25 operating profit/);
     const blocked = await controller.handleCommand('/studies workshop {"seed":23,"week":4,"settings":{"developers":4}}');
     assert.match(blocked.text, /Main failed: team feature work paused until a repair PR passes/);

@@ -345,6 +345,16 @@ export function workshopBalance({ economics: e, current }) {
     (current.insolvent ? " · insolvency recorded" : "");
 }
 
+// Current catalog context is separate from the historical simulation checkpoint.
+export function workshopLimitations(game, study) {
+  if (study?.id !== "going-viral" || canonical(game) !== canonical(goingViral)) return null;
+  const links = (study.limitations ?? []).flatMap(limitation =>
+    (limitation.gameplayApplications ?? []).filter(link => link.gameId === game.id &&
+      link.gameVersion === game.version && link.simulator === game.simulator)
+      .map(link => ({ linkVersion: link.version, limitation })));
+  return links.length ? { source: "current-study-catalog", studyId: study.id, links: structuredClone(links) } : null;
+}
+
 // A trace is a sequence of player inputs, not a trusted checkpoint or a set of
 // claimed outcomes. Recompute observations against the same portfolio.
 export function replayWorkshop(input = {}) {
