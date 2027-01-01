@@ -44,6 +44,7 @@ test("opt-in forecast evidence retains outcome-specific uncertainty without clai
   const evaluate = ({ config, steps }) => Array.from({ length: steps }, () => ({ v: .5, other: config.a }));
   const base = await forecast(spec, evaluate, options);
   const enriched = await forecast(spec, evaluate, { ...options, evidence: true });
+  assert.ok("evidence" in enriched);
   const { evidence, ...unchanged } = enriched;
   assert.deepEqual(unchanged, base);
   assert.equal(evidence.provenance.source, options.source);
@@ -52,7 +53,9 @@ test("opt-in forecast evidence retains outcome-specific uncertainty without clai
   assert.equal(evidence.externalValidation, "unknown");
   assert.equal(evidence.sampling.blocks, base.blocks.length);
   assert.deepEqual(evidence.sampling.simultaneous95, base.history.at(-1).simultaneous95);
-  assert.match(evidence.interpretation.meanInterval, /descriptive/);
+  assert.equal(base.stop, "precision");
+  assert.ok(base.blocks.length < spec.sampling.blocks);
+  assert.match(evidence.interpretation.meanInterval, /early precision stop/);
   assert.deepEqual(evidence.outcomes.v[1].band, base.forecasts.v[1].band);
   assert.deepEqual(evidence.outcomes.v[1].meanInterval95, base.forecasts.v[1].ci95);
   assert.deepEqual(evidence.outcomes.v[1].sensitivities[0].flags, base.greeks[0].flags);
@@ -62,12 +65,30 @@ test("opt-in forecast evidence retains outcome-specific uncertainty without clai
     /complete forecast/);
 });
 
+test("forecast evidence distinguishes interim monitoring from a final-only precision look", async () => {
+  const evaluate = model(() => .5);
+  const precision = { outcome: "v", range: [0, 1], halfWidth: .001 };
+  const budget = await forecast({ ...input, sampling: { ...input.sampling, looks: [2, 8, 12], precision } },
+    evaluate, { ...options, evidence: true });
+  assert.ok("evidence" in budget);
+  assert.equal(budget.stop, "budget");
+  assert.equal(budget.blocks.length, input.sampling.blocks);
+  assert.match(budget.evidence.interpretation.meanInterval, /interim precision monitoring \(no early stop\)/);
+  const final = await forecast({ ...input, sampling: { ...input.sampling, looks: [12],
+    precision: { ...precision, halfWidth: 1 } } }, evaluate, { ...options, evidence: true });
+  assert.ok("evidence" in final);
+  assert.equal(final.stop, "precision");
+  assert.equal(final.blocks.length, input.sampling.blocks);
+  assert.equal(final.evidence.interpretation.meanInterval, "Nominal block-normal interval for the mean");
+});
+
 test("forecast CLI replays evidence while updating the recorded source label", async t => {
   const dir = mkdtempSync(join(tmpdir(), "repotown-forecast-evidence-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const spec = { ...input, study: "dummy", arm: "Two reviews per day", horizons: [1], factors: {},
     controls: { capacity: { value: 2, min: 1, max: 3, integer: true } },
-    sampling: { ...input.sampling, blocks: 2, points: 1 },
+    sampling: { ...input.sampling, blocks: 2, points: 1,
+      precision: { outcome: "v", range: [0, 1000], halfWidth: 1000 } },
     outcomes: { v: { metric: "waiting", direction: "min", op: "terminal" } } };
   const path = join(dir, "spec.json"), archivePath = join(dir, "archive.json");
   writeFileSync(path, JSON.stringify(spec));
@@ -75,11 +96,13 @@ test("forecast CLI replays evidence while updating the recorded source label", a
   await forecastCLI([path, "--evidence"], run);
   const original = JSON.parse(log.mock.calls[0].arguments[0]);
   original.identity.source = original.evidence.provenance.source = "prior-source";
+  original.evidence.interpretation.meanInterval = "Block-normal interval; descriptive after adaptive stopping";
   writeFileSync(archivePath, JSON.stringify(original));
   await forecastCLI(["--replay", archivePath], run);
   const replay = JSON.parse(log.mock.calls[1].arguments[0]);
   assert.notEqual(replay.identity.source, "prior-source");
   assert.equal(replay.evidence.provenance.source, replay.identity.source);
+  assert.equal(replay.evidence.interpretation.meanInterval, "Nominal block-normal interval for the mean");
   assert.deepEqual(replay.forecasts, original.forecasts);
 });
 
