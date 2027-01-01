@@ -504,7 +504,18 @@ For diagnostic trials, set `defectLineage=true` to retain the versioned
 task and repair lineage, and `verificationDemand=true` to retain assigned
 attempt quotations, service and censored seats. These are opt-in receipts,
 not new draws or new outcomes. Unassigned effort and abandonment remain
-unknown. Defect lineage is unavailable on the review-ready panel.
+unknown. Set `laborAccounting=true` for a versioned native labor diagnostic.
+Its occupied-human activity buckets reconcile with scheduled capacity and
+include nonproductive occupation; specification includes commit/push,
+implementation is a catch-all, and inspection can include security review.
+Output comprehension is a subset of supervision, not additional labor.
+Repair is not equivalent to all rework or incident remediation. The diagnostic
+reports task understanding, integration, total rework and incident remediation
+labor as unobserved, not zero. Agent execution is author session-hours and
+review waiting is request-hours; neither is human labor. Partial histories
+cover only their recorded window. These receipts do not attribute each bucket
+to individual tasks. Defect lineage and labor accounting are unavailable on
+the review-ready panel.
 
 `economics` reconciles playbook, Actions and testing transactions at one
 cutoff. Keep paid/reserved coins separate from USD. Price scheduled labor at

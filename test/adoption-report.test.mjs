@@ -91,22 +91,35 @@ test("review-ready selects observable service outcomes and counts actual verdict
   assert.equal(compareStudyArms(study, rows).comparisons[0].primaryMetric, "verdicts");
 });
 
-test("Study runs expose opt-in lineage and verification demand without changing treatment resolution", async t => {
+test("Study runs expose opt-in diagnostics without changing treatment resolution", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "adoption-diagnostics-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const service = createStudiesService({ cwd });
   const spec = { id: "adoption-diagnostics", template, seeds: [seed],
-    arms: { A: { mask: 0 } }, parameters: { defectLineage: true, verificationDemand: true } };
+    arms: { A: { mask: 0 } }, parameters: { defectLineage: true, verificationDemand: true, laborAccounting: true } };
   const { trials, results } = await service.run(spec, { jobs: 1 });
   const row = JSON.parse(trials[0].state.evidence);
   assert.equal(results.adoption.status, "unsupported");
   assert.equal(row.quality.lineage.protocol, "repotown.adoption-defect-lineage/v1");
   assert.equal(row.verificationDemand.totals.cutoffCensoredSeats, row.values.obligationEnd);
   assert.equal(row.verificationDemand.totals.unassignedEffortSeconds, null);
+  assert.equal(row.labor.protocol, "repotown.adoption-labor/v1");
+  assert.equal(row.labor.humanCapacityHours.occupied, row.values.occupiedHours);
+  assert.equal(row.labor.components.outputComprehension.hours, row.values.outputComprehensionHours);
+  assert.equal(row.labor.components.rework.hours, null);
   assert.equal(Object.hasOwn(row.resolved, "includeDefectLineage"), false);
+  const baseline = adoptionObservation(seed, { mask: 0 });
+  assert.equal(Object.hasOwn(baseline, "labor"), false);
+  const withLabor = adoptionObservation(seed, { mask: 0, laborAccounting: true });
+  delete withLabor.labor;
+  delete withLabor.requested.laborAccounting;
+  assert.equal(JSON.stringify(withLabor), JSON.stringify(baseline));
   const replay = adoptionObservation(seed, { mask: 0, panel: "review-ready", verificationDemand: true });
   assert.equal(replay.verificationDemand.totals.unassignedEffortSeconds, null);
   assert.throws(() => adoptionObservation(seed, { mask: 0, defectLineage: "true" }), /must be a boolean/);
+  assert.throws(() => adoptionObservation(seed, { mask: 0, laborAccounting: "true" }), /must be a boolean/);
+  assert.throws(() => adoptionObservation(seed, { mask: 0, panel: "review-ready", laborAccounting: true }),
+    /only for native adoption trials/);
 });
 
 test("cross-run adoption comparisons require matching input tapes, not only seed labels", () => {
