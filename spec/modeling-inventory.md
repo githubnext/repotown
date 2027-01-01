@@ -195,6 +195,7 @@ are scoped inventories, not estimates of total repository-wide duplication.
 | Measured item | Before | After | Scope and owner |
 | --- | ---: | ---: | --- |
 | Machine-readable D1–D5 discrepancy entries | 0 | 5 | `spec/agent-adoption-mechanisms.json`; all five remain unresolved. |
+| Adoption inputs with parameter-evidence entries | 0 | 15 | `spec/agent-adoption-mechanisms.json`; empirical priors, sensitivity and independent validation remain unknown for these entries. |
 | Catalog metrics declaring dependencies | 0 | 2 | `public/studies.json`: adoption escape probability and modeled cost per clean merge; three declared edges in total. |
 | Supported audited multi-run adoption cohort operations | 0 | 1 | `src/studies/adoption-cohort.mjs`, exposed through Studies CLI, service and MCP. |
 | Node Studies bootstrap forwarding wrappers | 1 | 0 | `src/studies/semantics.mjs` now calls the existing `public/study-metrics.js` implementation directly for arm and paired intervals. |
