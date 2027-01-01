@@ -122,6 +122,7 @@ Supported `/studies` slash commands (with Tab completion on subcommands and stud
 /studies results RUN_ID
 /studies compare RUN_A RUN_B
 /studies explain RUN_ID
+/studies diagnose RUN_ID
 /studies replay RUN_ID
 /studies dashboard RUN_ID
 /studies forecast
@@ -129,6 +130,12 @@ Supported `/studies` slash commands (with Tab completion on subcommands and stud
 /studies research
 /studies twin
 ```
+
+Use `/studies diagnose RUN_ID`, `./repotown studies diagnose RUN_ID --json`,
+MCP `study_diagnose`, or **Inspect evidence** on the run dashboard to read
+qualification dimensions, graph identity, limitations and remaining work
+without starting trials. Browser-local snapshots are editable, not authenticated.
+Unknown historical dependencies are not reconstructed from the current catalog.
 
 Results, comparisons and explanations include applicable declared study and
 measurement limitations. Measurement limitations follow only explicitly

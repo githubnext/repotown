@@ -1388,6 +1388,7 @@ export function createStudiesService(config = {}) {
       } : {}),
       executionStatus: loaded.state.status,
       scientificOutcome: summary.scientificOutcome,
+      ...(summary.qualification && { qualification: summary.qualification }),
       ...(summary.recordedOutcomeStatus ? {
         recordedOutcomeStatus: summary.recordedOutcomeStatus,
         recordedScientificOutcome: summary.recordedScientificOutcome,
@@ -1957,6 +1958,7 @@ export function createStudiesService(config = {}) {
       metricsMeta: [], ...manifest?.studyMetadata, templateId: manifest?.templateId,
       measurementVersion: manifest?.protocol?.measurementVersion ?? summary?.measurementVersion,
     };
+    /** @type {Array<{source: string, runId?: string, definitionSha256?: string, count?: number}>} */
     const evidenceRefs = loaded.historical ? [{ source: "historical archive", runId }]
       : [{ source: "manifest.json", definitionSha256: manifest.fingerprints?.definitionSha256 },
         { source: "verified checkpoints", count: loaded.checkpoints?.size ?? 0 }];
@@ -1980,8 +1982,9 @@ export function createStudiesService(config = {}) {
       const { adoptionMorris } = await import("./adoption-morris.mjs");
       const { points, ...morris } = await adoptionMorris(store, baseContext);
       return { ...diagnosis, parameterEvidenceGaps, morris: { ...morris, next: points[morris.nextPoint] ?? null } };
-    } catch {
-      return { ...diagnosis, parameterEvidenceGaps, morris: { status: "unavailable" },
+    } catch (error) {
+      if (!(error instanceof StudyError)) throw error;
+      return { ...diagnosis, parameterEvidenceGaps, morris: { status: "unavailable", reason: error.message },
         failedChecks: [...diagnosis.failedChecks, "MORRIS_PROGRESS_UNVERIFIED"] };
     }
   }

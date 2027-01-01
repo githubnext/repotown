@@ -745,7 +745,7 @@ export function compareStudyArms(study, rows, options = {}) {
     return observed.length === design.seeds.length && design.seeds.every(seed => seeds.has(seed));
   });
   const qualification = studyQualification(limitationEntry, {
-    metrics: evalMetrics, decision: headline, adoption, context: options.context,
+    metrics: evalMetrics, decision: { status: headline.status }, adoption, context: options.context,
     executionStatus: complete ? options.incomplete?.status ?? "completed" : "incomplete",
   });
   // Preserve the evaluated statistics even when dependency evidence bars a claim.

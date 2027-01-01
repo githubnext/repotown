@@ -23,7 +23,8 @@ test("adoption audit separates numeric provenance from contextual sources and le
     assert.ok(["hypothetical", "convenience assumption"].includes(row.evidenceClass), id);
     assert.equal(row.calibration, "unknown", id);
     assert.equal(row.plausibleRangePrior.empirical, "unknown", id);
-    if (row.empiricalSource !== "unknown") assert.ok(row.empiricalSource.referenceIds.length, id);
+    if (typeof row.empiricalSource === "string") assert.equal(row.empiricalSource, "unknown", id);
+    else assert.ok(row.empiricalSource.referenceIds.length, id);
     if (row.identifiability.status !== "unknown") assert.ok(row.identifiability.source, id);
   }
   assert.equal(parameters.filter(row => row.evidenceClass === "hypothetical").length, 9);

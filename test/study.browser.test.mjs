@@ -34,7 +34,15 @@ cityTest("browser Study results disclose recorded and unavailable measurement pr
   assert.match(fallbackText, /Metric source mechanism:/);
   assert.match(fallbackText, /assigned review attempts/);
   assert.match(fallbackText, /Run-recorded measurement metadata/);
-  assert.match(fallbackText, /recorded metric dependency graph is incomplete/);
+  assert.match(fallbackText, /recorded metric dependency graph is complete \(semantically-audited\)/);
+  const diagnosticText = await evaluate(async ({ document }) => {
+    Array.from(document.querySelectorAll("button")).find(button => button.textContent === "Inspect evidence").click();
+    const panel = document.querySelector('[aria-label="Study diagnostics"]');
+    for (let i = 0; i < 100 && !panel.textContent; i++) await new Promise(resolve => setTimeout(resolve, 25));
+    return panel.textContent;
+  });
+  assert.match(diagnosticText, /Graph SHA-256: [a-f0-9]{64}/);
+  assert.match(diagnosticText, /empiricalValidity: unqualified/);
   const legacyRunKey = await evaluate(({ localStorage }) => {
     const key = Object.keys(localStorage).find(item =>
       item.startsWith("repotown.study.results.recorded-metadata-browser-test."));
