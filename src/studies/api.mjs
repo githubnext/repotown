@@ -999,6 +999,7 @@ export function createStudiesService(config = {}) {
    *   budget?: Record<string, any>,
    *   fidelitySelection?: Record<string, any>
    * }} [options]
+   * @returns {Promise<ReturnType<typeof buildStudyExecutionPlan> & { fidelitySelection?: ReturnType<typeof assessFidelitySelection> }>}
    */
   async function plan(idOrSpec, options = {}) {
     validateRuntimeBudgetOptions(options.budget);
