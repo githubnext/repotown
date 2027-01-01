@@ -261,9 +261,9 @@ delegation verification minutes (`15`–`30`, rounded to an integer), review
 policy pairing (`baseline/fixed` or `matched/risk-based`, assigned by the
 existing mask bit), and delegation policy (`delegator`, `supervisor`,
 `parallel-delegation`, `hybrid`, for B/D/F/H only). All other controls remain
-at the matched panel, guarded policy, remote movement, native implementation
-and defect modes, and four-day horizon. The selected review policy pair and
-delegation policy are held consistently within each full A–H block.
+at the matched panel, guarded policy, remote movement and four-day horizon.
+Review-policy pairing and delegation policy stay consistent across each full
+A–H block.
 
 Use the same four synthetic seeds, `950101`–`950104`, for every point and all
 eight arms. The existing screen design makes 4 × (7 + 1) = 32 point
@@ -307,11 +307,27 @@ these common-control Morris ranks.
 ./repotown studies plan agent-adoption-verification --seeds 950101,950102,950103,950104 --jobs 1 --json
 ```
 
-The persisted point run IDs, actual effective configurations, completed-cell
-counts, missing metric coverage and ranked matrix will be recorded below
-after the fixed screen completes. No point may be dropped or replaced after
-inspection. If a budget or host failure prevents completion, report that
-coverage and stop without treating failed cells as outcomes.
+### Screen execution and stopping outcome
+
+The frozen design planned 32 point evaluations and 1,024 trial cells. The
+one-worker plan estimated 112 MB peak memory and 51,712 bytes of artifacts;
+duration was uncalibrated. Only point 0 was attempted, as Study run
+`run-20270101025439-adoption-morris-00-eb500103`. It persisted 20 of 32 trial
+cells (62.5%), with zero failed trials and zero active workers, then paused
+after 184.074 seconds when the 180-second budget was exceeded (trigger at
+180.391 seconds). Its effective and peak worker counts were both one; the
+diagnostic log was empty. There is no evidence of host contention.
+
+The run was launched with system Node.js 26.13.1, below the repository's
+required 26.15.1; although the Study doctor passed with the temporary 26.15.1
+runtime, the run command did not use that runtime. Treat the 20 persisted
+cells as execution coverage only, not sensitivity evidence. No complete
+32-trial point was available, so no outcomes or Morris effects were ranked:
+0/32 point responses completed and 0/13 outcome-specific rankings are
+available. Stop here under the preregistered budget rule; do not resume,
+replace the point, or interpret partial trial values as findings. The
+persisted run manifest is SHA-256
+`14864a0d5303fbd42cb794d9a86f7ece1f45ae8f403364f58831dfebb0018d35`.
 
 ### Exploratory generation controls
 
