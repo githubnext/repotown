@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, feedback, run } from "../scripts/production-study.mjs";
+import { compare, feedback, run, summarize } from "../scripts/production-study.mjs";
+
+test("production summaries preserve missing values and nearest-rank percentiles", () => {
+  assert.deepEqual(summarize([null]), { n: 0 });
+  assert.deepEqual(summarize([4, null]), { n: 1, mean: 4, sd: null, median: 4, p95: 4, ci95: null });
+  const result = summarize([4, 1, null, 3, 2]);
+  assert.equal(result.mean, 2.5);
+  assert.equal(result.median, 2);
+  assert.equal(result.p95, 4);
+});
 
 test("pair by seed before estimating uncertainty; missing durations aren't zero", () => {
   const rows = values => values.map((hours, seed) => ({ seed, metrics: { hours } }));
