@@ -543,14 +543,17 @@ test("unversioned and unsupported recorded graphs warn without inferring missing
   assert.deepEqual(studyLimitations(knownEmpty.entry, ["rate"], knownEmpty.source), []);
 });
 
-test("study lifecycle and describe summaries expose recorded limitation notices", async () => {
+test("study outcome summaries expose recorded limitation notices", async () => {
   const resolved = await resolveStudy("dummy");
   const study = {
     id: "dummy", template: "dummy", title: "Dummy", question: "Q?", odd: "", interpretation: null,
     steps: 1, seeds: [7], arms: { A: {} }, totalTrials: 1, metrics: [],
   };
   for (const metadata of [
+    {},
     { metricsMeta: [{ name: "waiting", version: 1 }] },
+    { metricsMeta: [{ name: "waiting", version: 1 }], limitations: [] },
+    { metricsMeta: [{ name: "waiting" }], metricDependencyGraphVersion: 2, limitations: [] },
     { metricsMeta: [{ name: "waiting" }], metricDependencyGraphVersion: 1 },
     { metricsMeta: [{ name: "waiting" }], metricDependencyGraphVersion: 1, limitations: [] },
   ]) {
@@ -560,12 +563,17 @@ test("study lifecycle and describe summaries expose recorded limitation notices"
     const run = { runId: "legacy-run" };
     const backend = {
       describeStudy: async () => ({ study, studyCard: card }),
+      startRun: async () => ({ run, studyCard: card }),
       getStatus: async () => ({ run, studyCard: card }),
       cancelRun: async () => ({ run, studyCard: card }),
       resumeRun: async () => ({ run, studyCard: card }),
+      getResults: async () => ({ run, summary: [], decision: card.decision, studyCard: card }),
+      compareRun: async () => ({ run, comparison: { decision: card.decision }, studyCard: card }),
+      explainRun: async () => ({ run, decision: card.decision, explanation: "", scopeNote: "", studyCard: card }),
     };
-    for (const name of ["study_describe", "study_status", "study_cancel", "study_resume"]) {
-      const args = name === "study_describe" ? { id: "dummy" } : { runId: run.runId };
+    for (const name of ["study_describe", "study_run", "study_status", "study_cancel", "study_resume",
+      "study_results", "study_compare", "study_explain"]) {
+      const args = name === "study_describe" || name === "study_run" ? { id: "dummy" } : { runId: run.runId };
       const result = await executeStudyTool(/** @type {any} */ (backend), name, args);
       assert.equal(result.studyCard, card, `${name} retains its card`);
       assert.ok("limitationNotice" in result.summaryForLlm, name);
