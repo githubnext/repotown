@@ -57,6 +57,7 @@ node scripts/study.mjs pilot validate --out private/truth.json
 node scripts/study.mjs pilot example cluster --out private/spec.json
 node scripts/study.mjs pilot plan private/spec.json --out private/review.json
 node scripts/study.mjs pilot freeze private/spec.json --out private/frozen.json
+./repotown studies pilot evidence private/frozen.json --out private/forecast-evidence.json
 node scripts/study.mjs pilot replay private/frozen.json --out private/replay.json
 node scripts/study.mjs pilot simulate private/frozen.json maintenance --out private/outcomes.json
 node scripts/study.mjs pilot monitor private/frozen.json private/outcomes.json --out private/safety.json
@@ -65,6 +66,19 @@ node scripts/study.mjs pilot record private/frozen.json private/outcomes.json --
 node scripts/study.mjs pilot lab private/frozen.json --out private/laboratory.json
 node --test test/empirical-pilot.test.mjs
 ```
+
+The optional `pilot evidence` view reads the sealed registration without
+changing it or rerunning the forecast. Each outcome retains its exact
+per-stratum Phase 4 forecast assessments and the source's general limitations;
+the latter are provenance, not inferred metric-specific causal dependencies.
+Missing assessments, an unavailable matching calibration, native scenarios,
+and disagreements cannot become supported. Even matching supported forecast
+cells are only conditionally supported here: they do not validate an
+intervention. Secondary outcomes without sealed assessments remain
+inconclusive; `rankingInputs` identifies the primary and safety outcomes
+without changing the original ranking. The view reports synthetic scope only
+for simulated pilots and makes no stronger scope claim for other pilots.
+It does not replace the original sealed forecast or its decision gates.
 
 Open **Studies → The Policy Laboratory** or import `report.json` into the
 calibration dashboard. Diagnose the constraint, choose routing and a forecast,
