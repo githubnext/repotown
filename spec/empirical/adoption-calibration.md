@@ -1,5 +1,7 @@
 # Phase 2G.3 — calibration and falsification
 
+Frozen historical control for the [Phase 2G.3b structural audit](adoption-structural.md).
+
 Extension of the [native adoption ODD](agent-adoption-verification.md) and
 [mechanism experiments](adoption-mechanisms.md). No replacement of historical
 receipts or production defaults. The 15 [audited inputs](../agent-adoption-mechanisms.json)
