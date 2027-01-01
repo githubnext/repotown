@@ -359,6 +359,57 @@ eventual effects. Preserve the two-seed findings separately.
 ./repotown studies run agent-adoption-verification --seeds 940001,940002,940003,940004,940005,940006,940007,940008,940009,940010,940011,940012,940013,940014,940015,940016 --param horizon=seven-day-exploratory --jobs 2 --budget-seconds 1800
 ```
 
+Both runs completed all 128 cells with no failed or inactive cells. The
+native adoption reducer audited each complete block; all 128 cross-horizon
+seed/arm pairs also matched exactly on configuration apart from the horizon,
+population, non-demand inputs and the first four days' demand. Each
+seven-day tape added Friday's four issues and no weekend issues.
+
+The following are means of the 16 within-seed contrasts; the last column
+first subtracts the four-day contrast from the seven-day contrast within
+each seed, then averages those 16 differences. No confidence interval or
+confirmatory decision is claimed.
+
+| Outcome | Contrast | Four days | Seven days | Paired horizon difference |
+|---|---|---:|---:|---:|
+| Clean merges | B−A | 0.1250 | 0.0000 | −0.1250 |
+| Clean merges | F−E | 1.4375 | 2.3750 | 0.9375 |
+| Unfinished demand | B−A | −1.0000 | −1.1250 | −0.1250 |
+| Unfinished demand | F−E | −2.4375 | −3.0000 | −0.5625 |
+
+For cutoff context, each cell below is the per-seed mean of
+`clean merges / unfinished issues / pending verifications / censored defects`.
+All cells had 16 arrivals at four days and 20 at seven days. Scheduled
+person-hours were 192 and 240 for A–D, and 256 and 320 for E–H.
+
+| Arm | Four days | Seven days |
+|---|---|---|
+| A | 4.8750/10.6250/0.5000/3.1875 | 6.5000/12.7500/0.4375/3.6250 |
+| B | 5.0000/9.6250/0.6875/6.1875 | 6.5000/11.6250/0.9375/7.5000 |
+| C | 7.6250/6.9375/0.5625/1.8125 | 9.5000/8.2500/0.6875/1.6875 |
+| D | 8.1250/4.5625/0.5000/2.6875 | 10.5000/5.5625/0.8750/3.4375 |
+| E | 7.1875/7.5625/0.5000/2.0000 | 9.5625/8.5000/1.0625/1.7500 |
+| F | 8.6250/5.1250/1.4375/2.7500 | 11.9375/5.5000/2.0625/4.0625 |
+| G | 8.5000/5.6875/1.0000/1.0000 | 11.2500/6.3125/1.4375/1.0625 |
+| H | 9.9375/2.1875/1.1250/0.9375 | 12.5625/2.3125/1.5000/1.1250 |
+
+The runs used Node 26.15.1 at execution revision
+`3e93e51bacb9e5567ce5e1b97df39130e43624a6` and two worker threads;
+four-day execution took 71.451 seconds and seven-day execution 84.848 seconds
+of elapsed host time, excluding replay and analysis. There were no external
+inference calls. The shared implementation digest was
+`a1f7925656d2429ad9fec93f6d6d0667e89f599bf0f4d6f815d8e32d40ef9936`;
+the preregistered ODD digest was
+`7f0a01fff392e67c1ffae73b0229a5cc97eddc9dd46a7d1f38a645071302eaec`.
+Run IDs are `run-20270101005935-agent-adoption-verificat-7850cb48` and
+`run-20270101010052-agent-adoption-verificat-f6f3d649`. Use
+`./repotown studies verify RUN_ID --json` with those retained runs at the
+execution revision for deterministic replay. The seeds are distinct
+synthetic blocks, not workplace data; repeated horizon prefixes are not
+additional replications. Different cohort ages, unfinished work and
+right-censored defects limit the comparisons and do not establish
+stationarity, eventual safety or empirical validity.
+
 * Intake matches assigned author, domain, maintenance priority, unique region
   and day. Tasks have no dependencies or extra size variation at release.
   The same seeded skills, initial quality model, repository and CI apply.
