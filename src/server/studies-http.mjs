@@ -1457,6 +1457,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           decision: studyCard.decision,
           armSummaries: studyCard.armSummaries,
           comparisons: studyCard.comparisons,
+          limitationNotice: studyCard.limitationNotice,
         },
         studyCard,
       };
@@ -1529,6 +1530,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           ok: true,
           run: res.run,
           comparison: res.comparison,
+          limitationNotice: res.studyCard.limitationNotice,
         },
         studyCard: res.studyCard,
       };
@@ -1550,6 +1552,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           decision: res.decision,
           explanation: res.explanation,
           scopeNote: res.scopeNote,
+          limitationNotice: res.studyCard.limitationNotice,
         },
         studyCard: res.studyCard,
       };
