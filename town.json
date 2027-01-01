@@ -1,7 +1,26 @@
 {
-  "format": "repotown-city-save/2",
-  "version": 28,
-  "saved": "2026-12-31T03:33:24.582Z",
+  "version": 1,
+  "saved": "2027-01-01T03:39:21.861Z",
+  "format": "repotown-city-save/3",
+  "continuation": {
+    "schema": 1,
+    "model": "town/1",
+    "configuration": "d892ce51",
+    "clock": {
+      "unit": "frame",
+      "position": 348,
+      "time": 11.59999999999997,
+      "acc": 0.00274999999999867,
+      "stopped": false
+    },
+    "commands": 19,
+    "observations": 0,
+    "parent": null,
+    "intervention": null,
+    "randomPolicy": "preserve",
+    "migrations": [],
+    "id": "town/1:3e25b473"
+  },
   "data": {
     "name": "synthetic-71/bright-meadow-1",
     "host": false,
@@ -242,6 +261,18 @@
           {
             "time": "0:24",
             "text": "pm-1 opened this issue"
+          }
+        ]
+      },
+      {
+        "id": "issue-19",
+        "title": "Add rollback steps to the release checklist",
+        "state": "open",
+        "labels": [],
+        "timeline": [
+          {
+            "time": "0:38",
+            "text": "You opened this issue"
           }
         ]
       }
@@ -536,6 +567,10 @@
       {
         "time": "",
         "text": "Developers merged Test the accessibility (issue-7)"
+      },
+      {
+        "time": "",
+        "text": "You filed: Add rollback steps to the release checklist"
       }
     ],
     "debt": {
@@ -720,6 +755,11 @@
       "bz": -1,
       "slot": 0
     },
+    "issue-17": {
+      "bx": -2,
+      "bz": -1,
+      "slot": 2
+    },
     "issue-18": {
       "bx": -2,
       "bz": -1,
@@ -755,10 +795,10 @@
       "bz": -2,
       "slot": 0
     },
-    "issue-17": {
+    "issue-19": {
       "bx": -2,
       "bz": -1,
-      "slot": 2
+      "slot": 3
     }
   },
   "playbooks": {
@@ -787,19 +827,7 @@
             }
           ],
           "pending": [],
-          "reviews": [
-            {
-              "owner": "dev-1",
-              "source": "review",
-              "activity": "review",
-              "target": "issue-11-pr-13",
-              "urgency": "routine",
-              "seconds": 23400,
-              "created": 143941,
-              "relationship": "unrelated",
-              "status": "deferred"
-            }
-          ],
+          "reviews": [],
           "history": [
             {
               "time": 41400,
@@ -1000,11 +1028,11 @@
           },
           "until": 0,
           "totals": {
-            "duty": 57600,
+            "duty": 60048,
             "flow": 31571,
             "concentrating": 1434,
             "recovering": 883,
-            "blocked": 8400,
+            "blocked": 10200,
             "intervals": 3,
             "uninterrupted": 33888,
             "acquisitions": 3,
@@ -1134,11 +1162,11 @@
           "last": null,
           "until": 0,
           "totals": {
-            "duty": 57600,
+            "duty": 60048,
             "flow": 9307,
             "concentrating": 1374,
             "recovering": 0,
-            "blocked": 8400,
+            "blocked": 10200,
             "intervals": 2,
             "uninterrupted": 10681,
             "acquisitions": 2,
@@ -1197,36 +1225,8 @@
             }
           ],
           "pending": [],
-          "reviews": [
-            {
-              "owner": "dev-3",
-              "source": "review",
-              "activity": "review",
-              "target": "issue-11-pr-13",
-              "urgency": "routine",
-              "seconds": 23400,
-              "created": 143941,
-              "relationship": "unrelated",
-              "status": "deferred"
-            }
-          ],
+          "reviews": [],
           "history": [
-            {
-              "time": 46920,
-              "type": "focus",
-              "owner": "dev-3",
-              "target": "issue-4",
-              "state": "concentrating",
-              "level": 0
-            },
-            {
-              "time": 47858,
-              "type": "focus",
-              "state": "inFlow",
-              "target": "issue-4",
-              "owner": "dev-3",
-              "level": 0.7003288117085441
-            },
             {
               "time": 50040,
               "owner": "dev-3",
@@ -1392,6 +1392,34 @@
               "type": "interruption",
               "status": "accepted",
               "loss": 0
+            },
+            {
+              "time": 205200,
+              "owner": "dev-3",
+              "source": "meeting",
+              "activity": "standup",
+              "target": "town.standup/standup",
+              "urgency": "routine",
+              "seconds": 1800,
+              "created": 205200,
+              "relationship": "unrelated",
+              "type": "interruption",
+              "status": "accepted",
+              "loss": 0
+            },
+            {
+              "time": 207000,
+              "owner": "dev-3",
+              "source": "review",
+              "activity": "review",
+              "target": "issue-11-pr-13",
+              "urgency": "routine",
+              "seconds": 23400,
+              "created": 143941,
+              "relationship": "unrelated",
+              "type": "interruption",
+              "status": "accepted",
+              "loss": 0
             }
           ],
           "last": {
@@ -1410,11 +1438,11 @@
           },
           "until": 0,
           "totals": {
-            "duty": 57600,
+            "duty": 60048,
             "flow": 28286,
             "concentrating": 1570,
             "recovering": 924,
-            "blocked": 8400,
+            "blocked": 10200,
             "intervals": 3,
             "uninterrupted": 30780,
             "acquisitions": 3,
@@ -1425,7 +1453,7 @@
             "voluntary": 0,
             "lost": 0,
             "deferred": 6,
-            "wait": 68460,
+            "wait": 131519,
             "coded": 0,
             "reviews": 1,
             "reviewLatency": 84092,
@@ -1648,11 +1676,11 @@
           },
           "until": 0,
           "totals": {
-            "duty": 57600,
+            "duty": 60048,
             "flow": 26100,
             "concentrating": 612,
             "recovering": 696,
-            "blocked": 8400,
+            "blocked": 10200,
             "intervals": 6,
             "uninterrupted": 27408,
             "acquisitions": 6,
@@ -1860,7 +1888,7 @@
       "developerModel": false
     },
     "step": 144000000,
-    "now": 157536,
+    "now": 207648,
     "fraction": 0,
     "meeting": null,
     "reports": [
@@ -4152,13 +4180,149 @@
             "reason": "Implement the child issues"
           }
         ]
+      },
+      {
+        "type": "meeting",
+        "time": 205200,
+        "rule": "town.standup/standup",
+        "action": "standup"
+      },
+      {
+        "type": "suspended",
+        "time": 207000,
+        "owner": "dev-3",
+        "target": "issue-4",
+        "for": "issue-11-pr-13"
+      },
+      {
+        "type": "claimed",
+        "time": 207000,
+        "action": "review",
+        "target": "issue-11-pr-13",
+        "rule": "town.review/review",
+        "owner": "dev-3",
+        "pay": 3,
+        "parts": {
+          "base": 5,
+          "preference": -3,
+          "affinity": 0,
+          "relationship": 0,
+          "urgency": 2,
+          "risk": 0,
+          "switching": 0,
+          "rewardRate": 4.615384615384615
+        },
+        "score": 8.615384615384615,
+        "expectedMinutes": 390,
+        "head": "git:7",
+        "episode": 1,
+        "alternatives": [],
+        "rejected": [
+          {
+            "rule": "town.repair/repair",
+            "target": "issue-11-pr-13",
+            "reason": "No findings to repair"
+          },
+          {
+            "rule": "town.repair/repair",
+            "target": "issue-12-pr-15",
+            "reason": "Work slot occupied"
+          },
+          {
+            "rule": "town.repair/repair",
+            "target": "issue-2-pr-8",
+            "reason": "Work slot occupied"
+          }
+        ]
+      },
+      {
+        "type": "claimed",
+        "time": 207000,
+        "action": "delegate",
+        "target": "issue-19",
+        "rule": "town.delegate/delegate",
+        "owner": "dev-4",
+        "pay": 0,
+        "parts": {
+          "base": 7,
+          "preference": 0,
+          "affinity": 0,
+          "relationship": 0,
+          "urgency": 2,
+          "risk": 0,
+          "switching": 0,
+          "rewardRate": 0
+        },
+        "score": 9,
+        "expectedMinutes": 22,
+        "head": "",
+        "episode": 1,
+        "alternatives": [],
+        "rejected": [
+          {
+            "rule": "town.delegate/delegate",
+            "target": "issue-11",
+            "reason": "Already has a pull request"
+          },
+          {
+            "rule": "town.delegate/delegate",
+            "target": "issue-12",
+            "reason": "Already has a pull request"
+          },
+          {
+            "rule": "town.delegate/delegate",
+            "target": "issue-16",
+            "reason": "Implement the child issues"
+          }
+        ]
+      },
+      {
+        "type": "claimed",
+        "time": 207360,
+        "action": "createIssue",
+        "target": "branch",
+        "rule": "town.createIssue/createIssue",
+        "owner": "pm-1",
+        "pay": 0,
+        "parts": {
+          "base": 7,
+          "preference": 0,
+          "affinity": 0,
+          "relationship": 0,
+          "urgency": 2,
+          "risk": 0,
+          "switching": 0,
+          "rewardRate": 0
+        },
+        "score": 9,
+        "expectedMinutes": 157.9,
+        "head": "",
+        "episode": 1,
+        "alternatives": [],
+        "rejected": [
+          {
+            "rule": "town.closeEpic/closeEpic",
+            "target": "issue-11",
+            "reason": "Not an epic"
+          },
+          {
+            "rule": "town.closeEpic/closeEpic",
+            "target": "issue-12",
+            "reason": "Not an epic"
+          },
+          {
+            "rule": "town.closeEpic/closeEpic",
+            "target": "issue-16",
+            "reason": "Child issues still open"
+          }
+        ]
       }
     ],
     "payroll": {
       "period": 0,
       "issued": 200,
-      "available": 168,
-      "reserved": 18,
+      "available": 165,
+      "reserved": 21,
       "paid": 14,
       "expired": 0
     },
@@ -4209,9 +4373,9 @@
       "issueLeadSeconds": 195752,
       "featuresShipped": 0,
       "flowSeconds": 95264,
-      "steeringSeconds": 10080,
-      "meetingSeconds": 36000,
-      "travelSeconds": 38711,
+      "steeringSeconds": 10320,
+      "meetingSeconds": 43200,
+      "travelSeconds": 39767,
       "reviews": 4,
       "repairs": 1,
       "submissions": 6,
@@ -4434,26 +4598,26 @@
           ],
           "currentBlockers": [
             "awaiting-revision",
-            "unavailable-reviewer"
+            "competing-assignment"
           ],
           "primaryBlocker": "awaiting-revision",
           "blockerSeconds": {
             "unavailable-reviewer": 61140,
             "competing-assignment": 2100,
-            "awaiting-revision": 12348
+            "awaiting-revision": 62460
           },
           "onShiftBlockerSeconds": {
             "unavailable-reviewer": 7740,
             "competing-assignment": 2100,
-            "awaiting-revision": 6612
+            "awaiting-revision": 9060
           },
           "obligationBlockerSeconds": {
             "unavailable-reviewer": 61140,
             "competing-assignment": 2100,
-            "awaiting-revision": 12348
+            "awaiting-revision": 62460
           },
-          "waitingSeconds": 75588,
-          "obligationWaitingSeconds": 75588,
+          "waitingSeconds": 125700,
+          "obligationWaitingSeconds": 125700,
           "activeInspectionSeconds": 25200,
           "serviceOccupationSeconds": 31908,
           "effortSeconds": 25200,
@@ -4677,26 +4841,24 @@
             "competing-assignment",
             "unavailable-reviewer"
           ],
-          "currentBlockers": [
-            "unavailable-reviewer"
-          ],
-          "primaryBlocker": "unavailable-reviewer",
+          "currentBlockers": [],
+          "primaryBlocker": null,
           "blockerSeconds": {
-            "competing-assignment": 16428,
-            "unavailable-reviewer": 9936
+            "competing-assignment": 16668,
+            "unavailable-reviewer": 59400
           },
           "onShiftBlockerSeconds": {
-            "competing-assignment": 16428,
-            "unavailable-reviewer": 4200
+            "competing-assignment": 16668,
+            "unavailable-reviewer": 6000
           },
           "obligationBlockerSeconds": {
-            "competing-assignment": 16428,
-            "unavailable-reviewer": 9936
+            "competing-assignment": 16668,
+            "unavailable-reviewer": 59400
           },
-          "waitingSeconds": 26364,
-          "obligationWaitingSeconds": 26364,
+          "waitingSeconds": 76068,
+          "obligationWaitingSeconds": 76068,
           "activeInspectionSeconds": 0,
-          "serviceOccupationSeconds": 2412,
+          "serviceOccupationSeconds": 2820,
           "effortSeconds": 0,
           "residenceSeconds": 0,
           "firstReviewAt": null,
@@ -4742,18 +4904,18 @@
           ],
           "primaryBlocker": "competing-assignment",
           "blockerSeconds": {
-            "competing-assignment": 24937,
+            "competing-assignment": 75049,
             "unavailable-reviewer": 1320
           },
           "onShiftBlockerSeconds": {
-            "competing-assignment": 20521
+            "competing-assignment": 22969
           },
           "obligationBlockerSeconds": {
-            "competing-assignment": 24937,
+            "competing-assignment": 75049,
             "unavailable-reviewer": 1320
           },
-          "waitingSeconds": 26257,
-          "obligationWaitingSeconds": 26257,
+          "waitingSeconds": 76369,
+          "obligationWaitingSeconds": 76369,
           "activeInspectionSeconds": 0,
           "serviceOccupationSeconds": 2099,
           "effortSeconds": 0,
@@ -4796,26 +4958,24 @@
             "competing-assignment",
             "unavailable-reviewer"
           ],
-          "currentBlockers": [
-            "unavailable-reviewer"
-          ],
-          "primaryBlocker": "unavailable-reviewer",
+          "currentBlockers": [],
+          "primaryBlocker": null,
           "blockerSeconds": {
             "competing-assignment": 3659,
-            "unavailable-reviewer": 9936
+            "unavailable-reviewer": 59400
           },
           "onShiftBlockerSeconds": {
             "competing-assignment": 3659,
-            "unavailable-reviewer": 4200
+            "unavailable-reviewer": 6000
           },
           "obligationBlockerSeconds": {
             "competing-assignment": 3659,
-            "unavailable-reviewer": 9936
+            "unavailable-reviewer": 59400
           },
-          "waitingSeconds": 13595,
-          "obligationWaitingSeconds": 13595,
+          "waitingSeconds": 63059,
+          "obligationWaitingSeconds": 63059,
           "activeInspectionSeconds": 0,
-          "serviceOccupationSeconds": 0,
+          "serviceOccupationSeconds": 648,
           "effortSeconds": 0,
           "residenceSeconds": 0,
           "firstReviewAt": null,
@@ -4825,7 +4985,7 @@
             "revisionReadyAt": 143941,
             "firstEligibleCandidateAt": 143941,
             "firstOfferAt": 143941,
-            "assignedAt": null,
+            "assignedAt": 207000,
             "inspectionStartedAt": null,
             "interruptedAt": null,
             "resumedAt": null,
@@ -5093,23 +5253,23 @@
       "droppedIntervals": 0,
       "intervals": [],
       "lastBlockers": {
-        "dev-3": "Review deferred by focus policy",
-        "pm-1": "Child issues still open",
         "dev-1": "Busy",
+        "dev-2": "Steering an agent",
+        "dev-3": "Busy",
         "dev-4": "Already has a pull request",
-        "dev-2": "Busy"
+        "pm-1": "Busy"
       },
       "actors": {
         "dev-1": {
           "actorId": "dev-1",
-          "scheduledSeconds": 57600,
-          "occupiedSeconds": 57300,
+          "scheduledSeconds": 60048,
+          "occupiedSeconds": 59748,
           "blockedSeconds": 300,
           "idleSeconds": 0,
           "idleWithActiveSessionsSeconds": 0,
           "portfolioLeasedSeconds": 0,
           "productiveSeconds": 30611,
-          "learningSeconds": 45617,
+          "learningSeconds": 48065,
           "cognitiveSeconds": 31571,
           "cancelledProductiveSeconds": 0,
           "cancelledJobs": 0,
@@ -5122,10 +5282,10 @@
             "inspection": 10800,
             "testing": 900,
             "diagnosis": 0,
-            "repair": 2412,
+            "repair": 3060,
             "production": 0,
             "organizational-work": 0,
-            "meetings": 8400,
+            "meetings": 10200,
             "travel": 10800,
             "context-reconstruction": 883
           },
@@ -5135,14 +5295,14 @@
         },
         "dev-2": {
           "actorId": "dev-2",
-          "scheduledSeconds": 57600,
-          "occupiedSeconds": 42420,
+          "scheduledSeconds": 60048,
+          "occupiedSeconds": 44868,
           "blockedSeconds": 7680,
           "idleSeconds": 7500,
           "idleWithActiveSessionsSeconds": 7500,
           "portfolioLeasedSeconds": 0,
           "productiveSeconds": 7325,
-          "learningSeconds": 30421,
+          "learningSeconds": 32221,
           "cognitiveSeconds": 17947,
           "cancelledProductiveSeconds": 0,
           "cancelledJobs": 0,
@@ -5158,8 +5318,8 @@
             "repair": 2933,
             "production": 0,
             "organizational-work": 0,
-            "meetings": 8400,
-            "travel": 11999,
+            "meetings": 10200,
+            "travel": 12647,
             "context-reconstruction": 0
           },
           "blockedByReason": {
@@ -5170,14 +5330,14 @@
         },
         "dev-3": {
           "actorId": "dev-3",
-          "scheduledSeconds": 57600,
-          "occupiedSeconds": 51780,
+          "scheduledSeconds": 60048,
+          "occupiedSeconds": 54228,
           "blockedSeconds": 5820,
           "idleSeconds": 0,
           "idleWithActiveSessionsSeconds": 0,
           "portfolioLeasedSeconds": 0,
           "productiveSeconds": 27326,
-          "learningSeconds": 40056,
+          "learningSeconds": 42504,
           "cognitiveSeconds": 28286,
           "cancelledProductiveSeconds": 0,
           "cancelledJobs": 0,
@@ -5186,14 +5346,14 @@
             "specification": 0,
             "delegation": 0,
             "supervision": 0,
-            "review-preparation": 1532,
+            "review-preparation": 2180,
             "inspection": 7200,
             "testing": 900,
             "diagnosis": 0,
             "repair": 0,
             "production": 0,
             "organizational-work": 0,
-            "meetings": 8400,
+            "meetings": 10200,
             "travel": 10800,
             "context-reconstruction": 924
           },
@@ -5205,21 +5365,21 @@
         },
         "dev-4": {
           "actorId": "dev-4",
-          "scheduledSeconds": 57600,
-          "occupiedSeconds": 44160,
+          "scheduledSeconds": 60048,
+          "occupiedSeconds": 46608,
           "blockedSeconds": 13440,
           "idleSeconds": 0,
           "idleWithActiveSessionsSeconds": 0,
           "portfolioLeasedSeconds": 0,
           "productiveSeconds": 25200,
-          "learningSeconds": 38352,
-          "cognitiveSeconds": 27540,
+          "learningSeconds": 40392,
+          "cognitiveSeconds": 27780,
           "cancelledProductiveSeconds": 0,
           "cancelledJobs": 0,
           "byActivity": {
             "implementation": 0,
             "specification": 0,
-            "delegation": 480,
+            "delegation": 720,
             "supervision": 960,
             "review-preparation": 2412,
             "inspection": 25200,
@@ -5228,8 +5388,8 @@
             "repair": 0,
             "production": 0,
             "organizational-work": 0,
-            "meetings": 8400,
-            "travel": 5112,
+            "meetings": 10200,
+            "travel": 5520,
             "context-reconstruction": 696
           },
           "blockedByReason": {
@@ -5241,31 +5401,31 @@
         }
       },
       "totals": {
-        "scheduledSeconds": 230400,
-        "occupiedSeconds": 195660,
+        "scheduledSeconds": 240192,
+        "occupiedSeconds": 205452,
         "blockedSeconds": 27240,
         "idleSeconds": 7500,
         "idleWithActiveSessionsSeconds": 7500,
         "portfolioLeasedSeconds": 0,
         "productiveSeconds": 90462,
-        "learningSeconds": 154446,
-        "cognitiveSeconds": 105344,
+        "learningSeconds": 163182,
+        "cognitiveSeconds": 105584,
         "cancelledProductiveSeconds": 0,
         "cancelledJobs": 0,
         "byActivity": {
           "implementation": 43689,
           "specification": 0,
-          "delegation": 5160,
+          "delegation": 5400,
           "supervision": 4920,
-          "review-preparation": 7732,
+          "review-preparation": 8380,
           "inspection": 50400,
           "testing": 3600,
           "diagnosis": 0,
-          "repair": 5345,
+          "repair": 5993,
           "production": 0,
           "organizational-work": 0,
-          "meetings": 33600,
-          "travel": 38711,
+          "meetings": 40800,
+          "travel": 39767,
           "context-reconstruction": 2503
         },
         "blockedByReason": {
@@ -5361,7 +5521,7 @@
         "repairFraction": 0
       }
     ],
-    "capacitySeconds": 230400,
+    "capacitySeconds": 240192,
     "community": {
       "next": {
         "issue": null,
@@ -5819,8 +5979,8 @@
     "waiting": [],
     "nextChoice": null,
     "work": {
-      "serial": 18,
-      "timeline": 869,
+      "serial": 19,
+      "timeline": 1217,
       "active": [
         {
           "id": "issue-2-pr-8"
@@ -5883,13 +6043,13 @@
               }
             ]
           },
-          "now": 157536,
+          "now": 207648,
           "serial": 0,
-          "sequence": 20,
+          "sequence": 21,
           "replica": 8,
           "last": null,
           "totals": {
-            "events": 20,
+            "events": 21,
             "runs": 0,
             "jobs": 0,
             "completed": 0,
@@ -5902,7 +6062,7 @@
             "infrastructure": 0,
             "inference": 0,
             "billable": 0,
-            "capacity": 1001088,
+            "capacity": 1401984,
             "offline": 0,
             "hits": 0,
             "misses": 0,
@@ -6049,6 +6209,13 @@
               "event": "event:20",
               "repository": "synthetic-71/bright-meadow-1",
               "trigger": "pull_request_review"
+            },
+            {
+              "at": 200304,
+              "type": "trigger",
+              "event": "event:21",
+              "repository": "synthetic-71/bright-meadow-1",
+              "trigger": "issues"
             }
           ],
           "runs": [],
@@ -6151,7 +6318,7 @@
           "allocation": [],
           "service": [],
           "supply": {
-            "occupied": 1001088,
+            "occupied": 1401984,
             "cpu": 0,
             "memory": 0,
             "gpu": 0
@@ -6159,7 +6326,7 @@
           "online": [
             [
               "town",
-              1001088
+              1401984
             ]
           ],
           "cache": [],
@@ -6198,7 +6365,7 @@
         "runs": 0,
         "failures": 0,
         "month": 0,
-        "day": 1,
+        "day": 2,
         "broken": false,
         "stalledDays": 0,
         "lastStall": -1,
@@ -6221,11 +6388,11 @@
       "closures": [
         [
           "issue-1",
-          15.066666666666421
+          3.466666666666452
         ],
         [
           "issue-7",
-          15.866666666666461
+          4.266666666666492
         ]
       ]
     },
@@ -7884,42 +8051,38 @@
       [
         "dev-2",
         {
-          "x": 0.7673019572565103,
-          "z": 3.6180375299322822,
-          "dx": 0,
-          "dz": 1,
+          "x": -0.7957168323522034,
+          "z": 2.1404202662730656,
+          "dx": -1,
+          "dz": -1,
           "lot": null,
           "seated": null,
           "walk": {
             "path": [
               {
-                "x": 0.7673019572565103,
-                "z": 3.6180375299322822
+                "x": -0.2878679656440357,
+                "z": 3.6838477631085023
               },
               {
-                "x": 0.7673019572565103,
-                "z": 3.5
+                "x": -1.5,
+                "z": 0
               },
               {
-                "x": 1.5,
-                "z": 3.5
-              },
-              {
-                "x": 1.5,
-                "z": 1.5
+                "x": -1.5,
+                "z": -1.5
               },
               {
                 "x": -4.5,
-                "z": 1.5
+                "z": -1.5
               },
               {
                 "x": -4.5,
-                "z": -6.5
+                "z": -3.5
               }
             ],
-            "length": 16.850735572675774,
-            "d": 0,
-            "target": "issue-12-pr-15",
+            "length": 11.395979797464467,
+            "d": 2.051276363543604,
+            "target": "issue-18",
             "sit": false,
             "job": {}
           }
@@ -7940,41 +8103,33 @@
       [
         "dev-4",
         {
-          "x": 0.20369349782145874,
-          "z": 3.54067296091046,
+          "x": -1.5,
+          "z": 3.109426448421582,
           "dx": 0,
-          "dz": 1,
+          "dz": -1,
           "lot": null,
           "seated": null,
           "walk": {
             "path": [
               {
-                "x": 0.20369349782145874,
-                "z": 3.54067296091046
+                "x": -0.7121320343559643,
+                "z": 3.3161522368914977
               },
               {
-                "x": 0.20369349782145874,
+                "x": -0.7121320343559643,
                 "z": 3.5
-              },
-              {
-                "x": 1.5,
-                "z": 3.5
-              },
-              {
-                "x": 1.5,
-                "z": 1.5
               },
               {
                 "x": -1.5,
-                "z": 1.5
+                "z": 3.5
               },
               {
                 "x": -1.5,
                 "z": -2.5
               }
             ],
-            "length": 10.336979463089001,
-            "d": 0,
+            "length": 6.971715728752538,
+            "d": 1.3622892803309559,
             "target": "issue-6-pr-14",
             "sit": false,
             "job": {}
@@ -8265,7 +8420,7 @@
             "reviewSeconds": 25200,
             "humanSeconds": 0,
             "agentSeconds": 0,
-            "preparationSeconds": 2412,
+            "preparationSeconds": 3060,
             "verificationSeconds": 0,
             "activeMinutes": 0,
             "completedUnits": 0,
@@ -8729,6 +8884,33 @@
           "conflicts": 0,
           "extra": 0
         }
+      ],
+      [
+        "issue-19",
+        {
+          "id": "issue-19",
+          "kind": "issue",
+          "key": "[\"synthetic-71/bright-meadow-1\",\"issue-19\",1,\"\"]",
+          "episode": 1,
+          "head": "",
+          "opened": 200304,
+          "domain": "ui",
+          "priority": "maintenance",
+          "regions": [
+            "9"
+          ],
+          "specification": null,
+          "author": null,
+          "sponsor": null,
+          "contributors": [],
+          "required": 1,
+          "votes": [],
+          "reviewers": [],
+          "bugs": [],
+          "revision": 0,
+          "conflicts": 0,
+          "extra": 0
+        }
       ]
     ],
     "epochs": [
@@ -8806,6 +8988,10 @@
       ],
       [
         "issue-18",
+        1
+      ],
+      [
+        "issue-19",
         1
       ]
     ],
@@ -8996,7 +9182,8 @@
           ],
           "changedLines": 0,
           "retry": false,
-          "returning": 0
+          "returning": 0,
+          "parked": true
         }
       ],
       [
@@ -9090,7 +9277,7 @@
           "phase": "ask",
           "ready": 148920,
           "productiveSeconds": 3600,
-          "left": 0,
+          "left": 2952,
           "effort": 3600,
           "after": 0,
           "localChecks": "test",
@@ -9156,7 +9343,7 @@
           "changedLines": 0,
           "retry": false,
           "response": {
-            "phase": "preparing"
+            "phase": "traveling"
           }
         }
       ],
@@ -9186,7 +9373,7 @@
           "phase": "preparing",
           "ready": 145188,
           "productiveSeconds": 0,
-          "left": 27288,
+          "left": 26640,
           "effort": 200,
           "after": 900,
           "localChecks": "both",
@@ -9273,7 +9460,7 @@
           "phase": "traveling",
           "ready": 145188,
           "productiveSeconds": 0,
-          "left": 2088,
+          "left": 1680,
           "effort": 25200,
           "after": 900,
           "localChecks": null,
@@ -9407,13 +9594,214 @@
             "phase": "preparing"
           }
         }
+      ],
+      [
+        "pull:issue-11-pr-13",
+        {
+          "owner": "dev-3",
+          "target": "issue-11-pr-13",
+          "action": "review",
+          "rule": "town.review/review",
+          "key": [
+            71,
+            "dev-3",
+            "pull:issue-11-pr-13",
+            1,
+            "git:7",
+            "synthetic-71/bright-meadow-1"
+          ],
+          "strategy": null,
+          "seat": "pull:issue-11-pr-13",
+          "pay": 3,
+          "period": 0,
+          "broadcast": {
+            "to": [
+              "pm-1"
+            ],
+            "expires": 214200
+          },
+          "score": 8.615384615384615,
+          "cooldown": 0,
+          "head": "git:7",
+          "domain": "ui",
+          "phase": "preparing",
+          "ready": 207000,
+          "productiveSeconds": 0,
+          "left": 252,
+          "effort": 7200,
+          "after": 900,
+          "localChecks": null,
+          "units": 720000,
+          "focus": [
+            {
+              "when": "suspended",
+              "do": "resume"
+            },
+            {
+              "when": "always",
+              "do": "concentrate"
+            },
+            {
+              "when": "inFlow",
+              "do": "checkpoint"
+            },
+            {
+              "when": "urgent",
+              "do": "accept"
+            },
+            {
+              "when": "related",
+              "do": "accept"
+            },
+            {
+              "when": "boundary",
+              "do": "accept"
+            },
+            {
+              "when": "always",
+              "do": "defer"
+            }
+          ],
+          "task": "[\"[\\\"synthetic-71/bright-meadow-1\\\",\\\"issue-11-pr-13\\\",1,\\\"git:4\\\"]\",\"git:7\",\"review\"]",
+          "outcome": null,
+          "claimedAt": 207000
+        }
+      ],
+      [
+        "issue:issue-19",
+        {
+          "owner": "dev-4",
+          "target": "issue-19",
+          "action": "delegate",
+          "rule": "town.delegate/delegate",
+          "key": [
+            71,
+            "dev-4",
+            "issue:issue-19",
+            1,
+            "",
+            "synthetic-71/bright-meadow-1"
+          ],
+          "strategy": "standard",
+          "seat": "issue:issue-19",
+          "pay": 0,
+          "period": 0,
+          "broadcast": {
+            "to": [
+              "dev-2"
+            ],
+            "expires": 214200
+          },
+          "score": 9,
+          "cooldown": 0,
+          "head": "",
+          "domain": "ui",
+          "phase": "edit",
+          "ready": 207240,
+          "productiveSeconds": 348,
+          "left": 3252,
+          "effort": 3600,
+          "after": 0,
+          "localChecks": "test",
+          "units": 0,
+          "focus": [
+            {
+              "when": "suspended",
+              "do": "resume"
+            },
+            {
+              "when": "always",
+              "do": "concentrate"
+            },
+            {
+              "when": "inFlow",
+              "do": "checkpoint"
+            },
+            {
+              "when": "urgent",
+              "do": "accept"
+            },
+            {
+              "when": "related",
+              "do": "accept"
+            },
+            {
+              "when": "boundary",
+              "do": "accept"
+            },
+            {
+              "when": "always",
+              "do": "defer"
+            }
+          ],
+          "outcome": null,
+          "clarify": false,
+          "regions": [
+            "9"
+          ],
+          "debtPlan": {
+            "domain": "ui",
+            "regions": [
+              "9"
+            ],
+            "changes": [
+              3
+            ],
+            "charges": [
+              0
+            ],
+            "extra": 0,
+            "minutes": 60
+          },
+          "gitBase": "push:2",
+          "files": [
+            {
+              "path": "ui:9",
+              "build": true,
+              "test": true,
+              "use": true
+            }
+          ],
+          "changedLines": 0,
+          "retry": false
+        }
+      ],
+      [
+        "issue:branch",
+        {
+          "owner": "pm-1",
+          "target": "branch",
+          "action": "createIssue",
+          "rule": "town.createIssue/createIssue",
+          "key": [
+            71,
+            "pm-1",
+            "issue:branch",
+            1,
+            "",
+            "synthetic-71/bright-meadow-1"
+          ],
+          "strategy": null,
+          "seat": "issue:branch",
+          "pay": 0,
+          "period": 0,
+          "score": 9,
+          "cooldown": 1440,
+          "head": "",
+          "domain": "ui",
+          "phase": "preparing",
+          "ready": 207360,
+          "productiveSeconds": 0,
+          "left": 612,
+          "effort": 7200,
+          "after": 900,
+          "localChecks": null,
+          "units": 720000,
+          "outcome": null
+        }
       ]
     ],
     "cooldowns": [
-      [
-        "[\"town.createIssue/createIssue\",\"branch\"]",
-        207360
-      ],
       [
         "[\"town.createEpic/createEpic\",\"branch\"]",
         226020
@@ -9493,5 +9881,595 @@
         }
       ]
     ]
+  },
+  "execution": {
+    "streams": {
+      "npc": 1579907090
+    },
+    "residents": [
+      {
+        "actor": {
+          "id": "dev-1",
+          "script": "idle",
+          "x": -1.5,
+          "z": -3.5,
+          "px": -1.5,
+          "pz": -3.5,
+          "dx": 0,
+          "dz": -1,
+          "lot": "issue-3",
+          "seated": null,
+          "target": null,
+          "walking": false,
+          "speech": null,
+          "error": null,
+          "memory": {}
+        },
+        "program": {},
+        "walk": null,
+        "running": false,
+        "stopped": false,
+        "wait": null
+      },
+      {
+        "actor": {
+          "id": "dev-2",
+          "script": "idle",
+          "x": -0.7957168323522034,
+          "z": 2.1404202662730656,
+          "px": -0.6828615286392772,
+          "pz": 2.483404154458718,
+          "dx": -1,
+          "dz": -1,
+          "lot": null,
+          "seated": null,
+          "target": "issue-18",
+          "walking": true,
+          "speech": null,
+          "error": null,
+          "memory": {}
+        },
+        "program": {},
+        "walk": {
+          "path": [
+            {
+              "x": -0.2878679656440357,
+              "z": 3.6838477631085023
+            },
+            {
+              "x": -1.5,
+              "z": 0
+            },
+            {
+              "x": -1.5,
+              "z": -1.5
+            },
+            {
+              "x": -4.5,
+              "z": -1.5
+            },
+            {
+              "x": -4.5,
+              "z": -3.5
+            }
+          ],
+          "length": 11.395979797464467,
+          "d": 2.051276363543604,
+          "target": "issue-18",
+          "sit": false,
+          "job": {}
+        },
+        "running": false,
+        "stopped": false,
+        "wait": null
+      },
+      {
+        "actor": {
+          "id": "dev-3",
+          "script": "idle",
+          "x": 1.5,
+          "z": -2.5,
+          "px": 1.5,
+          "pz": -2.5,
+          "dx": 0,
+          "dz": -1,
+          "lot": "issue-4",
+          "seated": null,
+          "target": null,
+          "walking": false,
+          "speech": {
+            "text": "I'll review PR #issue-11-pr-13.",
+            "until": 13.933333333333303
+          },
+          "error": null,
+          "memory": {}
+        },
+        "program": {},
+        "walk": null,
+        "running": false,
+        "stopped": false,
+        "wait": null
+      },
+      {
+        "actor": {
+          "id": "dev-4",
+          "script": "idle",
+          "x": -1.5,
+          "z": 3.109426448421582,
+          "px": -1.4097655702851393,
+          "pz": 3.5,
+          "dx": 0,
+          "dz": -1,
+          "lot": null,
+          "seated": null,
+          "target": "issue-6-pr-14",
+          "walking": true,
+          "speech": {
+            "text": "I'll delegate issue #issue-19.",
+            "until": 13.933333333333303
+          },
+          "error": null,
+          "memory": {}
+        },
+        "program": {},
+        "walk": {
+          "path": [
+            {
+              "x": -0.7121320343559643,
+              "z": 3.3161522368914977
+            },
+            {
+              "x": -0.7121320343559643,
+              "z": 3.5
+            },
+            {
+              "x": -1.5,
+              "z": 3.5
+            },
+            {
+              "x": -1.5,
+              "z": -2.5
+            }
+          ],
+          "length": 6.971715728752538,
+          "d": 1.3622892803309559,
+          "target": "issue-6-pr-14",
+          "sit": false,
+          "job": {}
+        },
+        "running": false,
+        "stopped": false,
+        "wait": null
+      },
+      {
+        "actor": {
+          "id": "pm-1",
+          "script": "idle",
+          "x": 1.5,
+          "z": 0,
+          "px": 1.5,
+          "pz": 0,
+          "dx": 0,
+          "dz": -1,
+          "lot": "branch",
+          "seated": null,
+          "target": null,
+          "walking": false,
+          "speech": null,
+          "error": null,
+          "memory": {}
+        },
+        "program": {},
+        "walk": null,
+        "running": false,
+        "stopped": false,
+        "wait": null
+      }
+    ],
+    "queue": [],
+    "startMinute": 0,
+    "nextResident": 1,
+    "courier": 0,
+    "workflowRunId": 0,
+    "workflowRuns": [],
+    "version": 1,
+    "weatherOverride": null,
+    "expires": [
+      [
+        "issue-1",
+        15.066666666666421
+      ],
+      [
+        "issue-7",
+        15.866666666666461
+      ]
+    ],
+    "planetariums": [],
+    "runner": {
+      "sessions": [],
+      "owned": [
+        [
+          "issue-2-pr-8",
+          {
+            "kind": "pull",
+            "raw": {
+              "id": "issue-2-pr-8",
+              "title": "Fix the database for notifications",
+              "state": "open",
+              "size": 40,
+              "review": "changes",
+              "author": "copilot",
+              "closes": "issue-2",
+              "branch": "work/issue-2",
+              "base": "main",
+              "body": "**I'm working on this issue.**",
+              "work": {
+                "domain": "db",
+                "priority": "maintenance",
+                "regions": [
+                  "notifications"
+                ],
+                "files": [
+                  {
+                    "path": "db:notifications",
+                    "build": true,
+                    "test": true,
+                    "use": true
+                  }
+                ],
+                "head": "git:1",
+                "sponsor": "dev-2",
+                "strategy": "standard"
+              }
+            }
+          }
+        ],
+        [
+          "issue-1-pr-9",
+          {
+            "kind": "pull",
+            "raw": {
+              "id": "issue-1-pr-9",
+              "title": "Test the interface for reports",
+              "state": "merged",
+              "size": 40,
+              "review": "approved",
+              "author": "copilot",
+              "closes": "issue-1",
+              "branch": "work/issue-1",
+              "base": "main",
+              "body": "**I'm working on this issue.**",
+              "work": {
+                "domain": "ui",
+                "priority": "ux",
+                "regions": [
+                  "reports"
+                ],
+                "files": [
+                  {
+                    "path": "ui:reports",
+                    "build": true,
+                    "test": true,
+                    "use": true
+                  }
+                ],
+                "head": "git:2",
+                "sponsor": "dev-2",
+                "strategy": "standard"
+              },
+              "timeline": [
+                {
+                  "time": "0:24",
+                  "text": "Developers merged this pull request"
+                }
+              ]
+            }
+          }
+        ],
+        [
+          "issue-7-pr-10",
+          {
+            "kind": "pull",
+            "raw": {
+              "id": "issue-7-pr-10",
+              "title": "Test the accessibility (issue-7)",
+              "state": "merged",
+              "size": 40,
+              "review": "approved",
+              "author": "copilot",
+              "closes": "issue-7",
+              "branch": "work/issue-7",
+              "base": "main",
+              "body": "**I'm working on this issue.**",
+              "work": {
+                "domain": "a11y",
+                "priority": "maintenance",
+                "regions": [
+                  "11"
+                ],
+                "files": [
+                  {
+                    "path": "a11y:11",
+                    "build": true,
+                    "test": true,
+                    "use": false
+                  }
+                ],
+                "head": "git:3",
+                "sponsor": "dev-2",
+                "strategy": "standard"
+              },
+              "timeline": [
+                {
+                  "time": "0:24",
+                  "text": "Developers merged this pull request"
+                }
+              ]
+            }
+          }
+        ],
+        [
+          "issue-11-pr-13",
+          {
+            "kind": "pull",
+            "raw": {
+              "id": "issue-11-pr-13",
+              "title": "Document the release checklist for notificationsList the steps for shipping notification fixes, then check CI before release.",
+              "state": "open",
+              "size": 41,
+              "review": "pending",
+              "author": "copilot",
+              "closes": "issue-11",
+              "branch": "work/issue-11",
+              "base": "main",
+              "body": "**I'm working on this issue.**",
+              "work": {
+                "domain": "ui",
+                "priority": "maintenance",
+                "regions": [
+                  "3"
+                ],
+                "files": [
+                  {
+                    "path": "ui:3",
+                    "build": true,
+                    "test": true,
+                    "use": true
+                  }
+                ],
+                "head": "git:7",
+                "sponsor": "dev-4",
+                "strategy": "standard"
+              }
+            }
+          }
+        ],
+        [
+          "issue-6-pr-14",
+          {
+            "kind": "pull",
+            "raw": {
+              "id": "issue-6-pr-14",
+              "title": "Improve the accessibility (issue-6)",
+              "state": "open",
+              "size": 40,
+              "author": "copilot",
+              "closes": "issue-6",
+              "branch": "work/issue-6",
+              "base": "main",
+              "body": "**I'm working on this issue.**",
+              "work": {
+                "domain": "a11y",
+                "priority": "maintenance",
+                "regions": [
+                  "5"
+                ],
+                "files": [
+                  {
+                    "path": "a11y:5",
+                    "build": true,
+                    "test": true,
+                    "use": true
+                  }
+                ],
+                "head": "git:5",
+                "sponsor": "dev-2",
+                "strategy": "standard"
+              }
+            }
+          }
+        ],
+        [
+          "issue-12-pr-15",
+          {
+            "kind": "pull",
+            "raw": {
+              "id": "issue-12-pr-15",
+              "title": "Improve the accessibility (issue-12)",
+              "state": "open",
+              "size": 40,
+              "author": "copilot",
+              "closes": "issue-12",
+              "branch": "work/issue-12",
+              "base": "main",
+              "body": "**I'm working on this issue.**",
+              "work": {
+                "domain": "a11y",
+                "priority": "maintenance",
+                "regions": [
+                  "6"
+                ],
+                "files": [
+                  {
+                    "path": "a11y:6",
+                    "build": true,
+                    "test": true,
+                    "use": true
+                  }
+                ],
+                "head": "git:6",
+                "sponsor": "dev-4",
+                "strategy": "standard"
+              }
+            }
+          }
+        ],
+        [
+          "issue-19",
+          {
+            "kind": "issue",
+            "raw": {
+              "id": "issue-19",
+              "title": "Add rollback steps to the release checklist",
+              "body": "",
+              "state": "open",
+              "labels": [],
+              "timeline": [
+                {
+                  "time": "0:38",
+                  "text": "You opened this issue"
+                }
+              ]
+            }
+          }
+        ]
+      ],
+      "overrides": [],
+      "stargazers": [],
+      "managedDocks": [],
+      "graph": {
+        "runs": 0,
+        "traits": [
+          {
+            "from": "issue-6",
+            "to": "issue-5",
+            "trait": "parent",
+            "count": 1
+          },
+          {
+            "from": "issue-7",
+            "to": "issue-5",
+            "trait": "parent",
+            "count": 1
+          },
+          {
+            "from": "issue-17",
+            "to": "issue-16",
+            "trait": "parent",
+            "count": 1
+          },
+          {
+            "from": "issue-18",
+            "to": "issue-16",
+            "trait": "parent",
+            "count": 1
+          },
+          {
+            "from": "issue-2-pr-8",
+            "to": "issue-2",
+            "trait": "closes",
+            "count": 1
+          },
+          {
+            "from": "issue-1-pr-9",
+            "to": "issue-1",
+            "trait": "closes",
+            "count": 1
+          },
+          {
+            "from": "issue-7-pr-10",
+            "to": "issue-7",
+            "trait": "closes",
+            "count": 1
+          },
+          {
+            "from": "issue-11-pr-13",
+            "to": "issue-11",
+            "trait": "closes",
+            "count": 1
+          },
+          {
+            "from": "issue-6-pr-14",
+            "to": "issue-6",
+            "trait": "closes",
+            "count": 1
+          },
+          {
+            "from": "issue-12-pr-15",
+            "to": "issue-12",
+            "trait": "closes",
+            "count": 1
+          }
+        ],
+        "episodes": [
+          [
+            {
+              "from": "issue-6",
+              "to": "issue-5",
+              "trait": "parent"
+            },
+            {
+              "from": "issue-6-pr-14",
+              "to": "issue-6",
+              "trait": "closes"
+            },
+            {
+              "from": "issue-7",
+              "to": "issue-5",
+              "trait": "parent"
+            },
+            {
+              "from": "issue-7-pr-10",
+              "to": "issue-7",
+              "trait": "closes"
+            }
+          ],
+          [
+            {
+              "from": "issue-17",
+              "to": "issue-16",
+              "trait": "parent"
+            },
+            {
+              "from": "issue-18",
+              "to": "issue-16",
+              "trait": "parent"
+            }
+          ],
+          [
+            {
+              "from": "issue-2-pr-8",
+              "to": "issue-2",
+              "trait": "closes"
+            }
+          ],
+          [
+            {
+              "from": "issue-1-pr-9",
+              "to": "issue-1",
+              "trait": "closes"
+            }
+          ],
+          [
+            {
+              "from": "issue-11-pr-13",
+              "to": "issue-11",
+              "trait": "closes"
+            }
+          ],
+          [
+            {
+              "from": "issue-12-pr-15",
+              "to": "issue-12",
+              "trait": "closes"
+            }
+          ]
+        ]
+      },
+      "nextSample": 10.899999999999975,
+      "dirty": false,
+      "clockOnly": true
+    },
+    "errors": []
   }
 }
