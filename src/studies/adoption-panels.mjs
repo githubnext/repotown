@@ -63,5 +63,13 @@ export function adoptionPanels(repoRoot) {
     add(`policy-${index}`, Object.fromEntries(Object.entries(spec.arms).map(([arm, config]) =>
       [arm, { ...config, testingMode: "natural" }])));
   }
+  specs.transfer = { id: "adoption-g2-v1-transfer", template: "cross-model-convergence", measurementVersion: 1, seeds,
+    arms: Object.fromEntries([..."ABCD"].map((arm, mask) => [arm, { mask }])) };
+  // Recover the original A/B denominators, not a new version of the nine-contrast family.
+  for (const arm of ["A", "B"]) for (const offset of [0, 40]) {
+    const name = `anchor-${arm.toLowerCase()}-${offset}`;
+    specs[name] = { id: `adoption-g2-v1-${name}`, template: "agent-adoption-verification",
+      seeds: Array.from({ length: 40 }, (_, i) => 810001 + offset + i), arms: { [arm]: specs.native.arms[arm] } };
+  }
   return { protocols, edges, specs };
 }

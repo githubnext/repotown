@@ -385,6 +385,13 @@ test("Phase 2G family is available only after its full exposure and protocol aud
   }, phaseSeed));
   assert.throws(() => adoptionReport(alternate, [phaseSeed], [...arms], null, { analysis: "phase-2g" }),
     /preregistered adoption protocol/);
+  const passive = [...arms].map(arm => trial(arm, { testingMode: "natural" }, phaseSeed));
+  assert.throws(() => adoptionReport(passive, [phaseSeed], [...arms], null, { analysis: "phase-2g" }),
+    /preregistered adoption protocol/);
+  const receipt = JSON.parse(passive[0].state.evidence);
+  receipt.testingFunnel.generated++;
+  passive[0].state.evidence = JSON.stringify(receipt);
+  assert.throws(() => adoptionReport(passive, [phaseSeed], [...arms]), /Unmatched adoption testing exposure/);
 });
 
 test("native guarded block separates origin and effort and rejects corrupted receipts", () => {

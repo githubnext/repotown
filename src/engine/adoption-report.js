@@ -55,6 +55,12 @@ function audit({ arm, seed, config, state }) {
     return row;
   }
   const { staff, economics, quality, inputs, tasks } = row;
+  const funnel = row.testingFunnel;
+  if (t.testingMode && (funnel?.mode !== t.testingMode || funnel.generated !== v.generatedCandidates ||
+      funnel.independentSpecifications !== e.independentSpecifications || e.independentSpecifications !== Boolean(t.independentSpecifications) ||
+      !Array.isArray(funnel.opportunities) || funnel.opportunities.length !== funnel.generated ||
+      new Set(funnel.opportunities).size !== funnel.generated))
+    throw new Error(`Unmatched adoption testing exposure: ${arm}/${seed}`);
   const authors = ["ada", "bea", "cam", "dev"];
   const reviewers = ["eli", "fay", "gus", "hal"].slice(0, t.reviewers);
   const reviewOnly = ["review-only", "reallocation"].includes(t.staffing) ? reviewers.slice(2) : [];
@@ -86,9 +92,9 @@ function audit({ arm, seed, config, state }) {
       v.reinspectionHours !== reinspectionHours(attempts) ||
       v.accountingResidualHours || v.obligationResidual || !close(v.scheduledHours, v.occupiedHours + v.idleHours + v.blockedHours) ||
       Object.entries(readiness).some(([key, value]) => v[key] !== value) ||
-      x.delegations !== exercised.delegations || tasks.claims.filter(a => a.action === "delegate").length !== x.delegations ||
-      x.generatedCandidates !== exercised.generatedCandidates ||
-      x.matchedClaims !== exercised.matchedClaims || x.matchedDefects !== exercised.matchedDefects ||
+      x.delegations !== v.delegations || tasks.claims.filter(a => a.action === "delegate").length !== x.delegations ||
+      x.generatedCandidates !== v.generatedCandidates ||
+      x.matchedClaims !== v.matchedImplementationClaims || x.matchedDefects !== v.matchedDefectExposures ||
       !t.adopters && (x.agentAttempts || v.delegations || v.agentSubmissions) ||
       tasks.claims.length !== v.implementationClaims || tasks.assessments.length !== v.initialDefectExposures ||
       tasks.claims.filter(a => a.matched).length !== x.matchedClaims ||

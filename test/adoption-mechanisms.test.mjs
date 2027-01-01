@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { adoptionPanels } from "../src/studies/adoption-panels.mjs";
+import { analyzeMechanisms, rankSwitches, testingSummary } from "../src/studies/adoption-mechanisms.mjs";
+import { createStudiesService } from "../src/studies/api.mjs";
+import { adoptionObservation } from "../public/cracktro/studies/adoption-trial.js";
+
+test("all predeclared variants resolve through Studies without silently changing arms", async () => {
+  const service = createStudiesService();
+  const design = adoptionPanels(process.cwd());
+  for (const spec of Object.values(design.specs)) {
+    const validation = await service.validate(spec);
+    assert.ok(validation.valid, JSON.stringify(validation.errors));
+    assert.deepEqual(validation.normalized.arms, spec.arms);
+  }
+  const invalid = { ...design.specs.native, arms: { A: { mask: 0, testingMode: "matched" } } };
+  assert.equal((await service.validate(invalid)).valid, false);
+  await assert.rejects(service.adoptionPanels(undefined, "constructor"), /Unknown adoption/);
+  assert.throws(() => analyzeMechanisms(design, [], () => assert.fail()), /distinct completed runs/);
+});
+
+test("switches retain zero effects and ties, omit incomplete pairs and recompute ranks by seed", () => {
+  const point = balanced => ({ cleanMerges: { balanced } });
+  const x = point([1, 1, 1, 1]);
+  const result = rankSwitches(["y", "z", "missing", "zero"].map(k => [k, "x", k]),
+    { x, y: point([1, 1, 1, 5]), z: point([0, 0, 0, 0]), missing: point([1, null, 0, 0]), zero: x },
+    "cleanMerges", "balanced");
+  assert.equal(result.supported, 3);
+  assert.deepEqual(result.transitions[2].missingSeeds, [950102]);
+  assert.equal(result.statistics.missing.rank, null);
+  assert.equal(result.statistics.zero.rank, 3);
+  assert.equal(result.statistics.y.rank, result.statistics.z.rank);
+  assert.deepEqual(result.statistics.y.leaveOneOutRanks, [1, 1, 1, 2]);
+});
+
+test("observed zero generation stays in the policy funnel, not the realized subgroup", () => {
+  const { specs } = adoptionPanels(process.cwd());
+  const zero = adoptionObservation(950101, specs.natural.arms.A);
+  const generated = adoptionObservation(950101, specs.scheduled.arms.A);
+  const summary = testingSummary([zero, generated]);
+  assert.deepEqual(summary.exits, { noRequest: 1, generated: 1 });
+  assert.equal(summary.realized.qualification.status, "descriptive");
+  assert.equal(summary.realized.groups.generation.cleanMerges, generated.values.cleanMerges);
+  generated.testingFunnel.accepted++;
+  assert.throws(() => testingSummary([generated]), /invalid testing funnel/);
+});

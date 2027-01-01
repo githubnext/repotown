@@ -7,10 +7,15 @@ automatic remediation or changes to the historical exposure gates.
 ## Design fixed before execution
 
 Use the same four development seeds 950101–950104 and complete A–H blocks
-throughout. No seed replacement, favorable stopping, or filling in missing
+for the three sensitivity panels. No seed replacement, favorable stopping, or filling in missing
 ratios. One worker per invocation, 32 trials and 32 iterations per point,
 zero external calls. Use the existing Studies store and resume interrupted
 points by run ID. Each point is a normal `agent-adoption-verification` variant.
+The separate downstream transfer benchmark uses 16 `cross-model-convergence`
+v1 observations. After seeing the native pilot diverge from the published
+percentages, add a descriptive anchor before interpreting them: reobserve
+all 80 historical seeds 810001–810080 for A and B, in two batches of 40
+per arm. This is neither another sensitivity sample nor requalification.
 
 * **adoption-policy-availability/v1**: repeat the 32 frozen Morris inputs
   with passive testing diagnostics. Count no uptake as an observed policy

@@ -61,8 +61,10 @@ export function interventionExposure(row) {
       deliveredMetric: "overrideVerdicts", deliveredEffect: overrides?.filter(a => a.verdictAt != null).length ?? null,
     },
     strategy: {
-      ...stages(t.strategy, t.strategy === "ai-generated", funnel?.eligible, funnel?.selected, "generatedCandidates", null),
+      ...stages(t.strategy, funnel?.strategyEligible ?? t.strategy === "ai-generated", funnel?.eligible, funnel?.selected,
+        "generatedCandidates", null),
       deliveredMetric: "detections", deliveredEffect: observed(funnel?.detections),
+      independentSpecifications: funnel?.independentSpecifications ?? null,
       seed: row.seed, mode: t.testingMode ?? null, opportunities: funnel?.opportunities ?? null,
     },
   };

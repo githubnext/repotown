@@ -4,13 +4,14 @@ import town from "../src/engine/index.js";
 import { aiTrustTown, advanceTrust } from "../public/cracktro/studies/ai-trust-town.js";
 import { prepareTesting } from "../public/cracktro/studies/adoption-testing.js";
 
-function trial(testingMode, changes = {}, seed = 950101) {
+function trial(testingMode, changes = {}) {
+  const seed = 950101;
   const treatment = { testingMode, policy: "guarded", developerModel: true, horizonDays: 4,
     adopters: 0, interactionStrategy: "manual" };
   const scenario = aiTrustTown(seed, treatment);
   const { data, game, playbooks } = scenario;
   Object.assign(game.simulation.testing, { defaultStrategy: "ai-generated", ...changes });
-  game.simulation.developers.fay.testingParticipation = false;
+  Object.assign(game.simulation.developers.fay, { testingParticipation: false });
   const testing = testingMode && prepareTesting(seed, scenario, treatment);
   const world = town.createWorld(data, game, { scientific: true });
   for (const { manifest, developers } of playbooks)
@@ -63,4 +64,35 @@ test("matched specification policies receive identical controlled attempts inclu
   assert.ok(left.accepted > 0 && left.accepted < left.generated);
   assert.ok(left.executed > 0);
   assert.ok(left.detections <= left.observations);
+});
+
+test("only executed generated assets receive detection credit, not seeds, blocked checks or cohorts", () => {
+  const testing = prepareTesting(1, { game: { seed: 1, simulation: { testing: true } } },
+    { testingMode: "matched", horizonDays: 2 });
+  const observers = [];
+  const world = { playbooks: {
+    observeTestingStudy(options) {
+      observers.push(options);
+      return { eligible: true, selected: true };
+    },
+    save: () => ({
+      config: { testing: { agentIndependence: {} } },
+      testing: { decisionCounts: {}, decisionsLog: [], agenticLog: [{ accepted: true }, { accepted: true }] },
+    }),
+  } };
+  testing.attach(world);
+  const [record] = observers;
+  for (const [i, assetId] of ["first", "second"].entries()) {
+    record.day({ actors: 1, trigger: true, participant: "ada" });
+    record.candidate({ source: "matched", id: "ada", candidateId: assetId, tick: i, assetId });
+  }
+  record.check({ failed: true, executed: false, assets: ["first", "second"], evidence: [] });
+  const assets = ["suite:core", "first", "cohort:core"];
+  record.check({ failed: true, executed: true, assets,
+    evidence: assets.map(assetId => ({ assetId, detected: true })) });
+  const result = testing.observe(world);
+  assert.equal(result.blockedExecutions, 2);
+  assert.equal(result.unexecuted, 1);
+  assert.equal(result.seededDetections, 1);
+  assert.equal(result.detections, 1);
 });

@@ -43,8 +43,8 @@ function auditPoint({ index, point, screenStreamSeed, record }) {
     inactive: report.inactive, unexposed, staffingService, missing, censoredDefects };
 }
 
-function responses({ rows, inactive, unexposed }) {
-  if (inactive.length || unexposed.length) return null;
+function responses({ rows, inactive, unexposed }, estimand) {
+  if (estimand === "historical" && (inactive.length || unexposed.length)) return null;
   const series = adoptionSeries(rows, seeds);
   const result = byKey(outcomes, k => seeds.map((_, i) => {
     const values = arms.map(arm => series[k][arm][i]);
@@ -81,14 +81,16 @@ function ranking(effects, key) {
 }
 
 /** Pure reduction of audited point panels in the frozen design order. */
-export function screenAdoptionPanels(panels) {
+export function screenAdoptionPanels(panels, { estimand = "historical" } = {}) {
+  if (!["historical", "policy-availability"].includes(estimand))
+    throw new Error("Morris screens do not identify effects conditional on realized exposure");
   if (panels.length !== plannedPoints) throw new Error("Incomplete Morris panels");
   let next = 0;
   const effects = screen({ ...generator, observables }, (point, seed) => {
     const panel = panels[next++];
     if (panel.index !== next - 1 || panel.screenStreamSeed !== seed || !isDeepStrictEqual(panel.point, point))
       throw new Error(`Unmatched Morris point or stream at ${next - 1}`);
-    return responses(panel);
+    return responses(panel, estimand);
   }, { pairedReplicates: seeds.length });
   return {
     balanced: byKey(outcomes, k => ranking(effects, k)),
