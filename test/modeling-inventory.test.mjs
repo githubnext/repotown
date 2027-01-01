@@ -37,7 +37,9 @@ test("parameter evidence retains source ownership, scoped unknowns and the histo
     assert.equal(row.plausibleRangePrior.empirical, "unknown");
     assert.equal(row.correlations.status, "unknown");
     assert.equal(row.lastValidationRevision, "unknown");
-    if (row.empiricalSource !== "unknown") {
+    if (typeof row.empiricalSource === "string") {
+      assert.equal(row.empiricalSource, "unknown");
+    } else {
       assert.ok(references.has(row.empiricalSource.path));
       assert.match(row.empiricalSource.applicability, /no estimate/);
       for (const id of row.empiricalSource.referenceIds) assert.ok(references.get(row.empiricalSource.path).has(id));
@@ -68,6 +70,8 @@ test("recorded defaults match native owners without substituting study overrides
   ];
   for (const [id, value] of native) assert.deepEqual(defaults.get(id), value, id);
   const oracle = defaults.get("TestAsset.oracleQuality/createTestAsset");
+  assert.ok(oracle && typeof oracle === "object" && !Array.isArray(oracle) &&
+    "other" in oracle && "generated-assertions" in oracle);
   assert.equal(oracle.other, createTestAsset().oracleQuality);
   assert.equal(oracle["generated-assertions"], createTestAsset({ strategy: "ai-generated" }).oracleQuality);
   const town = aiTrustTown(7, { policy: "open" });
