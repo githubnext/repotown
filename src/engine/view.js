@@ -4727,7 +4727,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     else if (e.key === "Enter" && selected) { openDialog(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
-    else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();
+    else if (e.key.toLowerCase() === "n" && minimap && !islands?.overview) toggleMap.run();
     else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) {
       const dx = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
       const dy = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
