@@ -4,14 +4,14 @@ import phase4 from "../../public/calibration-predictive.json" with { type: "json
 import protocol from "../../spec/empirical/intervention-protocol.json" with { type: "json" };
 import { digest } from "./enterprise-validation.mjs";
 
-// This is a presentation of a sealed forecast, not a new calibration or gate.
+// The digest checks consistency, not who produced the archive or its assessments.
 export function pilotEvidence(archive) {
   const { body, fingerprint } = archive;
   if (!body || digest(body) !== fingerprint || body.protocol !== protocol.protocol)
     throw Error("Changed pilot seal");
   const { s, populations, assessments, calibration } = body;
   const sourceKnown = calibration === phase4.fingerprint;
-  const source = { fingerprint: calibration, available: sourceKnown,
+  const source = { fingerprint: calibration, available: sourceKnown, binding: "unverified",
     evidence: sourceKnown ? phase4.evidence : null,
     limitations: sourceKnown ? phase4.limitations : null };
   const outcomes = Object.fromEntries([s.primary, ...s.secondary].map(target => {
@@ -23,19 +23,15 @@ export function pilotEvidence(archive) {
       return { stratum, assessments: matches };
     });
     const rows = strata.flatMap(row => row.assessments);
-    const missing = !strata.length || strata.some(row => !row.assessments.length);
     const statuses = new Set(rows.map(row => row.status));
-    const allSupported = !missing && rows.every(row => row.status === "Supported");
-    const allUnsupported = !missing && rows.every(row => ["Unsupported", "Out of distribution"].includes(row.status));
-    const state = !sourceKnown || s.model !== "portfolio" || missing ? "inconclusive" :
-      allSupported ? "conditionally supported" : allUnsupported ? "unsupported" : "inconclusive";
-    return [target, { state, strata, sourceLimitations: source.limitations,
+    return [target, { state: "inconclusive", strata, sourceLimitations: source.limitations,
       ...(statuses.size > 1 && { disagreement: true }) }];
   }));
   return { version: 1, kind: "pilot-forecast-evidence", fingerprint, source,
-    claimScope: s.evidence === "simulated" ? "synthetic" : "unestablished",
+    claimScope: "unestablished", declaredEvidence: s.evidence,
     outcomes, rankingInputs: [...new Set([s.primary, ...s.safety.map(rule => rule.metric)])],
-    limitations: ["Forecast applicability is not independent intervention validation",
+    limitations: ["Archive assessments and calibration linkage are unverified",
+      "Forecast applicability is not independent intervention validation",
       ...(s.model !== "portfolio" ? ["Native scenario is not a calibrated enterprise forecast"] : [])] };
 }
 
