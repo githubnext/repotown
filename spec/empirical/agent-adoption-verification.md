@@ -404,7 +404,9 @@ the preregistered ODD digest was
 Run IDs are `run-20270101005935-agent-adoption-verificat-7850cb48` and
 `run-20270101010052-agent-adoption-verificat-f6f3d649`. Use
 `./repotown studies verify RUN_ID --json` with those retained runs at the
-execution revision for deterministic replay. The seeds are distinct
+execution revision for deterministic replay. Both runs passed fingerprint,
+checkpoint, log, reduction and deterministic replay checks with zero
+mismatches across all 256 cells; replay time was not measured. The seeds are distinct
 synthetic blocks, not workplace data; repeated horizon prefixes are not
 additional replications. Different cohort ages, unfinished work and
 right-censored defects limit the comparisons and do not establish
