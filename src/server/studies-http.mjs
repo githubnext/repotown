@@ -3,7 +3,7 @@ import {
   catalog, shareLink, studyEntryForDesign, studyHistoricalDoc, studyId, studyLink, studyValue,
 } from "../../public/studies.js";
 import {
-  compareStudyArms, DECISION_META, explainStudyResult, metricDefinition, summarizeStudyRun,
+  compareStudyArms, DECISION_META, explainStudyResult, metricDefinition, studyLimitations, summarizeStudyRun,
 } from "../engine/study-semantics.js";
 import {
   buildPortableSpecFromManifest,
@@ -316,6 +316,7 @@ export function buildStudyCardPayload(study, {
     arms: Object.keys(design.arms),
     referenceArm: comp?.referenceArm ?? effectiveResults?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
     selectedMetrics: metrics,
+    limitations: studyLimitations(study.limitationEntry ?? entry, selectedMetrics?.length ? selectedMetrics : entry.metrics, study.limitationSource),
     armSummaries: formattedArmSummaries,
     comparisons: formattedComparisons,
     decision: {
@@ -456,8 +457,17 @@ export function createStudiesBackend({
       ? { ...catalogEntry, measurementVersion: manifest.protocol?.measurementVersion ?? 1 }
       : catalogEntry;
     const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
+    const recordedMetrics = manifest.studyMetadata?.metricsMeta ?? [];
     const study = {
       entry: studyEntryForDesign(entry, manifest.design.arms),
+      limitationEntry: {
+        id: entry.id,
+        metrics: entry.metrics,
+        metricDefinitions: Object.fromEntries(recordedMetrics.map((/** @type {any} */ metric) =>
+          [metric.name, metric.dependsOn ? { dependsOn: metric.dependsOn } : {}])),
+        limitations: manifest.studyMetadata?.limitations ?? [],
+      },
+      limitationSource: "run manifest",
       spec: portableSpec,
       design: manifest.design,
       runs: manifest.trialsPlan ?? [],
@@ -1019,6 +1029,7 @@ export function createStudiesBackend({
         studyId: compactRun.studyId,
         referenceArm: report.referenceArm,
         selectedMetrics: report.selectedMetrics,
+        limitations: studyCard.limitations,
         decision: studyCard.decision,
         comparisons: studyCard.comparisons,
         scopeNote: report.scopeNote,
@@ -1459,6 +1470,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           ok: true,
           run: res.run,
           summary: res.summary,
+          limitations: res.studyCard.limitations,
           ...(res.results?.convergence?.diagnostics?.reviewerService && {
             reviewerService: res.results.convergence.diagnostics.reviewerService,
             economics: res.results.convergence.diagnostics.economics,

@@ -9,18 +9,18 @@ import {
   catalog, dashboard, isSnapshotExplore, resolveStudy, studyCommand, studyHistoricalDoc, studyValue,
 } from "../public/studies.js";
 import {
-  compareStudyArms, DECISION_META, evaluateStudyDecision, explainStudyResult,
+  compareStudyArms, DECISION_META, evaluateStudyDecision, explainStudyResult, studyLimitations,
   STUDY_DECISIONS, studyMetricValue,
 } from "../src/engine/study-semantics.js";
 import {
-  createCloverStudiesController, createStudyConversationContext,
+  buildBrowserStudyCard, createCloverStudiesController, createStudyConversationContext,
   renderStudyCard, STUDY_SUBCOMMANDS, studyCompletions,
 } from "../src/engine/clover-studies.js";
 import { cloverConsole } from "../src/engine/clover.js";
 import { CSS } from "../src/engine/render/style.js";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { askClover, cloverConfig, cloverSkills } from "../src/server/clover.mjs";
-import { createStudiesBackend, STUDIES_PATH } from "../src/server/studies-http.mjs";
+import { buildStudyCardPayload, createStudiesBackend, executeStudyTool, STUDIES_PATH } from "../src/server/studies-http.mjs";
 import { gradeTrajectory } from "../scripts/clover-eval/grade.mjs";
 import { baselineStudyPrompt, runCase } from "../scripts/clover-eval/runner.mjs";
 import { scenarioCase, studyScenarios } from "../scripts/clover-eval/scenarios.mjs";
@@ -405,6 +405,78 @@ test("study-semantics matches catalog sentinel rules, supports declarative overr
   assert.match(tradeReport.decision.rationale, /trade-off/i);
   const explained = explainStudyResult(tradeStudy, tradeRows);
   assert.match(explained.text, /Synthetic RepoTown simulation under ODD assumptions/);
+});
+
+test("Clover limitation projection preserves scope and declared transitive sources", async () => {
+  const entry = {
+    id: "limitation-fixture", title: "Fixture", question: "Q?", metrics: ["base", "rate", "cost", "other"],
+    metricDefinitions: { rate: { dependsOn: ["base"] }, cost: { dependsOn: ["rate"] } },
+    limitations: [
+      { id: "context", classification: "assumed", quantity: "Workload", basis: "Synthetic only.", applicability: { population: "town" } },
+      { id: "base-gap", classification: "unidentifiable", quantity: "Base", basis: "Censored.", measurements: ["base"], applicability: { intendedUse: "mechanism" } },
+      { id: "other-gap", classification: "assumed", quantity: "Other", basis: "Unrelated.", measurements: ["other"] },
+    ],
+  };
+  const study = { entry, spec: { id: entry.id }, design: { arms: { A: {}, B: {} }, seeds: [7], steps: 1 }, runs: [] };
+  const expected = studyLimitations(entry, ["cost"]);
+  assert.deepEqual(expected.map(item => item.declaration.id), ["context", "base-gap"]);
+  assert.equal(expected[0].scope, "study");
+  assert.deepEqual(expected[1].appliesTo, [{ metric: "cost", propagatedFrom: ["base"] }]);
+  assert.deepEqual(expected[1].declaration, entry.limitations[1]);
+  assert.deepEqual(studyLimitations(entry, ["other"]).map(item => item.declaration.id), ["context", "other-gap"]);
+
+  const browser = buildBrowserStudyCard(study, { selectedMetrics: ["cost"] });
+  const server = buildStudyCardPayload(study, { selectedMetrics: ["cost"] });
+  assert.deepEqual(browser.limitations, expected);
+  assert.deepEqual(server.limitations, expected);
+  const { doc } = createMockDom();
+  const rendered = renderStudyCard(/** @type {any} */ (doc), browser);
+  assert.match(rendered.textContent, /limitation-fixture\/base-gap.*cost \(via base\).*mechanism/);
+  assert.doesNotMatch(rendered.textContent, /other-gap/);
+  const explanation = explainStudyResult(study, [], { metrics: ["cost"] }).text;
+  assert.match(explanation, /limitation-fixture\/base-gap.*cost \(via base\)/);
+  assert.doesNotMatch(explanation, /other-gap/);
+  const partial = explainStudyResult(study, [], {
+    metrics: ["cost"], incomplete: { status: "paused", completedTrials: 0, totalTrials: 2 },
+  }).text;
+  assert.match(partial, /limitation-fixture\/base-gap.*cost \(via base\)/);
+
+  const backend = {
+    getResults: async () => ({ run: {}, summary: [], decision: {}, studyCard: server }),
+    compareRun: async () => ({ run: {}, comparison: { limitations: expected }, studyCard: server }),
+    explainRun: async () => ({ run: {}, decision: {}, explanation, scopeNote: "", studyCard: server }),
+  };
+  const resultsTool = await executeStudyTool(/** @type {any} */ (backend), "study_results", {});
+  const compareTool = await executeStudyTool(/** @type {any} */ (backend), "study_compare", {});
+  const explainTool = await executeStudyTool(/** @type {any} */ (backend), "study_explain", {});
+  assert.deepEqual(resultsTool.summaryForLlm.limitations, expected);
+  assert.deepEqual(compareTool.summaryForLlm.comparison.limitations, expected);
+  assert.match(explainTool.summaryForLlm.explanation, /cost \(via base\)/);
+});
+
+test("Clover results, compare and explain surface applicable study limitations", async () => {
+  const context = createStudyConversationContext();
+  const controller = createCloverStudiesController({
+    context,
+    runStudyOverride: async (study, progress) => {
+      const rows = study.runs.map(trial => ({
+        arm: trial.arm, seed: trial.seed, position: { step: trial.steps },
+        state: Object.fromEntries(study.entry.metrics.map(name => [name, 1])),
+      }));
+      progress(rows.length, study.runs.length);
+      return { summary: dashboard(study, rows), rows };
+    },
+  });
+  const run = await controller.handleCommand("/studies run enterprise-campaign-surge seeds=7");
+  await run.completion;
+  const results = await controller.handleCommand("/studies results");
+  assert.match(results.text, /empirical-validity/);
+  assert.match(results.text, /recovery-validity/);
+  const compare = await controller.handleCommand("/studies compare metrics=recoveryDays");
+  assert.match(compare.text, /recovery-validity.*scope: recoveryDays/);
+  assert.doesNotMatch(compare.text, /runner-utilization/);
+  const explain = await controller.handleCommand("/studies explain");
+  assert.match(explain.text, /recovery-validity.*scope: recoveryDays/);
 });
 
 test("Clover pairs investment effects against manual work in the same market", async () => {
