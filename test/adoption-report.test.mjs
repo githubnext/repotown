@@ -178,6 +178,7 @@ test("historical adoption limitation scope keeps its recorded graph and versions
     limitations: [cutoff],
   });
   assert.ok(metadata.every(metric => metric.version === 1));
+  assert.match(historical.notice, /graph provenance is unavailable or unsupported/);
   assert.deepEqual(studyLimitations(historical.entry, ["escapeProbability"], historical.source), []);
   assert.deepEqual(studyLimitations(historical.entry, ["cleanMerges"], historical.source)[0].appliesTo,
     [{ metric: "cleanMerges" }]);

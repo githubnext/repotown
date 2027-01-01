@@ -11,6 +11,7 @@ import {
   recomputeResultsFromRecord,
   StudyError,
 } from "../studies/api.mjs";
+import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../studies/provenance.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { readBody } from "./real.mjs";
 
@@ -101,14 +102,15 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
 }
 
 /**
- * Use only the metric graph retained with a run. Older manifests without a
- * graph can still report direct declarations, but cannot propagate them.
+ * Use only recorded identities and edges; unversioned graphs may be incomplete.
  * @param {string} id
  * @param {any} metadata
  */
 export function recordedStudyLimitations(id, metadata) {
   const recordedMetrics = metadata?.metricsMeta;
   const hasRecordedMetrics = Array.isArray(recordedMetrics);
+  const hasCompleteGraph = hasRecordedMetrics &&
+    metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION;
   const hasRecordedLimitations = Array.isArray(metadata?.limitations);
   return {
     entry: {
@@ -119,9 +121,10 @@ export function recordedStudyLimitations(id, metadata) {
         [metric.name, metric.dependsOn ? { dependsOn: metric.dependsOn } : {}])),
       limitations: hasRecordedLimitations ? metadata.limitations : [],
     },
-    source: hasRecordedMetrics ? "run manifest" : "run manifest; metric dependency metadata unavailable",
+    source: hasCompleteGraph ? "run manifest" : "run manifest; metric dependency metadata unavailable",
     notice: [
       !hasRecordedMetrics && "This run has no recorded metric dependency metadata; only directly declared limitations can be reported.",
+      hasRecordedMetrics && !hasCompleteGraph && "This run's recorded metric dependency graph provenance is unavailable or unsupported; recorded dependencies may be incomplete.",
       !hasRecordedLimitations && "This run's limitation declarations are unavailable in the recorded metadata.",
     ].filter(Boolean).join(" ") || null,
   };

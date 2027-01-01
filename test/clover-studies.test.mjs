@@ -495,12 +495,14 @@ test("Clover reports evaluated guardrail limitations without unrelated measureme
 test("historical limitation scope uses recorded metric identities and handles absent graphs", () => {
   const limitation = { id: "base-gap", classification: "assumed", quantity: "Base", basis: "Synthetic.", measurements: ["base"] };
   const saved = recordedStudyLimitations("historical", {
+    metricDependencyGraphVersion: 1,
     metricsMeta: [{ name: "base" }, { name: "rate", dependsOn: ["base"] }, { name: "cost", dependsOn: ["rate"] }],
     limitations: [limitation],
   });
   assert.deepEqual(saved.entry.metrics, ["base", "rate", "cost"]);
   const projected = studyLimitations(saved.entry, ["cost", "newMetric"], saved.source);
   assert.deepEqual(projected[0].appliesTo, [{ metric: "cost", propagatedFrom: ["base"] }]);
+  assert.equal(saved.notice, null);
   const old = recordedStudyLimitations("historical", { limitations: [limitation] });
   assert.match(old.source, /metric dependency metadata unavailable/);
   assert.deepEqual(studyLimitations(old.entry, ["cost"], old.source), []);
@@ -509,11 +511,11 @@ test("historical limitation scope uses recorded metric identities and handles ab
 
 test("historical missing declarations differ from an explicitly empty list", () => {
   const metricsMeta = [{ name: "waiting" }];
-  const missing = recordedStudyLimitations("dummy", { metricsMeta });
+  const missing = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: 1 });
   assert.match(missing.notice, /limitation declarations are unavailable/);
   assert.doesNotMatch(missing.notice, /no recorded metric dependency metadata/);
   assert.deepEqual(missing.entry.limitations, []);
-  const empty = recordedStudyLimitations("dummy", { metricsMeta, limitations: [] });
+  const empty = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: 1, limitations: [] });
   assert.equal(empty.notice, null);
   const missingBoth = recordedStudyLimitations("dummy", {});
   assert.match(missingBoth.notice, /no recorded metric dependency metadata/);
@@ -521,6 +523,24 @@ test("historical missing declarations differ from an explicitly empty list", () 
   const onlyGraphMissing = recordedStudyLimitations("dummy", { limitations: [] });
   assert.match(onlyGraphMissing.notice, /no recorded metric dependency metadata/);
   assert.doesNotMatch(onlyGraphMissing.notice, /limitation declarations are unavailable/);
+});
+
+test("unversioned and unsupported recorded graphs warn without inferring missing edges", () => {
+  const limitation = { id: "base-gap", classification: "assumed", quantity: "Base", basis: "Synthetic.", measurements: ["base"] };
+  const metricsMeta = [{ name: "base", version: 1 }, { name: "rate", version: 1 }, { name: "cost", dependsOn: ["base"] }];
+  for (const version of [undefined, 2]) {
+    const saved = recordedStudyLimitations("historical", { metricsMeta, metricDependencyGraphVersion: version, limitations: [limitation] });
+    assert.match(saved.notice, /graph provenance is unavailable or unsupported/);
+    assert.deepEqual(studyLimitations(saved.entry, ["rate"], saved.source), []);
+    assert.deepEqual(studyLimitations(saved.entry, ["cost"], saved.source)[0].appliesTo,
+      [{ metric: "cost", propagatedFrom: ["base"] }]);
+  }
+  const missingBoth = recordedStudyLimitations("historical", { metricsMeta });
+  assert.match(missingBoth.notice, /graph provenance is unavailable or unsupported/);
+  assert.match(missingBoth.notice, /limitation declarations are unavailable/);
+  const knownEmpty = recordedStudyLimitations("historical", { metricsMeta, metricDependencyGraphVersion: 1, limitations: [limitation] });
+  assert.equal(knownEmpty.notice, null);
+  assert.deepEqual(studyLimitations(knownEmpty.entry, ["rate"], knownEmpty.source), []);
 });
 
 test("special-case headline selection retains guardrail and implicit primary limitations", () => {
@@ -592,7 +612,7 @@ test("missing recorded metric graph is reported independently of applicable limi
   assert.match(compare.summaryForLlm.comparison.limitationNotice, /no recorded metric dependency metadata/);
 
   const explanation = explainStudyResult(study, [], { metrics: ["waiting"] }).text;
-  const missingDeclarations = recordedStudyLimitations("dummy", { metricsMeta: [{ name: "waiting" }] });
+  const missingDeclarations = recordedStudyLimitations("dummy", { metricsMeta: [{ name: "waiting" }], metricDependencyGraphVersion: 1 });
   const missingDeclarationsStudy = { ...resolved, limitationEntry: missingDeclarations.entry,
     limitationSource: missingDeclarations.source, limitationNotice: missingDeclarations.notice };
   let servedCard = card;
@@ -639,6 +659,25 @@ test("missing recorded metric graph is reported independently of applicable limi
     const reply = await controller.handleCommand(`/studies ${command} legacy-run`);
     assert.match(reply.text, /limitation declarations are unavailable/, command);
     assert.doesNotMatch(reply.text, /no recorded metric dependency metadata/);
+  }
+  const ambiguous = recordedStudyLimitations("dummy", {
+    metricsMeta: [{ name: "waiting", version: 1 }], limitations: [
+      { id: "unrelated", classification: "assumed", quantity: "Other", basis: "Synthetic.", measurements: ["other"] },
+    ],
+  });
+  const ambiguousStudy = { ...resolved, limitationEntry: ambiguous.entry, limitationSource: ambiguous.source, limitationNotice: ambiguous.notice };
+  servedCard = buildStudyCardPayload(ambiguousStudy, { selectedMetrics: ["waiting"] });
+  servedExplanation = explainStudyResult(ambiguousStudy, [], { metrics: ["waiting"] }).text;
+  assert.deepEqual(servedCard.limitations, []);
+  assert.match(renderStudyCard(/** @type {any} */ (doc), servedCard).textContent, /graph provenance is unavailable or unsupported/);
+  const ambiguousResults = await executeStudyTool(/** @type {any} */ ({
+    getResults: async () => ({ run: {}, summary: [], decision: {}, studyCard: servedCard }),
+  }), "study_results", {});
+  assert.match(ambiguousResults.summaryForLlm.limitationNotice, /graph provenance is unavailable or unsupported/);
+  for (const command of ["results", "compare", "explain"]) {
+    const reply = await controller.handleCommand(`/studies ${command} legacy-run`);
+    assert.match(reply.text, /graph provenance is unavailable or unsupported/, command);
+    assert.doesNotMatch(reply.text, /unrelated/);
   }
 });
 
@@ -1130,6 +1169,8 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
 
   // Persisted in canonical `.repotown/runs/<runId>/` layout for CLI/MCP interoperability
   const persistedState = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "state.json"), "utf8"));
+  const persistedManifest = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "manifest.json"), "utf8"));
+  assert.equal(persistedManifest.studyMetadata.metricDependencyGraphVersion, 1);
   assert.equal(persistedState.status, "completed");
   assert.equal(persistedState.progress.completedTrials, 8);
   const persistedResults = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "results.json"), "utf8"));
@@ -1139,6 +1180,7 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   const fetchedRun = await (await fetch(`${endpoint.href}/runs/${started.runId}`, { headers: authHeaders })).json();
   assert.equal(fetchedRun.rows.length, 8);
   assert.equal(fetchedRun.studyCard.decision.status, "supported");
+  assert.equal(fetchedRun.studyCard.limitationNotice, null);
 
   // Paused server run (`maxTrials: 10` on 6 seeds = 10/12 trials) abstains on both status and compare over HTTP!
   const pausedHttpStart = await (await fetch(endpoint.href, {

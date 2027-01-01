@@ -750,6 +750,7 @@ test("persisted pre-annotation manifests verify without acquiring newly scoped l
     caveat.includes("[measurements: recoveryDays, postSurgeRecoveryHours]")));
 
   // Recreate the persisted metadata shape from before metric-scoped annotations existed.
+  delete manifest.studyMetadata.metricDependencyGraphVersion;
   manifest.studyMetadata.metricsMeta = manifest.studyMetadata.metricsMeta.map(
     (/** @type {any} */ metric) => {
       const { limitations, ...legacyMetric } = metric;
