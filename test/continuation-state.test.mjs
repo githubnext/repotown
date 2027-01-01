@@ -5,6 +5,7 @@ import { createGameplay, restoreGameplay } from "../public/engine/modules/gamepl
 import { portable } from "../src/engine/checkpoint.js";
 import { aiTrustTown, openPullCount } from "../public/cracktro/studies/ai-trust-town.js";
 import { continuationCases } from "../public/cracktro/studies/continuation-panel.js";
+import { changeTown } from "../public/cracktro/studies/change-town.js";
 
 const clone = value => JSON.parse(JSON.stringify(value));
 
@@ -169,6 +170,97 @@ test("native JSON continuation preserves active delegation, supervision and defe
         "the restored and uninterrupted native suffixes match");
     });
   }
+});
+
+test("native JSON continuation resumes a review interrupted by clarification", () => {
+  const [, review, , , delegate] = C.playbooks;
+  const short = (book, minutes) => {
+    const copy = structuredClone(book), rule = copy.contributes.at(-1).rule;
+    rule.model = { version: 1, preferenceOffset: [[-1, 50], [1, 50]],
+      startDelayMinutes: [[0, 50], [1, 50]], workMinutes: [[minutes, 50], [minutes + 1, 50]],
+      ...(rule.model.outcome && { outcome: rule.model.outcome }) };
+    return copy;
+  };
+  const data = { ...C.emptyCity("sample/playbooks"), issues: [{ id: "x" }],
+    pulls: [{ id: "p", author: "copilot", checks: "success", health: 100 }] };
+  const game = { step: 1 / 72, seed: 8, simulation: {
+    setupMinutes: 0, manualMinutes: 0, meetings: [{ start: 570, minutes: 10 }], focusMinutes: 1,
+    flakePercent: 0, developers: { ducky: { proficiency: "learning" } },
+  } };
+  const start = () => {
+    const world = C.createWorld(data, game);
+    world.playbooks.enable(short(review, 210), [{ id: "ducky", priority: 80 }]);
+    world.playbooks.enable(short(delegate, 2), ["ducky"]);
+    return world;
+  };
+  const control = start(), checkpointed = start();
+  for (let i = 0; i < 87; i++) { control.step(); checkpointed.step(); }
+
+  const status = checkpointed.playbooks.status("ducky");
+  assert.equal(status.doing.phase, "answering");
+  assert.equal(status.doing.target, "x");
+  assert.equal(status.interrupted.action, "review");
+  assert.equal(status.interrupted.target, "p");
+  assert.equal(status.interrupted.phase, "traveling");
+  assert.ok(status.sessions.some(session => session.target === "x" && session.phase === "ask"));
+  const cut = clone(checkpointed.checkpoint());
+  const reviewJob = cut.domains.playbooks.jobs.find(([, job]) => job.action === "review" && job.target === "p")?.[1];
+  assert.ok(reviewJob?.left > 0);
+  assert.equal(reviewJob.productiveSeconds, 0);
+  const resumed = C.createWorld(null, game, { checkpoint: cut });
+  assert.deepEqual(portable(resumed.checkpoint()), cut);
+  for (let i = 0; i < 100; i++) { control.step(); resumed.step(); }
+  for (const world of [control, resumed]) {
+    assert.equal(world.playbooks.currentWork("ducky").target, "p");
+    assert.equal(world.playbooks.currentWork("ducky").phase, "working");
+  }
+  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
+});
+
+test("native JSON continuation retains a pending organizational decision", () => {
+  const { data, game, playbooks } = changeTown(101);
+  game.simulation.deliberation = {
+    id: "rfc", target: "identity", objective: "String IDs", requireDecision: true,
+    actors: [{ id: "ada", role: "maintainer", priors: { cli: .1 }, horizon: 0 },
+      { id: "bea", role: "architect", priors: { cli: .9 }, horizon: 3 },
+      { id: "cam", role: "developer" }],
+    authority: "ada", expert: "bea", leader: "cam", owners: ["bea"],
+    claims: [{ id: "cli", text: "The CLI uses numeric IDs", kind: "dependency", truth: true }],
+    events: [{ author: "ada", kind: "proposal", proposal: {
+      id: "adapter", action: "adapter", cost: 30, maintenance: 2, benefit: 100, assumptions: ["cli"],
+    } }],
+  };
+  const start = () => {
+    const world = C.createWorld(data, game);
+    for (const book of playbooks) world.playbooks.enable(book.manifest, book.developers);
+    world.playbooks.discuss("vote", { choice: "adapter" });
+    return world;
+  };
+  const control = start(), checkpointed = start();
+  const cut = clone(checkpointed.checkpoint());
+  const discussion = cut.domains.playbooks.discussion;
+  assert.equal(discussion.target, "identity");
+  assert.equal(discussion.config.requireDecision, true);
+  assert.equal(discussion.state, "discussion");
+  assert.equal(discussion.records.length, 0);
+  const vote = discussion.events.find(event => event.kind === "commitment" && event.choice === "adapter");
+  assert.ok(vote && discussion.pending.some(message => message.id === vote.id));
+  const resumed = C.createWorld(null, game, { checkpoint: cut });
+  assert.deepEqual(portable(resumed.checkpoint()), cut);
+
+  for (const world of [control, resumed]) {
+    world.step();
+    assert.equal(world.playbooks.save().jobs.length, 0, "work remains gated before a decision");
+    assert.ok(world.playbooks.status("ada").rejected.some(item =>
+      item.target === "identity" && item.reason === "Awaiting organizational decision"));
+    assert.equal(world.playbooks.discuss("record").choice, "adapter");
+    for (let i = 0; i < 260; i++) world.step();
+    assert.deepEqual(world.errors, []);
+    assert.equal(world.playbooks.architectureReport().history[0].approach, "adapter");
+    assert.ok(world.playbooks.snapshot().stats.reviews > 0);
+    assert.equal(world.playbooks.discussion().state, "evaluated");
+  }
+  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
 });
 
 test("Actions continuation cut contains real active and capacity-queued jobs", () => {
