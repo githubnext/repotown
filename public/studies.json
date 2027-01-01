@@ -39,10 +39,21 @@
     "metrics": ["cleanMerges", "implementationHours", "supervisionHours", "readyObligations",
       "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours", "introducedDefects",
       "escapedDefects", "escapeProbability", "costPerCleanMergeUsd", "verdicts", "unfinishedDemand"],
+    "metricDependencyGraphVersion": 3,
     "missingSentinel": -1,
     "metricDefinitions": {
       "cleanMerges": {
         "version": 1, "unit": "items", "direction": "higher", "epistemicStatus": "latent",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["review-route", "pull-ci-and-capacity", "defect-introduction", "revision-and-reverification"],
+          "measurement": ["stats.managedMerges", "stats.defectiveMerges"],
+          "derived": ["observeTownStudyCommon", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "policy", "strategy"],
+          "calibration": ["game.simulation.repair.defectDensity"],
+          "observation": ["cutoff", "missing:-1", "latent", "right-censored"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "phase2gFamily"]
+        },
         "population": "Synthetic native-town trial per seed; accepted changes through the resolved cutoff.",
         "denominator": "Per-trial count; no ratio denominator.",
         "observationInterval": "Resolved trial cutoff: native four-day default, optional seven-day matched panel, or six-hour review-ready panel; review-ready does not emit this metric.",
@@ -56,6 +67,16 @@
       },
       "implementationHours": {
         "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["implementation-model", "human-accounting", "work-transitions"],
+          "measurement": ["byActivity.implementation"],
+          "derived": ["reconcileHumanAccounting", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "implementation", "workTransition"],
+          "calibration": ["rule.model.workHours/code"],
+          "observation": ["cutoff", "missing:-1"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "accountingResidualHours"]
+        },
         "population": "Synthetic native-town trial per seed; human author implementation activity.",
         "denominator": "Per-trial accumulated hours; no ratio denominator.",
         "observationInterval": "Resolved native adoption cutoff; review-ready panel does not emit this metric.",
@@ -69,6 +90,16 @@
       },
       "supervisionHours": {
         "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["delegation-permission", "supervision-saturation", "steering-and-clarification", "human-accounting"],
+          "measurement": ["byActivity.supervision"],
+          "derived": ["reconcileHumanAccounting", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "available", "delegation"],
+          "calibration": ["developers.supervisionCapacity", "developers.sessionLimit", "STEERING"],
+          "observation": ["cutoff", "missing:-1"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "accountingResidualHours"]
+        },
         "population": "Synthetic native-town trial per seed; assigned human supervision activity.",
         "denominator": "Per-trial accumulated hours; no ratio denominator.",
         "observationInterval": "Resolved native adoption cutoff; review-ready panel does not emit this metric.",
@@ -82,6 +113,16 @@
       },
       "readyObligations": {
         "version": 1, "unit": "items", "direction": "neutral", "epistemicStatus": "observed",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["review-route", "revision-and-reverification", "review-queue-observation"],
+          "measurement": ["lifecycle.revisionReadyAt", "obligations.terminatedAt", "reviewPanel.rows"],
+          "derived": ["reviewReadiness", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "policy", "panel"],
+          "calibration": [],
+          "observation": ["cutoff", "missing:-1", "unready-excluded"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "obligationResidual"]
+        },
         "population": "Synthetic native-town trial per seed; approval obligations reaching revision readiness. Review-ready uses eight fixed ready revisions.",
         "denominator": "Per-trial count; no ratio denominator.",
         "observationInterval": "Readiness reached by resolved cutoff; native adoption cutoff or the review-ready six-hour shift.",
@@ -95,6 +136,15 @@
       },
       "requestedInspectionHours": {
         "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "dependencies": {
+          "mechanism": ["review-eligibility", "review-quotation"],
+          "measurement": ["attempts.quotation.minutes"],
+          "derived": ["reviewExposure", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "reviewers", "reviewEffort", "minutes"],
+          "calibration": ["rule.model.workHours/review", "game.simulation.aiTrust.verificationMinutes"],
+          "observation": ["cutoff", "missing:-1", "assigned-only"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "quotation"]
+        },
         "population": "Assigned synthetic review attempts in native adoption, or assigned attempts on the review-ready panel; unassigned seats are excluded.",
         "denominator": "Per-trial sum of assigned-attempt quotations; no ratio denominator.",
         "observationInterval": "Quotations assigned by the resolved native adoption or review-ready cutoff.",
@@ -110,12 +160,22 @@
       },
       "reviewInspectionHours": {
         "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["review-service", "review-eligibility", "review-quotation"],
+          "measurement": ["attempts.inspectionSeconds"],
+          "derived": ["reviewExposure", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "reviewers", "reviewEffort", "staffing"],
+          "calibration": ["rule.model.workHours/review", "game.simulation.aiTrust.verificationMinutes"],
+          "observation": ["cutoff", "missing:-1", "partial-included"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "organization.residualSeconds"]
+        },
         "population": "Synthetic review attempts in native adoption, or assigned ready revisions on the review-ready panel.",
         "denominator": "Per-trial accumulated active inspection hours; no ratio denominator.",
         "observationInterval": "Inspection service through the resolved native adoption or review-ready cutoff.",
         "aggregation": "Per-trial sum; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
         "missingData": "null or -1 means unavailable; zero is an observed total. Partial/interrupted inspection is included; preparation, waiting and unstarted work are not inspection.",
-        "sourceMechanism": "playbooks/review-ledger",
+        "sourceMechanism": "adoption-exposure/reviewExposure",
         "fidelity": "Native active inspection accounting; review-ready panel replays downstream review service only.",
         "uncertainty": "Protocol-specific seed intervals; service variation only, not uncertainty in the assumed human inspection model.",
         "comparisonCompatibility": "Compare only matching metric version, panel, horizon, review effort and reviewer staffing.",
@@ -123,6 +183,16 @@
       },
       "reviewWaitingHours": {
         "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["review-queue-observation", "review-service", "review-eligibility"],
+          "measurement": ["requests.waitingSeconds", "archived.waitingSeconds"],
+          "derived": ["observeTownStudyCommon", "readyTrial", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "reviewers", "staffing", "panel"],
+          "calibration": [],
+          "observation": ["cutoff", "missing:-1", "right-censored"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "request-residence"]
+        },
         "population": "Review requests observed in native adoption, or fixed ready revisions in the review-ready panel.",
         "denominator": "Per-trial summed request waiting residence; not person-hours and not a per-request mean.",
         "observationInterval": "Waiting residence accumulated through the resolved native adoption or review-ready cutoff.",
@@ -136,6 +206,16 @@
       },
       "introducedDefects": {
         "version": 1, "unit": "defects", "direction": "lower", "epistemicStatus": "latent",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["producer-quality", "defect-introduction", "revision-and-reverification"],
+          "measurement": ["population.introduced", "defect.identity"],
+          "derived": ["computeQualityMeasurements", "adoptionQuality", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "defects"],
+          "calibration": ["game.quality.copilot.mean/aiTrustTown", "game.simulation.repair.defectDensity"],
+          "observation": ["cutoff", "missing:-1", "latent", "unfinished-included"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "severityDistribution.introduced"]
+        },
         "population": "Latent defects generated in synthetic native-town changes through cutoff; review-ready panel does not emit this metric.",
         "denominator": "Per-trial distinct defect count; no ratio denominator.",
         "observationInterval": "Latent defect introductions through the resolved native adoption cutoff.",
@@ -149,6 +229,16 @@
       },
       "escapedDefects": {
         "version": 1, "unit": "defects", "direction": "lower", "epistemicStatus": "latent",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["defect-introduction", "review-detection", "revision-and-reverification", "testing-provenance"],
+          "measurement": ["population.escaped", "defect.identity", "defect.status"],
+          "derived": ["computeQualityMeasurements", "adoptionQuality", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "defects", "strategy"],
+          "calibration": ["game.simulation.repair.defectDensity"],
+          "observation": ["cutoff", "missing:-1", "latent", "right-censored"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "severityDistribution.escaped"]
+        },
         "population": "Latent defects escaped in synthetic native-town merged changes through cutoff; review-ready panel does not emit this metric.",
         "denominator": "Per-trial distinct defect count; no ratio denominator.",
         "observationInterval": "Latent escapes realized through the resolved native adoption cutoff.",
@@ -162,6 +252,16 @@
       },
       "escapeProbability": {
         "version": 1, "unit": "fraction", "direction": "lower", "epistemicStatus": "latent",
+        "ratio": { "numerator": "escapedDefects", "denominator": "introducedDefects" },
+        "dependencies": {
+          "mechanism": ["defect-introduction", "testing-provenance"],
+          "measurement": ["escapedDefects", "introducedDefects"],
+          "derived": ["adoptionQuality", "ratio", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "defects", "strategy"],
+          "calibration": [],
+          "observation": ["cutoff", "missing:-1", "latent", "right-censored", "zero-denominator:null"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "censoredDefects"]
+        },
         "population": "Latent defects introduced in synthetic native-town changes through cutoff; review-ready panel does not emit this metric.",
         "denominator": "Introduced defects; null when introducedDefects is zero.",
         "observationInterval": "Escapes and introductions realized through the resolved native adoption cutoff.",
@@ -176,6 +276,16 @@
       },
       "costPerCleanMergeUsd": {
         "version": 1, "unit": "USD/clean merge", "direction": "lower", "epistemicStatus": "latent",
+        "ratio": { "numerator": "modeledCostUsd", "denominator": "cleanMerges" },
+        "dependencies": {
+          "mechanism": ["inference-and-payroll", "testing-economics", "pull-ci-and-capacity", "human-accounting"],
+          "measurement": ["scheduledHours", "actions.service", "stats.tokenCost", "categories.inference", "incidentRemediationUsd", "escapedLiabilityUsd", "cleanMerges"],
+          "derived": ["reconcileEconomics", "payrollAllocationUsd", "runnerCostUsd", "agentCostUsd", "modeledCostUsd", "ratio", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "staffing", "reviewers", "strategy"],
+          "calibration": ["game.simulation.testing.hourlyEngineeringCost", "game.simulation.testing.runnerCostPerMinute", "adoptionEconomics.usdPerMillionTokenEquivalents"],
+          "observation": ["cutoff", "missing:-1", "latent", "zero-denominator:null"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "valuation", "reconciliation.conserved"]
+        },
         "population": "Synthetic native-town adoption trial; review-ready panel does not emit this economic metric.",
         "denominator": "Clean merges; null when cleanMerges is zero.",
         "observationInterval": "Modeled cost and clean delivery through the resolved native adoption cutoff.",
@@ -190,12 +300,22 @@
       },
       "verdicts": {
         "version": 1, "unit": "review verdicts", "direction": "neutral", "epistemicStatus": "observed",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["review-service", "review-eligibility", "review-detection"],
+          "measurement": ["attempts.verdictAt"],
+          "derived": ["reviewExposure", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "reviewers", "reviewEffort", "panel"],
+          "calibration": ["rule.model.workHours/review"],
+          "observation": ["cutoff", "missing:-1", "completed-only"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "organization.residualSeconds"]
+        },
         "population": "Completed synthetic review attempts in native adoption, or fixed ready revisions on the review-ready panel.",
         "denominator": "Per-trial completed verdict count; no ratio denominator.",
         "observationInterval": "Verdicts completed through the resolved native adoption or review-ready cutoff.",
         "aggregation": "Per-trial count; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
         "missingData": "null or -1 means unavailable; zero is an observed count. In-flight attempts without a verdict by cutoff are excluded.",
-        "sourceMechanism": "playbooks/review-ledger/review-attempts",
+        "sourceMechanism": "adoption-exposure/reviewExposure",
         "fidelity": "Counts completed review attempts; a verdict is not necessarily approval or a distinct merged revision.",
         "uncertainty": "Protocol-specific seed intervals; review-ready contrasts estimate service completion on its fixed workload, not adoption effects.",
         "comparisonCompatibility": "Compare only matching metric version, panel, horizon, review workload, reviewer staffing and seed/input block.",
@@ -203,6 +323,16 @@
       },
       "unfinishedDemand": {
         "version": 1, "unit": "issues", "direction": "neutral", "epistemicStatus": "observed",
+        "dependsOn": [],
+        "dependencies": {
+          "mechanism": ["issue-intake", "submission-identity"],
+          "measurement": ["entities.kind", "entities.state"],
+          "derived": ["observeTownStudyCommon", "pairedDifference", "bootstrapMeanCi95"],
+          "treatment": ["resolveTreatment", "panel", "horizonDays"],
+          "calibration": [],
+          "observation": ["cutoff", "missing:-1", "open-issues"],
+          "qualification": ["validateDesign", "exercised", "paired-seeds", "arrivals", "deliveredUnits"]
+        },
         "population": "Synthetic issues admitted to a native-town trial; review-ready panel does not emit this demand metric.",
         "denominator": "Per-trial open-issue count; no ratio denominator.",
         "observationInterval": "Issue state at the resolved native adoption cutoff.",

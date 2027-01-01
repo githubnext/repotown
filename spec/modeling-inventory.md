@@ -245,6 +245,77 @@ validated interventions remains unestablished. The opt-in identity and
 integrity checks described in [calibration](empirical/calibrated-enterprise.md)
 do not themselves provide protected access or authenticated provenance.
 
+### Phase 2G.1: native adoption measurement audit
+
+The [catalog](../public/studies.json) declares the dependencies. The
+[validator](../public/study-metrics.js) checks the recorded declarations
+against an independently specified set of reducer requirements. It does
+not reconstruct missing edges from those requirements. Run
+`node --test test/study-limitation-scoping.test.mjs` to check the catalog,
+browser snapshot, run metadata and adversarial mutations.
+
+Across 93 catalog entries (1,644 metric occurrences), **one** template has
+an audited version-3 graph; 92 remain unknown. Adoption went from 3/13 to
+13/13 explicit `dependsOn` lists. Eleven are leaves **among catalog
+measurements**. The three directed catalog inputs to two ratios have not
+changed. Counting each typed reference once per metric and type gives:
+40 mechanism (21 distinct [inventory IDs](agent-adoption-mechanisms.json)),
+28 measurement, 48 derived, 43 treatment, 16 calibration (11 distinct
+parameter-evidence identities), 43 observation and 54 qualification
+references. These are not 272 independent effects. An empty calibration
+list does not establish empirical support.
+
+`dependsOn` points from an output to a **value used in its computation**.
+Only these catalog edges propagate measurement caveats. Other dependencies
+identify generating mechanisms, receipt fields, reductions, interventions,
+assumptions needing calibration, observation rules and interpretation
+gates. They do not claim an identified causal effect. For example, a quote
+can change simulated service; the measured sum of assigned quotes is not
+an input to the sum of active inspection seconds. Nor is the count of
+introduced defects an operand of the count of escapes.
+
+The [trial join](../public/cracktro/studies/adoption-trial.js) combines
+[native observations](../public/cracktro/studies/convergence-verification.js)
+with workload, staffing, review, quality and economic receipts. In
+particular, the attempt-based inspection result replaces the earlier
+request-ledger projection. The following are the final value sources:
+
+| Catalog output | Authoritative calculation and boundary |
+| --- | --- |
+| `cleanMerges` | [Common observation](../src/engine/playbooks/study-observations.js): managed merges less defective merges. Acceptance and latent defect state are evaluated at cutoff, not inferred from review approvals. |
+| `implementationHours` | [Human accounting](../src/engine/playbooks/human-accounting.js): implementation activity seconds / 3,600. Native versus matched implementation controls work demand, not measured human time; autonomous execution is excluded. |
+| `supervisionHours` | Same accounting: human supervision activity seconds / 3,600, including answer and verify, distinct from delegation briefing and autonomous sessions. |
+| `readyObligations` | [Review readiness](../src/engine/convergence-workload.js): count approval seats alive at revision readiness, not all requests. Review-ready uses the fixed input rows. |
+| `requestedInspectionHours` | [Review exposure](../src/engine/adoption-exposure.js): sum assigned attempts' quoted minutes / 60. No quote for an unassigned seat. |
+| `reviewInspectionHours` | Same exposure: sum active inspection seconds / 3,600 including partial service. Not preparation, residence or proof of effective verification. |
+| `reviewWaitingHours` | Common observation: sum [request waiting](../src/engine/playbooks/review-ledger.js) seconds including archived residence, / 3,600. Review-ready sums its fixed request ledger. Open requests contribute only through cutoff. |
+| `introducedDefects` | [Truth projection](../src/engine/testing-model.js) of introduced population, including unfinished work and new repair introductions. [Identity](../src/engine/defect-identity.js) and optional lineage distinguish new defects from repeated observations; a count does not establish attribution. |
+| `escapedDefects` | Same truth projection of escaped population, checked against [quality receipts](../public/cracktro/studies/adoption-quality.js). Lifecycle status at cutoff does not resolve later escapes. |
+| `escapeProbability` | Quality receipts: escaped / introduced defects **per trial**. Censored histories still limit interpretation. |
+| `costPerCleanMergeUsd` | [Adoption economics](../public/cracktro/studies/adoption-economics.js) joins [accounting](../src/engine/economic-accounting.js) with valuation. Noncatalog `modeledCostUsd` = scheduled payroll + consumed runner service + token and inference charges + realized incident remediation + expected escaped liability. Divide by clean merges. Occupation is not added again, and delivery value is not a cost. |
+| `verdicts` | Review exposure counts attempts with a non-null verdict time, including rejections but excluding unfinished attempts. |
+| `unfinishedDemand` | Common observation counts open issue entities at cutoff; reconcile admitted issues against this backlog plus delivered units. Not open pulls or eventual failure. |
+
+[Treatment resolution](../src/engine/adoption-treatment.js) precedes the
+trial; the [report audit](../src/engine/adoption-report.js) checks resolved
+controls, actual exposure, shared inputs and reconciliations before
+contrasts. Four-day native and seven-day exploratory cutoffs are separate;
+the six-hour review-ready panel has only the five service endpoints.
+The [worker](../public/cracktro/studies/agent-adoption-verification.js)
+serializes unavailable values, including zero-denominator ratios, as −1.
+Zero counts remain observed. [Factorial reductions](../src/engine/adoption-factorial.js)
+average available trial values, not pooled ratios. [Paired differences](../src/engine/paired-difference.js)
+require complete pairs for intervals. The nine-contrast adjusted family
+uses only the preregistered `cleanMerges` cohort.
+
+Unknown provenance, incomplete declarations, a structurally complete DAG,
+semantically audited coverage and invalid declarations are distinct. Only
+the audited scope can yield `complete`; a self-assertion or all-empty lists
+cannot. The audit is conditional on the stated implementation and graph
+version, not authentication, statistical support, empirical validation or
+intervention qualification. Version-1/2 records retain their historical
+declarations and scores, not today's coverage.
+
 ### Measurement and assumption boundaries
 
 The [developer evidence catalog](empirical/developer-behavior-evidence.json)

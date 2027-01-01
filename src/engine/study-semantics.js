@@ -5,9 +5,9 @@ import { adoptionEffect, adoptionReport } from "./adoption-report.js";
 import { assertContinuationReplication } from "./study-lineage.js";
 import {
   bootstrapMeanCi95, GUARDRAIL_METRICS, isGuardrailMetric,
-  metricDefinition, metricDenominator, metricDependencyGraphStatus, metricDirection, metricEpistemicStatus, metricLimitations,
+  limitationScope, metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus, metricLimitations,
   metricLabel, metricUnit, normalizeDirection, seededPrng, sortedQuantile,
-  STUDY_DIRECTION_OVERRIDES, STUDY_MISSING_RULES, studyMetricValue,
+  STUDY_DIRECTION_OVERRIDES, STUDY_MISSING_RULES, studyMetricValue, validateMetricDependencyGraph,
 } from "../../public/study-metrics.js";
 
 export {
@@ -49,16 +49,22 @@ export const DECISION_META = Object.freeze({
  * @param {string} [source]
  * @param {readonly string[]} [guardrails]
  * @param {readonly string[]} [decisionMetrics]
+ * @param {any} [context]
  */
-export function studyLimitations(entry, metrics, source = "study catalog", guardrails = [], decisionMetrics = []) {
+export function studyLimitations(entry, metrics, source = "study catalog", guardrails = [], decisionMetrics = [], context = entry) {
   const declarations = Array.isArray(entry?.limitations) ? entry.limitations : [];
+  const selected = [...new Set([...metrics, ...guardrails, ...decisionMetrics])]
+    .filter(metric => !entry.restrictToKnownMetrics || entry.metrics.includes(metric));
+  const matches = selected.map(metric => ({ metric, limitations: metricLimitations(entry, metric, context) }));
+  const seen = new Set();
   return declarations.flatMap(declaration => {
+    if (!declaration || !limitationScope(declaration, context).applies || seen.has(declaration.id ?? declaration)) return [];
+    seen.add(declaration.id ?? declaration);
     if (!Array.isArray(declaration.measurements)) {
       return [{ source, scope: "study", declaration, appliesTo: [] }];
     }
-    const appliesTo = [...new Set([...metrics, ...guardrails, ...decisionMetrics])].flatMap(metric => {
-      if (entry.restrictToKnownMetrics && !entry.metrics.includes(metric)) return [];
-      const match = metricLimitations({ ...entry, limitations: [declaration] }, metric)[0];
+    const appliesTo = matches.flatMap(({ metric, limitations }) => {
+      const match = limitations.find(item => item.id === declaration.id);
       return match ? [{
         metric,
         ...(guardrails.includes(metric) && { role: "guardrail" }),
@@ -68,6 +74,131 @@ export function studyLimitations(entry, metrics, source = "study catalog", guard
     });
     return appliesTo.length ? [{ source, scope: "measurement", declaration, appliesTo }] : [];
   });
+}
+
+function dimension(status, ...reasonCodes) {
+  return { status, reasonCodes };
+}
+
+// Audit receipts are independent observations, not deductions from run completion.
+function auditDimension(value, code) {
+  const observations = new Set([value].flat());
+  if (observations.has(true) && observations.has(false)) return dimension("inconclusive", `${code}_CONFLICT`);
+  if (observations.has(false)) return dimension("contradicted", `${code}_FAILED`);
+  if (observations.has(true)) return dimension("supported", `${code}_VERIFIED`);
+  return dimension("unqualified", `${code}_MISSING`);
+}
+
+function statisticalDimension(decision) {
+  switch (decision?.decision ?? decision?.status) {
+    case "supported": return dimension("supported", "DECISION_SUPPORTED");
+    case "rejected": return dimension("contradicted", "DECISION_REJECTED");
+    case "inconclusive": return dimension("inconclusive", "DECISION_INCONCLUSIVE");
+    case "insufficient-evidence": return dimension("unqualified", "INSUFFICIENT_PAIRED_EVIDENCE");
+    case "abstain": return dimension("unsupported", "DECISION_ABSTAINED");
+    default: return dimension("unqualified", "DECISION_MISSING");
+  }
+}
+
+/**
+ * Qualify a synthetic claim using only its recorded facts. `decision` is the
+ * existing evaluator's output, not a second significance test. No dimension
+ * is a global verdict and a synthetic receipt cannot certify external validity.
+ * @param {any} entry Catalog declaration, browser snapshot or persisted study metadata.
+ * @param {{
+ *   metrics?: readonly string[], context?: Record<string, any>, executionStatus?: string,
+ *   decision?: {decision?: string, status?: string}, evidence?: Record<string, boolean | boolean[]>,
+ *   aggregatedMetrics?: readonly any[], adoption?: any
+ * }} [options]
+ */
+export function studyQualification(entry, options = {}) {
+  const dependencyGraph = validateMetricDependencyGraph(entry);
+  const persisted = Array.isArray(entry.metricsMeta);
+  const definitions = persisted ? Object.fromEntries(entry.metricsMeta.filter(m => m?.name).map(m => [m.name, m]))
+    : entry.metricDefinitions ?? entry.metricDefs ?? entry.semantics?.metrics ?? {};
+  const names = Array.isArray(entry.metrics) ? entry.metrics : Object.keys(definitions);
+  const metrics = [...new Set(/** @type {readonly string[]} */ (options.metrics ?? names))];
+  const context = { ...entry, ...options.context };
+  const declarations = Array.isArray(entry.limitations) ? entry.limitations : [];
+  const known = Array.isArray(entry.limitations) && entry.limitationDeclarationsKnown !== false &&
+    (!persisted || entry.limitationDeclarationsKnown === true || declarations.length > 0);
+  const issues = new Set();
+  if (!known) issues.add("LIMITATION_DECLARATIONS_MISSING");
+  if (metrics.some(m => !names.includes(m))) issues.add("METRIC_NOT_RECORDED");
+  const scoped = declarations.filter(d => d && limitationScope(d, context).applies);
+  const useEdges = (dependencyGraph.coverage !== "invalid" ||
+    validateMetricDependencyGraph({ metrics: names, metricDefinitions: definitions }).coverage !== "invalid") &&
+    !(dependencyGraph.coverage === "unknown" && (persisted || entry.source));
+  const source = { metrics: names, metricDefinitions: useEdges ? definitions : {}, limitations: scoped };
+  const traces = [];
+  const ids = new Set();
+  const lostLimitations = [];
+  const aggregates = options.aggregatedMetrics ?? (persisted ? entry.metricsMeta : null);
+  for (const declaration of scoped) {
+    if (Array.isArray(declaration.measurements)) continue;
+    if (ids.has(declaration.id)) continue;
+    ids.add(declaration.id);
+    traces.push({ id: declaration.id, metric: null, kind: "study", path: [] });
+  }
+  for (const metric of metrics) {
+    const aggregate = aggregates?.find(m => (m?.name ?? m?.id) === metric);
+    const matches = metricLimitations(source, metric, context);
+    for (const match of matches) {
+      ids.add(match.id);
+      const paths = match.dependencyPaths ?? [[metric]];
+      for (const path of paths) traces.push({
+        id: match.id, metric, kind: path.length === 1 ? "direct" : "transitive", path,
+      });
+      const receipt = Array.isArray(aggregate?.limitations) && aggregate.limitations.find(d => d?.id === match.id);
+      if (aggregates && !receipt) {
+        issues.add("LIMITATION_LOST_DURING_AGGREGATION");
+        lostLimitations.push({ id: match.id, metric });
+      } else if (receipt && ["classification", "quantity", "basis"].some(key => receipt[key] !== match[key])) {
+        issues.add("LIMITATION_EVIDENCE_CONFLICT");
+      }
+    }
+  }
+  const seen = new Map();
+  for (const declaration of scoped) {
+    if (!ids.has(declaration.id)) continue;
+    if (!declaration.id) issues.add("LIMITATION_ID_MISSING");
+    if (limitationScope(declaration, context).missing.length) issues.add("LIMITATION_SCOPE_MISSING");
+    const previous = seen.get(declaration.id);
+    if (previous && ["classification", "quantity", "basis"].some(key => previous[key] !== declaration[key]))
+      issues.add("LIMITATION_EVIDENCE_CONFLICT");
+    seen.set(declaration.id, declaration);
+  }
+  const graph = dependencyGraph.coverage;
+  const dependencyCompleteness = dimension(
+    issues.has("LIMITATION_EVIDENCE_CONFLICT") ? "inconclusive"
+      : graph === "invalid" || lostLimitations.length ? "contradicted"
+        : issues.size || graph === "unknown" ? "unqualified"
+          : graph === "semantically-audited" ? "supported"
+            : graph === "structurally-complete" ? "conditionally-supported" : "unsupported",
+    `GRAPH_${graph.replaceAll("-", "_").toUpperCase()}`, ...issues,
+  );
+  const { executionStatus, evidence = {}, adoption } = options;
+  const audited = adoption && Array.isArray(adoption.inactive);
+  const internal = auditDimension(evidence.internalValidity ?? (audited && adoption.status === "descriptive" ? true : undefined),
+    "INTERNAL_VALIDITY");
+  const dimensions = {
+    execution: executionStatus === "completed" ? dimension("supported", "EXECUTION_COMPLETED")
+      : executionStatus ? dimension("unsupported", "EXECUTION_INCOMPLETE") : dimension("unqualified", "EXECUTION_MISSING"),
+    reproducibility: auditDimension(evidence.reproducibility, "REPRODUCTION"),
+    accounting: auditDimension(evidence.accounting ?? (audited && adoption.panel !== "review-ready" ? true : undefined), "ACCOUNTING"),
+    treatmentExposure: auditDimension(evidence.treatmentExposure ?? (audited ? !adoption.inactive.length : undefined), "TREATMENT_EXPOSURE"),
+    dependencyCompleteness,
+    statisticalSupport: statisticalDimension(options.decision),
+    internalValidity: internal.status === "supported" && (ids.size || dependencyCompleteness.status !== "supported")
+      ? dimension("conditionally-supported", ...internal.reasonCodes, ...(ids.size ? ["SCOPED_LIMITATIONS"] : []),
+        ...(dependencyCompleteness.status !== "supported" ? ["DEPENDENCY_COVERAGE_LIMITED"] : [])) : internal,
+    empiricalValidity: dimension("unqualified", "EXTERNAL_VALIDATION_MISSING"),
+    interventionValidity: dimension("unqualified", "INDEPENDENT_INTERVENTION_EVIDENCE_MISSING"),
+  };
+  return {
+    dimensions, dependencyGraph, dependencyTraces: traces, lostLimitations, limitationIds: [...ids],
+    reasonCodes: [...new Set(Object.values(dimensions).flatMap(d => d.reasonCodes))],
+  };
 }
 
 /** @param {any[]} limitations @param {string} studyId */
@@ -285,14 +416,18 @@ export function evaluateStudyDecision(comparison, {
  *   draws?: number,
  *   allowPartial?: boolean,
  *   extrapolated?: boolean,
+ *   context?: Record<string, any>,
+ *   incomplete?: {status: string, completedTrials: number, totalTrials: number},
  * }} [options]
  */
 export function compareStudyArms(study, rows, options = {}) {
   const { entry, design } = study;
   const limitationEntry = study.limitationEntry ?? entry;
-  const scopedLimitations = limitationEntry.limitations?.some(limitation => Array.isArray(limitation.measurements));
+  const context = { ...limitationEntry, ...options.context };
+  const scopedLimitations = limitationEntry.limitations?.some(limitation =>
+    Array.isArray(limitation.measurements) && limitationScope(limitation, context).applies);
   const graphUnqualified = limitationEntry.limitationDeclarationsKnown === false ||
-    (scopedLimitations && metricDependencyGraphStatus(limitationEntry) !== "complete");
+    (scopedLimitations && validateMetricDependencyGraph(limitationEntry).status !== "complete");
   const allArms = Object.keys(design.arms);
   if (!allArms.length) throw new Error("Study has no arms to compare.");
   const referenceArm = options.referenceArm ?? allArms[0];
@@ -405,13 +540,6 @@ export function compareStudyArms(study, rows, options = {}) {
       if (effect?.ci95) {
         Object.assign(decision, DECISION_META.inconclusive, {
           rationale: `${adoption.headline} Descriptive contrast: ${effect.decision}. No policy recommendation.`,
-        });
-      }
-      if (graphUnqualified) {
-        Object.assign(decision, DECISION_META.abstain, {
-          rationale: limitationEntry.limitationDeclarationsKnown === false
-            ? "Recorded limitation declarations are unavailable."
-            : "Measurement-scoped limitations are present, but the metric dependency graph is unknown or incomplete.",
         });
       }
       const refMean = refSummary?.mean ?? null;
@@ -611,6 +739,31 @@ export function compareStudyArms(study, rows, options = {}) {
     };
   }
 
+  const complete = allArms.every(arm => {
+    const observed = rows.filter(r => r.arm === arm);
+    const seeds = new Set(observed.filter(r => r.position?.step == null || r.position.step === design.steps).map(r => r.seed));
+    return observed.length === design.seeds.length && design.seeds.every(seed => seeds.has(seed));
+  });
+  const qualification = studyQualification(limitationEntry, {
+    metrics: evalMetrics, decision: headline, adoption, context: options.context,
+    executionStatus: complete ? options.incomplete?.status ?? "completed" : "incomplete",
+  });
+  // Preserve the evaluated statistics even when dependency evidence bars a claim.
+  if (graphUnqualified) {
+    const abstain = decision => ({
+      ...decision, ...DECISION_META.abstain,
+      rationale: limitationEntry.limitationDeclarationsKnown === false
+        ? "Recorded limitation declarations are unavailable."
+        : "Measurement-scoped limitations are present, but the metric dependency graph is unknown or incomplete.",
+    });
+    bestCandidateArm = null;
+    for (const comparison of comparisons) {
+      for (const result of comparison.metrics) result.decision = abstain(result.decision);
+      if (["supported", "rejected"].includes(comparison.decision.status))
+        comparison.decision = abstain(comparison.decision);
+    }
+    if (["supported", "rejected"].includes(headline.status)) headline = abstain(headline);
+  }
   return {
     studyId: study.spec?.id ?? entry.id,
     template: entry.id,
@@ -627,6 +780,7 @@ export function compareStudyArms(study, rows, options = {}) {
     comparisons,
     guardrailViolations: comparisons.flatMap(c => c.guardrailViolations ?? []),
     decision: headline,
+    qualification,
     scopeNote: "Synthetic RepoTown simulation under ODD assumptions; applies only to tested seeds, arms, and step horizon.",
   };
 }
@@ -662,7 +816,7 @@ export function explainStudyResult(study, rows, options = {}) {
     }
     if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
     if (study.limitationNotice) lines.push(`Note: ${study.limitationNotice}`);
-    lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails, report.implicitDecisionMetrics), study.entry.id));
+    lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails, report.implicitDecisionMetrics, options.context), study.entry.id));
     lines.push(report.scopeNote);
     return {
       report: { ...report, decision: abstainDecision },
@@ -686,7 +840,7 @@ export function explainStudyResult(study, rows, options = {}) {
   for (const caveat of decision.caveats) lines.push(`Note: ${caveat}`);
   if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
   if (study.limitationNotice) lines.push(`Note: ${study.limitationNotice}`);
-  lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails, report.implicitDecisionMetrics), study.entry.id));
+  lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails, report.implicitDecisionMetrics, options.context), study.entry.id));
   lines.push(report.scopeNote);
   return { report, text: lines.join("\n") };
 }

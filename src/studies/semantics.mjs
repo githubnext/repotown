@@ -5,9 +5,11 @@ import { gradeStrategies, scenarioReferences } from "../engine/gameplay-graders.
 import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
 import { adoptionEffect, adoptionReport } from "../engine/adoption-report.js";
 import { assertContinuationReplication } from "../engine/study-lineage.js";
+import { studyQualification } from "../engine/study-semantics.js";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
+  limitationScope,
   metricDependencyGraphStatus,
   metricDefinition as baseMetricDefinition,
   metricDirection as baseMetricDirection,
@@ -49,6 +51,8 @@ export { QUALITY_METRIC_DEFINITIONS, seededPrng, sortedQuantile };
  *   uncertainty?: string,
  *   comparisonCompatibility?: string,
  *   dependsOn?: string[],
+ *   dependencies?: Record<string, string[]>,
+ *   ratio?: { numerator: string, denominator: string },
  *   wireType: string,
  *   description: string,
  *   limitations?: Array<Record<string, any>>
@@ -160,6 +164,7 @@ export function detectSentinel(entry, metric) {
  *   metrics: string[],
  *   metricDefinitions?: Record<string, any>,
  *   metricDependencyGraphStatus?: "unknown" | "incomplete" | "complete",
+ *   metricDependencyGraphVersion?: number,
  *   interpretation?: string,
  *   limitations?: Array<Record<string, any>>
  * }} entry
@@ -225,6 +230,8 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       ...(baseDef.uncertainty && { uncertainty: baseDef.uncertainty }),
       ...(baseDef.comparisonCompatibility && { comparisonCompatibility: baseDef.comparisonCompatibility }),
       ...(Array.isArray(baseDef.dependsOn) && { dependsOn: baseDef.dependsOn }),
+      ...(baseDef.dependencies && { dependencies: structuredClone(baseDef.dependencies) }),
+      ...(baseDef.ratio && { ratio: structuredClone(baseDef.ratio) }),
       wireType,
       description: baseDef.description ?? `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
       ...(limitations.length ? { limitations } : {}),
@@ -273,6 +280,12 @@ export function metricSemanticMismatches(a, b) {
   } else if (JSON.stringify([...a.dependsOn].sort()) !== JSON.stringify([...b.dependsOn].sort())) {
     mismatches.push(`metric dependency graph edges differ (${JSON.stringify(a.dependsOn)} vs ${JSON.stringify(b.dependsOn)})`);
   }
+  const typedEdges = dependencies => Object.keys(dependencies ?? {}).sort()
+    .map(key => [key, Array.isArray(dependencies[key]) ? [...dependencies[key]].sort() : null]);
+  if (JSON.stringify(typedEdges(a.dependencies)) !== JSON.stringify(typedEdges(b.dependencies)))
+    mismatches.push("metric dependency graph typed edges differ");
+  if (a.ratio?.numerator !== b.ratio?.numerator || a.ratio?.denominator !== b.ratio?.denominator)
+    mismatches.push("metric dependency graph ratio operands differ");
   return mismatches;
 }
 
@@ -543,15 +556,16 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
  *   comparisons: Array<{ candidateArm: string, referenceArm: string, metrics: Record<string, ReturnType<typeof compareMetricSeries>> }>,
  *   limitations?: Array<Record<string, any>>,
  *   limitationDeclarationsKnown?: boolean,
+ *   context?: Record<string, any>,
  *   preserveLegacyOutcomeSemantics?: boolean,
  *   separateEndpoints?: boolean,
  *   minPairedSeeds?: number
  * }} params
  */
 export function evaluateScientificOutcome(params) {
+  const scoped = limitation => Array.isArray(limitation.measurements) && limitationScope(limitation, params.context).applies;
   const hasScopedLimitations = params.metricsMeta.some(metric =>
-    metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
-    params.limitations?.some(limitation => Array.isArray(limitation.measurements));
+    metric.limitations?.some(scoped)) || params.limitations?.some(scoped);
   const missingDeclarations = params.limitationDeclarationsKnown === false;
   if (!params.preserveLegacyOutcomeSemantics && (missingDeclarations || (hasScopedLimitations &&
       params.metricsMeta.some(metric => metric.dependencyGraphStatus !== "complete")))) {
@@ -1228,6 +1242,9 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
  *   interpretation?: string | null,
  *   odd?: string | null,
  *   measurementVersion?: number | null,
+ *   metricDependencyGraphVersion?: number,
+ *   context?: Record<string, any>,
+ *   evidence?: Record<string, boolean | boolean[]>,
  *   executionStatus: string,
  *   armNames: string[],
  *   seeds: Array<number | string>,
@@ -1376,6 +1393,7 @@ export function reduceStudyResults(input) {
       armSummaries,
       comparisons,
       limitations,
+      context: { measurementVersion, ...input.context },
       preserveLegacyOutcomeSemantics,
     });
 
@@ -1411,6 +1429,24 @@ export function reduceStudyResults(input) {
     }
   }
 
+  const current = input.metricDependencyGraphVersion >= 3;
+  const statisticalDecision = current && outcome.decision === "abstain" && !adoption &&
+    !versionMismatchCount && !(grouped?.size > 1) && !factorial
+    ? evaluateScientificOutcome({
+      executionStatus, armNames, referenceArm: effectiveRef, metricsMeta, armSummaries, comparisons,
+      separateEndpoints: templateId === "going-viral" && measurementVersion >= 2,
+      preserveLegacyOutcomeSemantics: true,
+    }) : outcome;
+  const qualification = current ? studyQualification({
+    templateId, metricsMeta, limitations, limitationDeclarationsKnown, measurementVersion,
+    metricDependencyGraphVersion: input.metricDependencyGraphVersion,
+  }, { executionStatus, decision: statisticalDecision, adoption, context: input.context, evidence: input.evidence }) : null;
+  const decisionMetrics = new Set(metricsMeta.filter(m => m.role === "guardrail" || m.role === "primary").map(m => m.name));
+  if (!preserveLegacyOutcomeSemantics && qualification?.lostLimitations.some(({ metric }) =>
+    decisionMetrics.has(metric) || metric === outcome.primaryMetric)) {
+    outcome = { ...outcome, decision: "abstain", bestCandidateArm: null,
+      reason: "Recorded limitations are missing from aggregated metric evidence." };
+  }
   return {
     studyId,
     templateId,
@@ -1428,6 +1464,7 @@ export function reduceStudyResults(input) {
     arms: armSummaries,
     comparisons,
     scientificOutcome: outcome,
+    ...(qualification && { qualification }),
     ...(adoption && { adoption }),
     ...(templateId === "cross-model-convergence" && { convergence: convergenceReport(trials, seeds, measurementVersion) }),
     ...(templateId === "going-viral" && { gameplay: versionMismatchCount ? null : gradeStrategies(trials, armNames, seeds) }),
@@ -1597,6 +1634,7 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     audience,
     executionStatus: summary.executionStatus,
     scientificDecision: outcome.decision,
+    ...(summary.qualification && { qualification: summary.qualification }),
     ...(summary.recordedOutcomeStatus ? {
       recordedOutcomeStatus: summary.recordedOutcomeStatus,
       recordedScientificOutcome: summary.recordedScientificOutcome,
@@ -1704,6 +1742,7 @@ export function diagnoseStudyRun(state, summary) {
     health: hasError ? "unhealthy" : hasWarning ? "degraded" : "healthy",
     executionStatus: state.status,
     scientificDecision: summary?.scientificOutcome?.decision ?? "abstain",
+    ...(summary?.qualification && { qualification: summary.qualification }),
     progress: state.progress,
     budget: state.budget,
     findings,

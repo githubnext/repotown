@@ -3,22 +3,237 @@
 
 /** @typedef {"higher" | "lower" | "neutral"} MetricDirection */
 
-export const METRIC_DEPENDENCY_GRAPH_VERSION = 2;
+export const METRIC_DEPENDENCY_GRAPH_VERSION = 3;
 export const reviewReadyMetrics = ["verdicts", "readyObligations", "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours"];
 
-/** @returns {"unknown" | "incomplete" | "complete"} */
-export function metricDependencyGraphStatus(entry) {
-  const definitions = entry.metricDefinitions ?? entry.metricDefs ?? entry.semantics?.metrics ?? {};
-  const hasDeclaredEdges = Object.values(definitions).some(definition =>
-    Object.hasOwn(definition ?? {}, "dependsOn"));
-  const status = entry.metricDependencyGraphStatus ?? (hasDeclaredEdges ? "incomplete" : "unknown");
-  if (status !== "unknown" && status !== "incomplete" && status !== "complete") {
-    throw new TypeError(`Invalid metric dependency graph status: ${status}`);
+const isPlainObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const validId = id => typeof id === "string" && id.trim() !== "";
+const validIds = ids => Array.isArray(ids) && ids.every(validId) && new Set(ids).size === ids.length;
+const sameIds = (ids, expected) => validIds(ids) && ids.length === expected.length && expected.every(id => ids.includes(id));
+
+// Independent acceptance criteria for the audited reducers, never a source of
+// replacement edges. Changing a reducer requires reviewing these obligations.
+const adoptionAudit = {
+  cleanMerges: {
+    source: "playbooks/study-observations + testing-model/quality-measurements",
+    mechanism: "review-route pull-ci-and-capacity defect-introduction revision-and-reverification",
+    measurement: "stats.managedMerges stats.defectiveMerges", derived: "observeTownStudyCommon",
+    treatment: "policy strategy", calibration: "game.simulation.repair.defectDensity",
+    observation: "latent right-censored", qualification: "phase2gFamily",
+  },
+  implementationHours: {
+    source: "playbooks/human-accounting", mechanism: "implementation-model human-accounting work-transitions",
+    measurement: "byActivity.implementation", derived: "reconcileHumanAccounting",
+    treatment: "implementation workTransition", calibration: "rule.model.workHours/code",
+    qualification: "accountingResidualHours",
+  },
+  supervisionHours: {
+    source: "playbooks/human-accounting",
+    mechanism: "delegation-permission supervision-saturation steering-and-clarification human-accounting",
+    measurement: "byActivity.supervision", derived: "reconcileHumanAccounting",
+    treatment: "available delegation", calibration: "developers.supervisionCapacity developers.sessionLimit STEERING",
+    qualification: "accountingResidualHours",
+  },
+  readyObligations: {
+    source: "playbooks/review-ledger", mechanism: "review-route revision-and-reverification review-queue-observation",
+    measurement: "lifecycle.revisionReadyAt obligations.terminatedAt reviewPanel.rows", derived: "reviewReadiness",
+    treatment: "policy panel", observation: "unready-excluded", qualification: "obligationResidual",
+  },
+  requestedInspectionHours: {
+    source: "adoption-exposure/reviewExposure", mechanism: "review-eligibility review-quotation",
+    measurement: "attempts.quotation.minutes", derived: "reviewExposure", treatment: "reviewers reviewEffort minutes",
+    calibration: "rule.model.workHours/review game.simulation.aiTrust.verificationMinutes",
+    observation: "assigned-only", qualification: "quotation",
+  },
+  reviewInspectionHours: {
+    source: "adoption-exposure/reviewExposure", mechanism: "review-service review-eligibility review-quotation",
+    measurement: "attempts.inspectionSeconds", derived: "reviewExposure", treatment: "reviewers reviewEffort staffing",
+    calibration: "rule.model.workHours/review game.simulation.aiTrust.verificationMinutes",
+    observation: "partial-included", qualification: "organization.residualSeconds",
+  },
+  reviewWaitingHours: {
+    source: "playbooks/review-ledger", mechanism: "review-queue-observation review-service review-eligibility",
+    measurement: "requests.waitingSeconds archived.waitingSeconds", derived: "observeTownStudyCommon readyTrial",
+    treatment: "reviewers staffing panel", observation: "right-censored", qualification: "request-residence",
+  },
+  introducedDefects: {
+    source: "testing-model/quality-measurements",
+    mechanism: "producer-quality defect-introduction revision-and-reverification",
+    measurement: "population.introduced defect.identity", derived: "computeQualityMeasurements adoptionQuality",
+    treatment: "defects", calibration: "game.quality.copilot.mean/aiTrustTown game.simulation.repair.defectDensity",
+    observation: "latent unfinished-included", qualification: "severityDistribution.introduced",
+  },
+  escapedDefects: {
+    source: "testing-model/quality-measurements",
+    mechanism: "defect-introduction review-detection revision-and-reverification testing-provenance",
+    measurement: "population.escaped defect.identity defect.status", derived: "computeQualityMeasurements adoptionQuality",
+    treatment: "defects strategy", calibration: "game.simulation.repair.defectDensity",
+    observation: "latent right-censored", qualification: "severityDistribution.escaped",
+  },
+  escapeProbability: {
+    source: "adoption-quality/quality-measurements", mechanism: "defect-introduction testing-provenance",
+    measurement: "escapedDefects introducedDefects", derived: "adoptionQuality ratio", treatment: "defects strategy",
+    observation: "latent right-censored zero-denominator:null", qualification: "censoredDefects",
+    ratio: { numerator: "escapedDefects", denominator: "introducedDefects" },
+  },
+  costPerCleanMergeUsd: {
+    source: "adoption-economics/modeled-cost",
+    mechanism: "inference-and-payroll testing-economics pull-ci-and-capacity human-accounting",
+    measurement: "scheduledHours actions.service stats.tokenCost categories.inference incidentRemediationUsd escapedLiabilityUsd cleanMerges",
+    derived: "reconcileEconomics payrollAllocationUsd runnerCostUsd agentCostUsd modeledCostUsd ratio",
+    treatment: "staffing reviewers strategy",
+    calibration: "game.simulation.testing.hourlyEngineeringCost game.simulation.testing.runnerCostPerMinute adoptionEconomics.usdPerMillionTokenEquivalents",
+    observation: "latent zero-denominator:null", qualification: "valuation reconciliation.conserved",
+    ratio: { numerator: "modeledCostUsd", denominator: "cleanMerges" },
+  },
+  verdicts: {
+    source: "adoption-exposure/reviewExposure", mechanism: "review-service review-eligibility review-detection",
+    measurement: "attempts.verdictAt", derived: "reviewExposure", treatment: "reviewers reviewEffort panel",
+    calibration: "rule.model.workHours/review", observation: "completed-only", qualification: "organization.residualSeconds",
+  },
+  unfinishedDemand: {
+    source: "playbooks/study-observations/intake", mechanism: "issue-intake submission-identity",
+    measurement: "entities.kind entities.state", derived: "observeTownStudyCommon",
+    treatment: "panel horizonDays", observation: "open-issues", qualification: "arrivals deliveredUnits",
+  },
+};
+const commonAudit = {
+  mechanism: [], measurement: [], derived: ["pairedDifference", "bootstrapMeanCi95"],
+  treatment: ["resolveTreatment"], calibration: [], observation: ["cutoff", "missing:-1"],
+  qualification: ["validateDesign", "exercised", "paired-seeds"],
+};
+
+function auditAdoptionGraph(entry, definitions, names, errors) {
+  const reviewOnly = entry.primary === "verdicts" || definitions.verdicts?.role === "primary" ||
+    entry.panel === "review-ready" || definitions.verdicts?.dependencyPanel === "review-ready";
+  const expected = reviewOnly ? reviewReadyMetrics : Object.keys(adoptionAudit);
+  if (!sameIds(names, expected)) errors.push("Missing or unexpected adoption metrics for this panel");
+  for (const name of expected) {
+    const metric = definitions[name], audit = adoptionAudit[name];
+    if (!metric) {
+      errors.push(`Missing adoption declaration for ${name}`);
+      continue;
+    }
+    if (metric.version !== 1) errors.push(`Invalid adoption measurement version for ${name}`);
+    if (metric.sourceMechanism !== audit.source) errors.push(`Stale source mechanism for ${name}`);
+    const operands = Object.values(audit.ratio ?? {}).filter(input => Object.hasOwn(adoptionAudit, input));
+    if (!sameIds(metric.dependsOn, operands)) errors.push(`Missing or conflicting dependsOn for ${name}`);
+    if (audit.ratio || metric.ratio !== undefined) {
+      for (const key of ["numerator", "denominator"]) {
+        if (!audit.ratio || metric.ratio?.[key] !== audit.ratio[key])
+          errors.push(`Missing or conflicting ratio ${key} for ${name}`);
+      }
+    }
+    if (!isPlainObject(metric.dependencies) || !sameIds(Object.keys(metric.dependencies), Object.keys(commonAudit))) {
+      errors.push(`Missing or unknown dependency types for ${name}`);
+      continue;
+    }
+    for (const [kind, common] of Object.entries(commonAudit)) {
+      const required = [...common, ...(audit[kind]?.split(" ") ?? [])];
+      if (!sameIds(metric.dependencies[kind], required))
+        errors.push(`Missing, stale or conflicting ${kind} dependencies for ${name}`);
+    }
   }
-  return status;
+  const caveats = new Map(entry.limitations?.map(item => [item.id, item.measurements]));
+  return caveats.has("adoption-empirical-validation-gap") && caveats.get("adoption-empirical-validation-gap") === undefined &&
+    sameIds(caveats.get("adoption-assigned-quotes-only"), ["requestedInspectionHours"]) &&
+    (reviewOnly || sameIds(caveats.get("adoption-cutoff-quality"), ["cleanMerges", "introducedDefects", "escapedDefects"]) &&
+      sameIds(caveats.get("adoption-modeled-cost"), ["costPerCleanMergeUsd"]));
 }
 
-const isPlainObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+/**
+ * Validate catalog entries, browser snapshots or run metadata plus templateId.
+ * Never fill a recorded gap from today's catalog, even for a known template.
+ * @param {any} entry
+ * @returns {{ status: "unknown" | "incomplete" | "complete", coverage: "unknown" | "incomplete" | "structurally-complete" | "semantically-audited" | "invalid", errors: string[] }}
+ */
+export function validateMetricDependencyGraph(entry = {}) {
+  const errors = [];
+  const version = entry?.metricDependencyGraphVersion;
+  const recorded = entry?.metricsMeta !== undefined || entry?.source?.templateId !== undefined;
+  if ((recorded || version !== undefined) && version !== METRIC_DEPENDENCY_GRAPH_VERSION)
+    return { status: "unknown", coverage: "unknown", errors: [`Unknown metric dependency graph version: ${version}`] };
+  const list = Array.isArray(entry?.metricsMeta) ? entry.metricsMeta : null;
+  const raw = entry?.metricDefinitions ?? entry?.metricDefs ?? entry?.semantics?.metrics;
+  const definitions = list ? Object.fromEntries(list.map(metric => [metric?.name ?? metric?.id, metric])) : raw ?? {};
+  const names = list ? list.map(metric => metric?.name ?? metric?.id) : entry?.metrics ?? Object.keys(definitions);
+  if (!validIds(names) || !isPlainObject(definitions))
+    return { status: "incomplete", coverage: "invalid", errors: ["Invalid or duplicate metric IDs"] };
+  const sources = [entry?.metricDefinitions, entry?.metricDefs, entry?.semantics?.metrics, entry?.metricsMeta];
+  if (sources.filter(source => source !== undefined).length > 1 || entry?.metricsMeta !== undefined && !list ||
+      list && entry.metrics !== undefined && !sameIds(entry.metrics, names))
+    errors.push("Conflicting metric declarations");
+  const known = new Set(names);
+  const template = entry?.templateId ?? entry?.source?.templateId ?? entry?.template ?? entry?.id;
+  const adoption = template === "agent-adoption-verification" && version === METRIC_DEPENDENCY_GRAPH_VERSION;
+  const measurementVersion = entry?.measurementVersion;
+  if (measurementVersion !== undefined && (!Number.isSafeInteger(measurementVersion) ||
+      measurementVersion < 1 || adoption && measurementVersion !== 1))
+    errors.push("Invalid study measurement version");
+  const states = new Set([entry?.metricDependencyGraphStatus, ...names.map(name => definitions[name]?.dependencyGraphStatus)]);
+  states.delete(undefined);
+  for (const status of states) if (!["unknown", "incomplete", "complete"].includes(status))
+    errors.push(`Invalid metric dependency graph status: ${status}`);
+  if (states.size > 1) errors.push("Conflicting metric dependency graph statuses");
+  const declared = names.filter(name => Object.hasOwn(definitions[name] ?? {}, "dependsOn"));
+  const complete = names.length > 0 && declared.length === names.length;
+  if (states.has("complete") && !complete)
+    errors.push("A complete metric dependency graph must declare dependsOn for every metric.");
+  const reviewProjection = adoption && entry.primary === "verdicts";
+  for (const name of Object.keys(definitions)) {
+    if (!known.has(name) && (!reviewProjection || !Object.hasOwn(adoptionAudit, name)))
+      errors.push(`Unreachable metric declaration: ${name}`);
+  }
+
+  const visiting = new Set(), visited = new Set();
+  function visit(name) {
+    if (visiting.has(name)) return errors.push(`Cyclic metric dependency: ${name}`);
+    if (visited.has(name)) return;
+    const definition = definitions[name] ?? {};
+    const { dependsOn, ratio } = definition;
+    if (["id", "name"].some(key => definition[key] !== undefined && definition[key] !== name))
+      errors.push(`Conflicting metric identity: ${name}`);
+    if (definition.version !== undefined && (!Number.isSafeInteger(definition.version) || definition.version < 1))
+      errors.push(`Invalid measurement version for ${name}`);
+    if (Object.hasOwn(definition, "dependsOn") && (!validIds(dependsOn) || dependsOn.some(dep => !known.has(dep)))) {
+      errors.push(`Invalid metric dependencies for ${name}`);
+      return;
+    }
+    if (ratio !== undefined) for (const part of ["numerator", "denominator"]) {
+      const input = ratio?.[part];
+      if (!validId(input) || !(dependsOn?.includes(input) ||
+          (!known.has(input) && Array.isArray(definition.dependencies?.derived) && definition.dependencies.derived.includes(input))))
+        errors.push(`Missing or unreachable ratio ${part} for ${name}`);
+    }
+    visiting.add(name);
+    for (const dependency of dependsOn ?? []) visit(dependency);
+    visiting.delete(name);
+    visited.add(name);
+  }
+  for (const name of names) visit(name);
+  const limitations = entry?.limitations ?? [];
+  if (!Array.isArray(limitations) || !validIds(limitations.map(item => item?.id))) {
+    errors.push("Invalid or duplicate limitation IDs");
+  } else for (const { id, measurements } of limitations) {
+    if (measurements === undefined) continue;
+    if (!Array.isArray(measurements)) errors.push(`Limitation "${id}" measurements must be an array.`);
+    else if (!measurements.length || !validIds(measurements) || measurements.some(name => !known.has(name)))
+      errors.push(`Limitation "${id}" references unknown metric(s), duplicates or no measurements: ${measurements.join(", ")}.`);
+  }
+  const audited = adoption && !errors.length && auditAdoptionGraph(entry, definitions, names, errors);
+  if (errors.length) return { status: "incomplete", coverage: "invalid", errors };
+  if (audited && !states.has("incomplete") && !states.has("unknown") &&
+      (!recorded || (list ? list.every(item => item.dependencyGraphStatus === "complete") : states.has("complete"))))
+    return { status: "complete", coverage: "semantically-audited", errors };
+  if (!declared.length) return { status: "unknown", coverage: "unknown", errors };
+  return { status: "incomplete", coverage: complete ? "structurally-complete" : "incomplete", errors };
+}
+
+export function metricDependencyGraphStatus(entry) {
+  const result = validateMetricDependencyGraph(entry);
+  if (result.coverage === "invalid") throw new TypeError(result.errors.join("; "));
+  return result.status;
+}
 
 const SHARED_DIVIDEND_MISSING = Object.freeze([
   "detection", "recovery", "saturation", "onboarding", "first", "sustained", "costPerRepo", "perOutcome", "perInstall",
@@ -861,13 +1076,28 @@ function confirmationDescriptor(entry, metric) {
     : confirmations[metric];
 }
 
+/** Unknown scope retains the caveat, never silently excludes it. */
+export function limitationScope(limitation, context = {}) {
+  const scope = limitation?.applicability ?? {};
+  const missing = [];
+  for (const key of ["scenario", "intervention", "measurementVersion", "modelVersion", "version"]) {
+    const expected = scope[key] ?? scope[`${key}s`];
+    if (expected == null) continue;
+    const actual = context?.[key] ?? (key === "version" ? context?.measurementVersion : undefined);
+    if (actual == null) missing.push(key);
+    else if (![expected].flat().some(value => [actual].flat().includes(value))) return { applies: false, missing: [] };
+  }
+  return { applies: true, missing };
+}
+
 /**
- * Follow only explicitly declared metric dependencies; a missing dependency
- * declaration is not evidence that a metric is unaffected.
+ * Follow declared metric edges, not shared sources. Keep one shortest path
+ * from the selected metric to each affected input, even in diamond DAGs.
  * @param {any} entry
  * @param {string} metric
+ * @param {any} [context]
  */
-export function metricLimitations(entry, metric) {
+export function metricLimitations(entry, metric, context = entry) {
   const definitions = entry?.metricDefinitions ?? entry?.metricDefs ?? entry?.semantics?.metrics ?? {};
   const known = new Set(entry?.metrics ?? Object.keys(definitions));
   if (entry?.metricDependencyGraphStatus === "complete" && [...known].some(name =>
@@ -888,13 +1118,28 @@ export function metricLimitations(entry, metric) {
     ancestors.add(name);
   }
   visit(metric);
+  const paths = new Map([[metric, [metric]]]);
+  for (const [name, path] of paths) {
+    for (const dependency of definitions[name]?.dependsOn ?? []) {
+      if (!paths.has(dependency)) paths.set(dependency, [...path, dependency]);
+    }
+  }
   const limitations = Array.isArray(entry?.limitations) ? entry.limitations : [];
-  return limitations.flatMap(limitation => {
-    if (!Array.isArray(limitation?.measurements)) return [];
-    if (limitation.measurements.includes(metric)) return [limitation];
-    const propagatedFrom = limitation.measurements.filter(name => ancestors.has(name));
-    return propagatedFrom.length ? [{ ...limitation, propagatedFrom }] : [];
-  });
+  const matches = new Map();
+  for (const limitation of limitations) {
+    if (!Array.isArray(limitation?.measurements) || !limitationScope(limitation, context).applies) continue;
+    const id = limitation.id ?? limitation;
+    const previous = matches.get(id);
+    if (limitation.measurements.includes(metric)) matches.set(id, limitation);
+    else if (!previous || previous.propagatedFrom) {
+      const propagatedFrom = [...new Set([...(previous?.propagatedFrom ?? []),
+        ...limitation.measurements.filter(name => ancestors.has(name))])];
+      if (propagatedFrom.length) matches.set(id, {
+        ...limitation, propagatedFrom, dependencyPaths: propagatedFrom.map(name => paths.get(name)),
+      });
+    }
+  }
+  return [...matches.values()];
 }
 
 /**
@@ -948,6 +1193,9 @@ export function metricDefinition(entry, metric) {
       : "synthetic-town-seed",
     ...(Array.isArray(declared?.dependsOn)
       ? { dependsOn: [...declared.dependsOn] } : {}),
+    ...(declared?.dependencies && { dependencies: structuredClone(declared.dependencies) }),
+    ...(declared?.ratio && { ratio: { ...declared.ratio } }),
+    ...(declared?.dependencies && entry?.primary === "verdicts" && { dependencyPanel: "review-ready" }),
     ...(typeof declared?.description === "string" && declared.description.trim()
       ? { description: declared.description.trim() } : {}),
     denominator: metricDenominator(entry, metric, resolvedSentinel),

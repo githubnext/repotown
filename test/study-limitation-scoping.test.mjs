@@ -7,8 +7,10 @@ import {
   metricSemanticMismatches,
   summarizeArmMetric,
 } from "../src/studies/semantics.mjs";
-import { metricDefinition } from "../public/study-metrics.js";
-import { studyMeasurementMetadataSnapshot } from "../public/studies.js";
+import { METRIC_DEPENDENCY_GRAPH_VERSION, metricDefinition, validateMetricDependencyGraph } from "../public/study-metrics.js";
+import { studyEntryForDesign, studyMeasurementMetadataSnapshot } from "../public/studies.js";
+import catalog from "../public/studies.json" with { type: "json" };
+import inventory from "../spec/agent-adoption-mechanisms.json" with { type: "json" };
 
 test("measurement caveats apply only to explicitly named Study metrics", () => {
   const scoped = {
@@ -189,7 +191,7 @@ test("browser measurement snapshots preserve catalog declarations and graph/vers
   assert.deepEqual(snapshot.source, { studyId: "snapshot-study", templateId: "snapshot-template" });
   assert.equal(snapshot.capturedAt, "2027-01-01T00:00:00.000Z");
   assert.equal(snapshot.measurementVersion, 3);
-  assert.equal(snapshot.metricDependencyGraphVersion, 2);
+  assert.equal(snapshot.metricDependencyGraphVersion, METRIC_DEPENDENCY_GRAPH_VERSION);
   assert.equal(snapshot.metricDependencyGraphStatus, "incomplete");
   assert.equal(snapshot.limitationDeclarationsKnown, true);
   assert.deepEqual(snapshot.metricDefinitions.base.limitations, [entry.limitations[0]]);
@@ -198,4 +200,91 @@ test("browser measurement snapshots preserve catalog declarations and graph/vers
   assert.deepEqual(snapshot.limitations, entry.limitations);
   assert.notEqual(snapshot.limitations, entry.limitations);
   assert.equal(studyMeasurementMetadataSnapshot({ ...entry, limitations: undefined }).limitationDeclarationsKnown, false);
+});
+
+const adoption = catalog.find(entry => entry.id === "agent-adoption-verification");
+
+test("adoption measurement audit survives both persisted projections and resolves real mechanism and input IDs", () => {
+  const mechanisms = new Set(inventory.mechanisms.map(row => row.id));
+  const inputs = new Set(inventory.parameterEvidence.parameters.map(row => row.identity));
+  for (const entry of [adoption, studyEntryForDesign(adoption, { A: { panel: "review-ready" } })]) {
+    const snapshot = studyMeasurementMetadataSnapshot(entry);
+    const stored = {
+      templateId: adoption.id, metricDependencyGraphVersion: snapshot.metricDependencyGraphVersion,
+      metricsMeta: buildMetricsMetadata(entry), limitations: entry.limitations,
+    };
+    for (const record of [entry, snapshot, stored]) {
+      assert.deepEqual(validateMetricDependencyGraph(record), {
+        status: "complete", coverage: "semantically-audited", errors: [],
+      });
+    }
+    for (const metric of stored.metricsMeta) {
+      for (const id of metric.dependencies.mechanism) assert.ok(mechanisms.has(id), `${metric.name}: ${id}`);
+      for (const id of metric.dependencies.calibration) assert.ok(inputs.has(id), `${metric.name}: ${id}`);
+    }
+  }
+});
+
+test("explicit leaves and a complete assertion are not evidence of a semantic audit", () => {
+  const fixture = {
+    id: "unaudited", metrics: ["x", "y"], metricDependencyGraphStatus: "complete",
+    metricDefinitions: { x: { dependsOn: [] }, y: { dependsOn: ["x"] } },
+  };
+  assert.deepEqual(validateMetricDependencyGraph(fixture), {
+    status: "incomplete", coverage: "structurally-complete", errors: [],
+  });
+  const snapshot = studyMeasurementMetadataSnapshot(adoption);
+  for (const definition of Object.values(snapshot.metricDefinitions)) definition.dependsOn = [];
+  assert.equal(validateMetricDependencyGraph(snapshot).coverage, "invalid");
+  const original = studyMeasurementMetadataSnapshot(adoption);
+  for (const version of [undefined, 1, 2, METRIC_DEPENDENCY_GRAPH_VERSION + 1]) {
+    const record = { ...original, metricDependencyGraphVersion: version };
+    assert.equal(validateMetricDependencyGraph(record).status, "unknown");
+    assert.equal(validateMetricDependencyGraph(record).coverage, "unknown");
+  }
+  assert.equal(validateMetricDependencyGraph({ ...original, limitations: [] }).status, "incomplete");
+});
+
+test("recorded adoption validation rejects incomplete reductions, including the noncatalog cost numerator", () => {
+  const record = {
+    templateId: adoption.id, metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
+    metricsMeta: buildMetricsMetadata(adoption), limitations: adoption.limitations,
+  };
+  for (const [name, mutate] of /** @type {const} */ ([
+    ["escapeProbability", metric => metric.dependsOn.pop()],
+    ["escapeProbability", metric => delete metric.ratio.denominator],
+    ["costPerCleanMergeUsd", metric => { metric.ratio.numerator = "agentCostUsd"; }],
+    ["costPerCleanMergeUsd", metric => { metric.dependencies.derived = metric.dependencies.derived.filter(id => id !== "modeledCostUsd"); }],
+    ["readyObligations", metric => delete metric.dependsOn],
+    ["reviewInspectionHours", metric => { metric.sourceMechanism = "retired"; }],
+    ["implementationHours", metric => metric.dependencies.mechanism.push("retired")],
+    ["supervisionHours", metric => metric.dependencies.measurement.pop()],
+    ["escapedDefects", metric => { metric.version = 99; }],
+    ["cleanMerges", metric => { metric.dependencyGraphStatus = "unknown"; }],
+    ["verdicts", metric => { metric.id = "other"; }],
+  ])) {
+    const copy = structuredClone(record);
+    mutate(copy.metricsMeta.find(metric => metric.name === name));
+    assert.equal(validateMetricDependencyGraph(copy).coverage, "invalid", name);
+  }
+  assert.equal(validateMetricDependencyGraph(record).status, "complete");
+});
+
+test("whole graph validation checks disconnected declarations and limitation references", () => {
+  for (const mutate of [
+    record => record.metrics.push("cleanMerges"),
+    record => record.limitations.push(record.limitations[0]),
+    record => record.limitations[1].measurements.push("orphan"),
+    record => { record.limitations[1].measurements = []; },
+    record => record.metricDefinitions.verdicts.dependsOn.push("unknown"),
+    record => record.metricDefinitions.cleanMerges.dependsOn.push("costPerCleanMergeUsd"),
+    record => { record.metricDefinitions.unreachable = { dependsOn: [] }; },
+    record => { record.measurementVersion = -1; },
+    record => { record.metricsMeta = []; },
+    record => { record.metricDefs = { verdicts: { dependsOn: ["cleanMerges"] } }; },
+  ]) {
+    const record = studyMeasurementMetadataSnapshot(adoption);
+    mutate(record);
+    assert.equal(validateMetricDependencyGraph(record).coverage, "invalid");
+  }
 });
