@@ -331,6 +331,34 @@ stationary extension. These results do not validate real-world effects.
 Local run IDs: `run-20261231232827-agent-adoption-verificat-309fea94`
 and `run-20261231232954-agent-adoption-verificat-fecabe93`.
 
+### Fixed 16-seed horizon follow-up: preregistration
+
+Before either horizon is executed, reserve the previously unused synthetic
+seeds 940001–940016 inclusive for exactly 16 complete A–H blocks at each
+horizon, using the same default configurations and cutoff definitions as
+the two-seed panel above. The horizons share seed, arm and the exact first
+four days of inputs; compare full populations and common-prefix inputs for
+every seed/arm pair and audit all within-horizon inputs and complete blocks.
+No seed, cell, arm, outcome or horizon is selected or discarded after
+inspection. Resume a budget-interrupted run without changing its target.
+Report failure or incompleteness instead of silently substituting data.
+
+Summarize B−A and F−E for clean merges and unfinished demand by horizon,
+including the mean of each seed's seven-day minus four-day contrast.
+Report arrivals, scheduled hours, pending verifications and censored defects
+by arm and horizon, plus elapsed computational time, workers and reproducible
+run identifiers. These are exploratory synthetic observations, not a
+confirmatory or empirical validation. The 16 seeds are independent simulation
+blocks; the two horizon branches within each block share a prefix and must not
+be counted as independent replications. Different exposure and right
+censoring prevent interpreting cumulative outcomes as stationary rates or
+eventual effects. Preserve the two-seed findings separately.
+
+```sh
+./repotown studies run agent-adoption-verification --seeds 940001,940002,940003,940004,940005,940006,940007,940008,940009,940010,940011,940012,940013,940014,940015,940016 --jobs 2 --budget-seconds 1800
+./repotown studies run agent-adoption-verification --seeds 940001,940002,940003,940004,940005,940006,940007,940008,940009,940010,940011,940012,940013,940014,940015,940016 --param horizon=seven-day-exploratory --jobs 2 --budget-seconds 1800
+```
+
 * Intake matches assigned author, domain, maintenance priority, unique region
   and day. Tasks have no dependencies or extra size variation at release.
   The same seeded skills, initial quality model, repository and CI apply.
