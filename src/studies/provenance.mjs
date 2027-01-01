@@ -5,11 +5,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { validationStudyError } from "./definitions.mjs";
+import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../../public/study-metrics.js";
 
 /** @type {Map<string, string | null>} */
 const gitCommitCache = new Map();
 
-export const METRIC_DEPENDENCY_GRAPH_VERSION = 1;
+export { METRIC_DEPENDENCY_GRAPH_VERSION };
 
 /**
  * Deterministic canonical JSON string with lexicographically sorted object keys.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMetricsMetadata, metricSemanticMismatches } from "../src/studies/semantics.mjs";
 import { metricDefinition } from "../public/study-metrics.js";
+import { studyMeasurementMetadataSnapshot } from "../public/studies.js";
 
 test("measurement caveats apply only to explicitly named Study metrics", () => {
   const scoped = {
@@ -87,4 +88,35 @@ test("declared metric dependencies propagate only relevant limitations transitiv
   assert.throws(() => buildMetricsMetadata({
     ...entry, metricDefinitions: { rate: { dependsOn: ["cost"] }, cost: { dependsOn: ["rate"] } },
   }), /Cyclic metric dependency/);
+});
+
+test("browser measurement snapshots preserve catalog declarations and graph/version contracts", () => {
+  const entry = {
+    id: "snapshot-study",
+    template: "snapshot-template",
+    measurementVersion: 3,
+    metrics: ["base", "derived"],
+    metricDefinitions: {
+      base: { unit: "items" },
+      derived: { unit: "fraction", dependsOn: ["base"] },
+    },
+    limitations: [{
+      id: "base-caveat",
+      classification: "assumed",
+      quantity: "Derived outputs",
+      basis: "Synthetic input.",
+      measurements: ["base"],
+      applicability: { population: "synthetic", intendedUse: "sensitivity only" },
+    }],
+  };
+  const snapshot = studyMeasurementMetadataSnapshot(entry, "2027-01-01T00:00:00.000Z");
+  assert.deepEqual(snapshot.source, { studyId: "snapshot-study", templateId: "snapshot-template" });
+  assert.equal(snapshot.capturedAt, "2027-01-01T00:00:00.000Z");
+  assert.equal(snapshot.measurementVersion, 3);
+  assert.equal(snapshot.metricDependencyGraphVersion, 1);
+  assert.deepEqual(snapshot.metricDefinitions.base.limitations, [entry.limitations[0]]);
+  assert.deepEqual(snapshot.metricDefinitions.derived.limitations[0].propagatedFrom, ["base"]);
+  assert.equal(snapshot.metricDefinitions.base.sourceMechanism, "snapshot-template");
+  assert.deepEqual(snapshot.limitations, entry.limitations);
+  assert.notEqual(snapshot.limitations, entry.limitations);
 });
