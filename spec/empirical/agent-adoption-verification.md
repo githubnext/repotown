@@ -511,8 +511,10 @@ implementation is a catch-all, and inspection can include security review.
 Output comprehension is a subset of supervision, not additional labor.
 Repair is not equivalent to all rework or incident remediation. The diagnostic
 reports task understanding, integration, total rework and incident remediation
-labor as unobserved, not zero. Agent execution is author session-hours and
-review waiting is request-hours; neither is human labor. Partial histories
+labor as unobserved, not zero. The author agent counter sums selected active
+jobs in coding phases, excluding CI and unattended sessions. It can include
+travel, coordination or cognitive delay and is not productive agent time.
+Review waiting is request-hours; neither counter is human labor. Partial histories
 cover only their recorded window. These receipts do not attribute each bucket
 to individual tasks. Defect lineage and labor accounting are unavailable on
 the review-ready panel.
