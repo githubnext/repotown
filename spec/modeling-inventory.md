@@ -208,6 +208,17 @@ enforcement, and final-head replay coverage have not been measured here.
 The existing enterprise calibration adapter is reused, not replaced. The
 above changes do not establish that the requested consolidation is complete.
 
+For the scoped adoption parameter audit, `main` at `2589c57` has no
+`parameterEvidence` section. The current [audit](agent-adoption-mechanisms.json)
+records 15 inputs; eight link existing empirical-reference catalogs for
+context, but none has an independently applicable empirical prior or
+quantitative sensitivity estimate in this audit. These are counts of
+documented entries, not estimates of all consequential parameters. The
+number of protected independent workplace datasets and independently
+validated interventions remains unestablished. The opt-in identity and
+integrity checks described in [calibration](empirical/calibrated-enterprise.md)
+do not themselves provide protected access or authenticated provenance.
+
 ### Measurement and assumption boundaries
 
 The [developer evidence catalog](empirical/developer-behavior-evidence.json)
