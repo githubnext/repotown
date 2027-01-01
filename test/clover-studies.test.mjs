@@ -507,6 +507,22 @@ test("historical limitation scope uses recorded metric identities and handles ab
   assert.deepEqual(studyLimitations(old.entry, ["base"], old.source)[0].appliesTo, [{ metric: "base" }]);
 });
 
+test("historical missing declarations differ from an explicitly empty list", () => {
+  const metricsMeta = [{ name: "waiting" }];
+  const missing = recordedStudyLimitations("dummy", { metricsMeta });
+  assert.match(missing.notice, /limitation declarations are unavailable/);
+  assert.doesNotMatch(missing.notice, /no recorded metric dependency metadata/);
+  assert.deepEqual(missing.entry.limitations, []);
+  const empty = recordedStudyLimitations("dummy", { metricsMeta, limitations: [] });
+  assert.equal(empty.notice, null);
+  const missingBoth = recordedStudyLimitations("dummy", {});
+  assert.match(missingBoth.notice, /no recorded metric dependency metadata/);
+  assert.match(missingBoth.notice, /limitation declarations are unavailable/);
+  const onlyGraphMissing = recordedStudyLimitations("dummy", { limitations: [] });
+  assert.match(onlyGraphMissing.notice, /no recorded metric dependency metadata/);
+  assert.doesNotMatch(onlyGraphMissing.notice, /limitation declarations are unavailable/);
+});
+
 test("special-case headline selection retains guardrail and implicit primary limitations", () => {
   for (const id of ["agent-adoption-verification", "cross-model-convergence", "going-viral"]) {
     const entry = {
@@ -576,20 +592,25 @@ test("missing recorded metric graph is reported independently of applicable limi
   assert.match(compare.summaryForLlm.comparison.limitationNotice, /no recorded metric dependency metadata/);
 
   const explanation = explainStudyResult(study, [], { metrics: ["waiting"] }).text;
+  const missingDeclarations = recordedStudyLimitations("dummy", { metricsMeta: [{ name: "waiting" }] });
+  const missingDeclarationsStudy = { ...resolved, limitationEntry: missingDeclarations.entry,
+    limitationSource: missingDeclarations.source, limitationNotice: missingDeclarations.notice };
+  let servedCard = card;
+  let servedExplanation = explanation;
   const mockServer = createServer(async (req, res) => {
     let response;
     if (req.method === "GET") {
-      response = { run: { studyId: "dummy" }, spec: study.spec, rows: [], studyCard: card };
+      response = { run: { studyId: "dummy" }, spec: study.spec, rows: [], studyCard: servedCard };
     } else {
       let body = "";
       for await (const chunk of req) body += chunk;
       const { action } = JSON.parse(body);
       if (action === "runs") response = { runs: [{ runId: "legacy-run", studyId: "dummy", status: "paused", completedTrials: 0, totalTrials: 2 }] };
       else if (action === "compare") response = {
-        run: { spec: study.spec }, studyCard: card,
-        comparison: { studyId: "dummy", referenceArm: card.referenceArm, decision: card.decision },
+        run: { spec: study.spec }, studyCard: servedCard,
+        comparison: { studyId: "dummy", referenceArm: servedCard.referenceArm, decision: servedCard.decision },
       };
-      else if (action === "explain") response = { run: { spec: study.spec }, studyCard: card, explanation };
+      else if (action === "explain") response = { run: { spec: study.spec }, studyCard: servedCard, explanation: servedExplanation };
       else throw new Error(`Unexpected action: ${action}`);
     }
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(response));
@@ -604,6 +625,20 @@ test("missing recorded metric graph is reported independently of applicable limi
     const reply = await controller.handleCommand(`/studies ${command} legacy-run`);
     assert.match(reply.text, /no recorded metric dependency metadata/, command);
     assert.doesNotMatch(reply.text, /unrelated/);
+  }
+  servedCard = buildStudyCardPayload(missingDeclarationsStudy, { selectedMetrics: ["waiting"] });
+  servedExplanation = explainStudyResult(missingDeclarationsStudy, [], { metrics: ["waiting"] }).text;
+  assert.deepEqual(servedCard.limitations, []);
+  assert.match(renderStudyCard(/** @type {any} */ (doc), servedCard).textContent, /limitation declarations are unavailable/);
+  const missingResults = await executeStudyTool(/** @type {any} */ ({
+    getResults: async () => ({ run: {}, summary: [], decision: {}, studyCard: servedCard }),
+  }), "study_results", {});
+  assert.ok("limitationNotice" in missingResults.summaryForLlm);
+  assert.match(missingResults.summaryForLlm.limitationNotice, /limitation declarations are unavailable/);
+  for (const command of ["results", "compare", "explain"]) {
+    const reply = await controller.handleCommand(`/studies ${command} legacy-run`);
+    assert.match(reply.text, /limitation declarations are unavailable/, command);
+    assert.doesNotMatch(reply.text, /no recorded metric dependency metadata/);
   }
 });
 

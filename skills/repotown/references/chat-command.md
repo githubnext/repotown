@@ -137,7 +137,8 @@ in the reply and the card's **Study setup & assumptions**. Comparisons and
 explanations label limitations on guardrails evaluated alongside selected
 metrics and on implicit decision inputs. Server-backed runs use their recorded
 metric graph; older manifests without one show a warning and can report direct
-declarations but cannot propagate them.
+declarations but cannot propagate them. Missing recorded limitation
+declarations are reported separately from an explicitly empty list.
 
 In connected Clover chat (`--copilot-sdk`), you can also ask in natural
 language — for example: *"What studies can I run about automation costs?"*,
