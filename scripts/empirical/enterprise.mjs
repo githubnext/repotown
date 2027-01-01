@@ -12,7 +12,8 @@ import { temporal } from "./discrepancies.mjs";
 import { alphabet, DAY, simulate, simulator, validateControls, WEEK } from "./enterprise-model.mjs";
 import { recoveryPanel } from "./enterprise-recovery.mjs";
 import { digest, draws, equivalence, forecasts, holdoutsForPlan, partitions, policySearch, predictionPanel,
-  predictIntervention, uncertainty, usedPartitionIds } from "./enterprise-validation.mjs";
+  predictIntervention, uncertainty, usedPartitionIds, usedProvenanceFingerprints,
+  usedWholePartitionFingerprints } from "./enterprise-validation.mjs";
 import { abc, globalSensitivity, historyMatch, objectives, posterior, screen, validateDesign } from "./inference.mjs";
 import { conformance, demand, fingerprint, mine, observe, patterns, responses } from "./telemetry.mjs";
 import { wasserstein } from "./validation.mjs";
@@ -176,7 +177,7 @@ function summarize(history, simulations, keys) {
 export async function calibrateEnterprise(data, options = {}) {
   const spec = freeze(structuredClone(data.design));
   if (spec?.version !== 1 || !spec.boundary) throw new Error("Expected versioned design with a demand boundary");
-  const plan = partitions(data, options.used);
+  const plan = partitions(data, options.used, options.usedProvenance);
   const { seed, lens } = spec;
   const training = data.calibration.map((log, i) => observe(log, lens, seedFor(seed, "data", i)));
   const artifact = { version: 1, study: "The Calibrated Enterprise", design: spec, partitions: plan, node: process.version,
@@ -334,13 +335,21 @@ export async function calibrateCLI(args) {
   if (paths.length !== new Set(paths).size) throw new Error("Input, confirmation, output and checkpoint paths must differ");
   const previous = values.used && read(values.used).partitions;
   if (values.used && !previous) throw new Error("Expected full calibration artifact for --used");
-  const used = previous ? usedPartitionIds(previous) : [];
+  const input = synthetic ? reference() : name === "benchmark" ? null : read(name);
+  const identity = input?.design?.eventIdentity ?? null;
+  const used = previous ? usedPartitionIds(previous, identity) : [];
+  const usedProvenance = previous && identity ? {
+    identity,
+    fingerprints: usedProvenanceFingerprints(previous, identity),
+    partitionFingerprints: usedWholePartitionFingerprints(previous),
+    integrity: previous.lineageIntegrity,
+  } : null;
   const checkpoint = values.checkpoint;
   const saved = values.resume ? read(checkpoint) : null;
   if (values.resume && (!saved?.state || saved.fingerprint !== digest(saved.state))) throw new Error("Damaged checkpoint");
   const [index, count] = values.shard?.split("/").map(Number) ?? [];
-  const result = name === "benchmark" ? historicalBenchmark() : await calibrateEnterprise(synthetic ? reference() : read(name), {
-    synthetic, revision: revision(), used, resume: saved?.state, grower: values.grower,
+  const result = name === "benchmark" ? historicalBenchmark() : await calibrateEnterprise(input, {
+    synthetic, revision: revision(), used, usedProvenance, resume: saved?.state, grower: values.grower,
     shard: values.shard ? { index, count } : null, reuse: values.reuse?.map(read),
     checkpoint: checkpoint && (state => writePrivate(checkpoint, JSON.stringify({ fingerprint: digest(state), state }))),
   });

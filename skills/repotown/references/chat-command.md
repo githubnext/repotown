@@ -135,8 +135,11 @@ measurement limitations. Measurement limitations follow only explicitly
 declared dependencies; their source, scope and applicability remain visible
 in the reply and the card's **Study setup & assumptions**. Comparisons and
 explanations label limitations on guardrails evaluated alongside selected
-metrics. Server-backed runs use their recorded metric graph; older manifests
-without one can report direct declarations but cannot propagate them.
+metrics and on implicit decision inputs. Server-backed runs use their recorded
+metric graph. Older or imported manifests without a supported graph-provenance
+version show a warning; only recorded edges are used, without inferring missing
+dependencies. Missing recorded limitation
+declarations are reported separately from an explicitly empty list.
 
 In connected Clover chat (`--copilot-sdk`), you can also ask in natural
 language — for example: *"What studies can I run about automation costs?"*,

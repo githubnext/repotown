@@ -266,6 +266,47 @@ test("native JSON continuation resumes a review interrupted by clarification", (
   assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
 });
 
+test("native JSON continuation resumes productive review interrupted by a meeting", () => {
+  const book = structuredClone(C.playbooks.find(candidate => candidate.id === "town.review"));
+  const rule = book.contributes.at(-1).rule;
+  rule.model = { version: 1, preferenceOffset: [[-1, 50], [1, 50]], startDelayMinutes: [[0, 50], [1, 50]],
+    workMinutes: [[210, 50], [211, 50]], ...(rule.model.outcome && { outcome: rule.model.outcome }) };
+  const data = { ...C.emptyCity("sample/review"), people: [{ id: "a", avatar: "ducky" }],
+    pulls: [{ id: "p", author: "copilot", checks: "success" }] };
+  const game = { step: 1 / 72, seed: "dispatch-save", simulation: {
+    setupMinutes: 0, manualMinutes: 0, meetings: [{ start: 720, minutes: 20 }], focusMinutes: 1,
+    developers: { a: { skills: { ui: 80 } } },
+  } };
+  const start = () => {
+    const world = C.createWorld(data, game);
+    world.playbooks.enable(book, ["a"]);
+    return world;
+  };
+  const control = start(), checkpointed = start();
+  for (let i = 0; i < 181; i++) { control.step(); checkpointed.step(); }
+
+  const cut = clone(checkpointed.checkpoint());
+  const job = cut.domains.playbooks.jobs.find(([, row]) => row.action === "review" && row.target === "p")?.[1];
+  assert.ok(job?.productiveSeconds > 0 && job.units > 0);
+  assert.equal(job.phase, "working");
+  assert.equal(checkpointed.playbooks.status("a").doing.phase, "interrupted");
+  assert.equal(checkpointed.playbooks.status("a").paused, "In a meeting");
+  const resumed = C.createWorld(null, game, { checkpoint: cut });
+  assert.deepEqual(portable(resumed.checkpoint()), cut);
+
+  for (let i = 0; i < 21; i++) { control.step(); resumed.step(); }
+  for (const world of [control, resumed]) {
+    const continued = world.playbooks.save().jobs.find(([, row]) => row.action === "review" && row.target === "p")?.[1];
+    assert.ok(continued?.productiveSeconds > job.productiveSeconds && continued.units < job.units);
+    assert.equal(world.playbooks.status("a").doing.phase, "working");
+  }
+  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
+  for (let i = 0; i < 230; i++) { control.step(); resumed.step(); }
+  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
+  assert.deepEqual(control.errors, []);
+  assert.deepEqual(resumed.errors, []);
+});
+
 test("native JSON continuation retains a pending organizational decision", () => {
   const { data, game, playbooks } = changeTown(101);
   game.simulation.deliberation = {

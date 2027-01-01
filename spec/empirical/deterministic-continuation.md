@@ -72,10 +72,13 @@ An interrupted-review fixture cuts while the reviewer answers a delegate's
 clarification and retains a review job traveling toward its pull. Both
 trajectories resume that review and produce identical checkpoints; productive
 review had not begun at the cut, so preservation of already-delivered effort
-is not established by this fixture. A separate command-boundary fixture
-preserves a pending organizational vote and decision gate, records the same
-explicit decision after restore, and compares the subsequent evaluated
-decision and full checkpoint.
+is not established by this fixture. A second fixture cuts during a scheduled
+meeting after productive review has begun; the restored review resumes with
+its prior work retained and matches the uninterrupted checkpoints. This does
+not cover every interruption source or schedule. A separate command-boundary
+fixture preserves a pending organizational vote and decision gate, records
+the same explicit decision after restore, and compares the subsequent
+evaluated decision and full checkpoint.
 
 A blocked-steering fixture cuts a native Study J town while a verification
 request is waiting for its busy supervisor. After restoration, both
