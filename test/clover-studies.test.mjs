@@ -953,6 +953,38 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   assert.equal(pausedHttpCmp.comparison.decision.status, "abstain");
   assert.equal(pausedHttpCmp.studyCard.decision.status, "abstain");
 
+  // Server-backed Clover uses the run's retained declarations, including on partial results.
+  const limitedRun = await (await fetch(endpoint.href, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      action: "run", id: "enterprise-campaign-surge", seeds: [7],
+      wait: true, budget: { maxTrials: 1 },
+    }),
+  })).json();
+  assert.equal(limitedRun.run.status, "paused");
+  const limitedController = createCloverStudiesController({ serverApi: { endpoint: endpoint.href, token } });
+  await limitedController.handleCommand("/studies runs enterprise-campaign-surge");
+  const runId = limitedRun.run.runId;
+  const limitedResults = await limitedController.handleCommand(`/studies results ${runId}`);
+  assert.match(limitedResults.text, /recovery-validity \(run manifest\)/);
+  const limitedCompare = await limitedController.handleCommand(`/studies compare ${runId} metrics=recoveryDays`);
+  assert.match(limitedCompare.text, /recovery-validity \(run manifest\).*scope: recoveryDays/);
+  assert.doesNotMatch(limitedCompare.text, /runner-utilization/);
+  const limitedExplain = await limitedController.handleCommand(`/studies explain ${runId}`);
+  assert.match(limitedExplain.text, /recovery-validity \(run manifest\).*scope: recoveryDays/);
+  const entry = catalog.get("enterprise-campaign-surge");
+  const originalLimitations = entry.limitations;
+  try {
+    entry.limitations = [...originalLimitations, {
+      id: "later-catalog-only", classification: "assumed", quantity: "Later change", basis: "Not in the run.",
+    }];
+    const historical = await limitedController.handleCommand(`/studies results ${runId}`);
+    assert.doesNotMatch(historical.text, /later-catalog-only/);
+  } finally {
+    entry.limitations = originalLimitations;
+  }
+
   // Custom parameter run preserves arm configs through GET /runs/:runId -> resolveStudy(spec)!
   const customHttpRun = await (await fetch(endpoint.href, {
     method: "POST",
