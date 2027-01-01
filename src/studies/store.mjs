@@ -1077,6 +1077,7 @@ export async function executePersistedRun({
     referenceArm: manifest.protocol.referenceArm,
     metricsMeta: manifest.studyMetadata?.metricsMeta ?? [],
     limitations: manifest.studyMetadata?.limitations ?? [],
+    limitationDeclarationsKnown: manifest.studyMetadata?.limitationDeclarationsKnown,
     factorial: manifest.studyMetadata?.factorial ?? null,
     trials: orderedTrials,
   });
@@ -1221,6 +1222,7 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
       metricsMeta: resolved.metricsMeta,
       metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
       limitations: resolved.definition.limitations ?? [],
+      limitationDeclarationsKnown: Array.isArray(resolved.entry.limitations),
       factorial: resolved.definition.factorial ?? null,
     };
 
@@ -1734,6 +1736,7 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
         referenceArm: manifest.protocol.referenceArm,
         metricsMeta: manifest.studyMetadata?.metricsMeta ?? [],
         limitations: manifest.studyMetadata?.limitations ?? [],
+        limitationDeclarationsKnown: manifest.studyMetadata?.limitationDeclarationsKnown,
         factorial: manifest.studyMetadata?.factorial ?? null,
         trials,
       });

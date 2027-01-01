@@ -717,7 +717,7 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   const portfolioSchema = await service.schema("campaign-portfolio");
   assert.equal(portfolioSchema["x-repotown-study"].scientificContext.modelFidelity, def.model.fidelity);
   assert.equal(portfolioSchema["x-repotown-study"].scientificContext.interpretation, def.interpretation);
-  assert.equal(Object.hasOwn(portfolioSchema["x-repotown-study"].scientificContext, "limitations"), false);
+  assert.equal(portfolioSchema["x-repotown-study"].scientificContext.limitations[0].id, "synthetic-portfolio");
 
   const surgeSchema = await service.schema("enterprise-campaign-surge");
   assert.equal(surgeSchema["x-repotown-study"].scientificContext.modelFidelity, surge.model.fidelity);
@@ -771,6 +771,7 @@ test("persisted pre-annotation manifests verify without acquiring newly scoped l
 
   // Recreate the persisted metadata shape from before metric-scoped annotations existed.
   delete manifest.studyMetadata.metricDependencyGraphVersion;
+  delete manifest.studyMetadata.limitationDeclarationsKnown;
   manifest.studyMetadata.metricsMeta = manifest.studyMetadata.metricsMeta.map(
     (/** @type {any} */ metric) => {
       const { limitations, ...legacyMetric } = metric;
@@ -1007,7 +1008,7 @@ test("detailed study listing reuses canonical definitions across API, CLI, and M
   assert.deepEqual(mcpSearchResponse.result.structuredContent, await service.list(searchOptions));
 
   const undeclared = await service.list({
-    query: "campaign-portfolio",
+    query: "enterprise-digital-twin",
     details: true,
     fields: ["id", "definition"],
   });
@@ -1685,9 +1686,9 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   }
 
   const noLimitationsPlan = await metadataService.plan("campaign-portfolio");
-  assert.equal(Object.hasOwn(noLimitationsPlan, "limitations"), false);
+  assert.equal(noLimitationsPlan.limitations[0].id, "synthetic-portfolio");
   const noLimitationsEstimate = await metadataService.estimate("campaign-portfolio");
-  assert.equal(Object.hasOwn(noLimitationsEstimate, "limitations"), false);
+  assert.equal(noLimitationsEstimate.limitations[0].id, "synthetic-portfolio");
 
   const schema = toolsRes.result.tools.find((/** @type {any} */ tool) => tool.name === "study_workshop").inputSchema.properties;
   assert.deepEqual(schema.settings.properties.developers.enum, [1, 2, 4]);
@@ -1817,7 +1818,7 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   assert.deepEqual(mcpResults, apiResults);
 
   const noLimitationsCompare = await apiService.compare(mcpRunData.runId);
-  assert.equal(Object.hasOwn(noLimitationsCompare, "studyLimitations"), false);
+  assert.equal(noLimitationsCompare.studyLimitations[mcpRunData.runId][0].id, "toy-review-workload");
   const cliNoLimitationsCompare = await invokeCli(["studies", "compare", mcpRunData.runId, "--json"], { cwd });
   assert.equal(cliNoLimitationsCompare.exitCode, EXIT_CODES.OK);
   assert.deepEqual(JSON.parse(cliNoLimitationsCompare.stdout), noLimitationsCompare);
@@ -2454,4 +2455,34 @@ test("Polish Wave C: guardrail projection invariance, non-contradictory study_ex
   const hydrated65 = await resolveStudy(raw65.spec);
   assert.equal(hydrated65.design.seeds.length, 65);
   assert.equal(hydrated65.browserRunnable, false);
+});
+
+test("undeclared limitation inventories remain unknown in new run results", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-unknown-limitations-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT, trialRunner: async item => ({
+    arm: item.arm, seed: item.seed, config: item.config,
+    position: { step: item.steps, time: item.steps }, state: {},
+  }) });
+  const run = await service.run("security-campaigns", {
+    arms: ["Continuous", "The Annual Pen Test"], seeds: [1, 2, 3, 4], jobs: 1,
+  });
+  const manifest = JSON.parse(await readFile(join(cwd, ".repotown/runs", run.runId, "manifest.json"), "utf8"));
+  assert.equal(manifest.studyMetadata.limitationDeclarationsKnown, false);
+  assert.equal(run.results.scientificOutcome.decision, "abstain");
+  assert.match(run.results.scientificOutcome.reason, /did not declare its limitations/);
+  const intraRun = await service.compare(run.runId);
+  assert.equal(intraRun.scientificOutcome.decision, "abstain");
+  assert.match(intraRun.scientificOutcome.reason, /did not declare its limitations/);
+  const second = await service.run("security-campaigns", {
+    arms: ["Continuous", "The Annual Pen Test"], seeds: [1, 2, 3, 4], jobs: 1,
+  });
+  const comparison = await service.compare(run.runId, second.runId);
+  assert.equal(comparison.comparability.comparable, false);
+  assert.match(comparison.comparability.reasons.join(), /limitation declarations are unavailable/);
+  const manifestPath = join(cwd, ".repotown/runs", run.runId, "manifest.json");
+  manifest.studyMetadata.limitationDeclarationsKnown = true;
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const verification = await service.verify(run.runId, { jobs: 1 });
+  assert.equal(verification.checks.find(check => check.id === "definition-fingerprint").ok, false);
 });

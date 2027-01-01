@@ -260,6 +260,18 @@ study definition, not inferred from worker names or a parallel mechanism
 registry. Plans and estimates carry declared study-level limitations when
 present, as do declared fidelity profiles, including through their CLI JSON and
 MCP responses.
+
+Browser-local runs snapshot their measurement declarations; Clover and the
+Study page use those snapshots for limitation reporting rather than silently
+substituting current catalog declarations. Snapshots are editable browser
+storage, not authenticated provenance. Missing snapshots leave the recorded
+limitations unknown. With scoped limitations and an incomplete or unknown
+dependency graph, browser comparisons abstain. Server comparisons also reject
+known incompatible graph edges and disclose missing recorded declarations.
+New manifests and snapshots record whether the catalog declared a limitations
+list; an undeclared list leaves new conclusions unqualified. Older writers
+normalized undeclared lists to empty arrays, so an unmarked empty historical
+list cannot establish whether the catalog declared it.
 The testing-model evidence-to-Study propagation boundary and prerequisites
 for any future mechanism-scoped caveat are documented in
 [the testing-study propagation contract](testing-study-propagation.md).

@@ -5,7 +5,7 @@ import { adoptionEffect, adoptionReport } from "./adoption-report.js";
 import { assertContinuationReplication } from "./study-lineage.js";
 import {
   bootstrapMeanCi95, GUARDRAIL_METRICS, isGuardrailMetric,
-  metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus, metricLimitations,
+  metricDefinition, metricDenominator, metricDependencyGraphStatus, metricDirection, metricEpistemicStatus, metricLimitations,
   metricLabel, metricUnit, normalizeDirection, seededPrng, sortedQuantile,
   STUDY_DIRECTION_OVERRIDES, STUDY_MISSING_RULES, studyMetricValue,
 } from "../../public/study-metrics.js";
@@ -109,7 +109,7 @@ export function summarizeObservations(values, seedKey = "study-ci", draws = 1000
 
 /**
  * Summarize per-arm observations across study metrics, preserving missing/censored counts.
- * @param {{ entry: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
+ * @param {{ entry: any, limitationEntry?: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
  * @param {readonly any[]} rows
  * @param {{ allowPartial?: boolean, draws?: number, metrics?: readonly string[] }} [options]
  */
@@ -271,7 +271,7 @@ export function evaluateStudyDecision(comparison, {
 
 /**
  * Compare candidate arm(s) against a reference arm using matched seed pairing and bootstrap CIs.
- * @param {{ entry: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
+ * @param {{ entry: any, limitationEntry?: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
  * @param {readonly any[]} rows
  * @param {{
  *   referenceArm?: string,
@@ -289,6 +289,10 @@ export function evaluateStudyDecision(comparison, {
  */
 export function compareStudyArms(study, rows, options = {}) {
   const { entry, design } = study;
+  const limitationEntry = study.limitationEntry ?? entry;
+  const scopedLimitations = limitationEntry.limitations?.some(limitation => Array.isArray(limitation.measurements));
+  const graphUnqualified = limitationEntry.limitationDeclarationsKnown === false ||
+    (scopedLimitations && metricDependencyGraphStatus(limitationEntry) !== "complete");
   const allArms = Object.keys(design.arms);
   if (!allArms.length) throw new Error("Study has no arms to compare.");
   const referenceArm = options.referenceArm ?? allArms[0];
@@ -401,6 +405,13 @@ export function compareStudyArms(study, rows, options = {}) {
       if (effect?.ci95) {
         Object.assign(decision, DECISION_META.inconclusive, {
           rationale: `${adoption.headline} Descriptive contrast: ${effect.decision}. No policy recommendation.`,
+        });
+      }
+      if (graphUnqualified) {
+        Object.assign(decision, DECISION_META.abstain, {
+          rationale: limitationEntry.limitationDeclarationsKnown === false
+            ? "Recorded limitation declarations are unavailable."
+            : "Measurement-scoped limitations are present, but the metric dependency graph is unknown or incomplete.",
         });
       }
       const refMean = refSummary?.mean ?? null;

@@ -542,6 +542,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
  *   armSummaries: Record<string, Record<string, ReturnType<typeof summarizeArmMetric>>>,
  *   comparisons: Array<{ candidateArm: string, referenceArm: string, metrics: Record<string, ReturnType<typeof compareMetricSeries>> }>,
  *   limitations?: Array<Record<string, any>>,
+ *   limitationDeclarationsKnown?: boolean,
  *   preserveLegacyOutcomeSemantics?: boolean,
  *   separateEndpoints?: boolean,
  *   minPairedSeeds?: number
@@ -551,8 +552,9 @@ export function evaluateScientificOutcome(params) {
   const hasScopedLimitations = params.metricsMeta.some(metric =>
     metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
     params.limitations?.some(limitation => Array.isArray(limitation.measurements));
-  if (!params.preserveLegacyOutcomeSemantics && hasScopedLimitations && params.metricsMeta.some(metric =>
-    metric.dependencyGraphStatus !== "complete")) {
+  const missingDeclarations = params.limitationDeclarationsKnown === false;
+  if (!params.preserveLegacyOutcomeSemantics && (missingDeclarations || (hasScopedLimitations &&
+      params.metricsMeta.some(metric => metric.dependencyGraphStatus !== "complete")))) {
     const primaryMetric = params.metricsMeta.find(metric =>
       metric.role === "primary" && metric.direction !== "neutral") ??
       params.metricsMeta.find(metric => metric.direction !== "neutral" && metric.role !== "cost") ??
@@ -564,7 +566,9 @@ export function evaluateScientificOutcome(params) {
       : [];
     return {
       decision: /** @type {ScientificDecision} */ ("abstain"),
-      reason: "A measurement-scoped limitation is present, but the metric dependency graph is unknown or incomplete; downstream affected metrics cannot be ruled out.",
+      reason: missingDeclarations
+        ? "The study did not declare its limitations; downstream limitations are unknown."
+        : "A measurement-scoped limitation is present, but the metric dependency graph is unknown or incomplete; downstream affected metrics cannot be ruled out.",
       confidenceLevel: 0.95,
       primaryMetric: primaryMetric?.name ?? null,
       referenceArm: params.referenceArm,
@@ -1230,6 +1234,7 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
  *   referenceArm: string,
  *   metricsMeta: MetricMetadata[],
  *   limitations?: Array<Record<string, any>>,
+ *   limitationDeclarationsKnown?: boolean,
  *   preserveLegacyOutcomeSemantics?: boolean,
  *   factorial?: Record<string, any>,
  *   trials: Array<{ arm: string, seed: number | string, config?: Record<string, any>, position?: { step: number, time?: number }, state: Record<string, any> }>
@@ -1250,6 +1255,7 @@ export function reduceStudyResults(input) {
     referenceArm,
     metricsMeta: declaredMetrics,
     limitations = [],
+    limitationDeclarationsKnown,
     preserveLegacyOutcomeSemantics = false,
     factorial = null,
     trials,
@@ -1316,7 +1322,7 @@ export function reduceStudyResults(input) {
     });
 
   const primaryMetric = templateId === "cross-model-convergence" ? completionEstimand.metric : metricsMeta[0]?.name ?? null;
-  const outcome = adoption
+  let outcome = adoption
     ? {
       decision: /** @type {ScientificDecision} */ ("abstain"),
       reason: adoption.headline, confidenceLevel: 0.95, primaryMetric,
@@ -1372,6 +1378,11 @@ export function reduceStudyResults(input) {
       limitations,
       preserveLegacyOutcomeSemantics,
     });
+
+  if (!preserveLegacyOutcomeSemantics && limitationDeclarationsKnown === false) {
+    outcome = { ...outcome, decision: "abstain", bestCandidateArm: null,
+      reason: "The study did not declare its limitations; downstream limitations are unknown." };
+  }
 
   const factorialEffects = factorial
     ? estimateFactorialEffects(factorial, trials, seeds, entryLike, `${templateId || studyId}:factorial`)

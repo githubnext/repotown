@@ -12,6 +12,7 @@ import {
   studyMeasurementMetadataSnapshot,
 } from "../public/studies.js";
 import { createCloverStudiesController, createStudyConversationContext } from "../src/engine/clover-studies.js";
+import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../public/study-metrics.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
@@ -251,7 +252,7 @@ test("Clover seeds, steps and arms overrides retain the old fixture's pinned pro
   assert.deepEqual(completed.rows, fixture.expectedTrials);
   const recovered = await loadStudyRun(run.runId);
   assert.equal(recovered.spec.measurementVersion, 1);
-  assert.equal(recovered.run.measurementMetadataSnapshot.metricDependencyGraphVersion, 1);
+  assert.equal(recovered.run.measurementMetadataSnapshot.metricDependencyGraphVersion, METRIC_DEPENDENCY_GRAPH_VERSION);
   assert.equal(recovered.run.measurementMetadataSnapshot.measurementVersion, 1);
   assert.deepEqual(recovered.run.measurementMetadataSnapshot.source, {
     studyId: manifest.templateId,

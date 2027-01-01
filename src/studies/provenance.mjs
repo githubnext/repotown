@@ -94,6 +94,9 @@ export function studyDefinitionFingerprint(definition) {
     ...(definition.metricDependencyGraphVersion !== undefined && {
       metricDependencyGraphVersion: definition.metricDependencyGraphVersion,
     }),
+    ...(definition.limitationDeclarationsKnown !== undefined && {
+      limitationDeclarationsKnown: definition.limitationDeclarationsKnown,
+    }),
     factorial: definition.factorial,
     limitations: definition.limitations,
   });
@@ -167,6 +170,7 @@ export function buildProvenanceManifest({
     interpretation: studyDef.interpretation ?? null,
     metrics: studyDef.metrics?.items ?? [],
     metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
+    limitationDeclarationsKnown: Array.isArray(studyDef.limitations),
     factorial: studyDef.factorial ?? null,
     limitations: studyDef.limitations ?? [],
   });

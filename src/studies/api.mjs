@@ -236,6 +236,10 @@ export function recomputeResultsFromRecord(rec, options = {}) {
   const graphVersion = rec.manifest.studyMetadata?.metricDependencyGraphVersion;
   const preserveLegacyOutcomeSemantics = options.preserveLegacyOutcomeSemantics ??
     (graphVersion === undefined || graphVersion < METRIC_DEPENDENCY_GRAPH_VERSION);
+  const recordedMetrics = rec.manifest.studyMetadata?.metricsMeta ?? [];
+  const metricsMeta = graphVersion === METRIC_DEPENDENCY_GRAPH_VERSION || preserveLegacyOutcomeSemantics
+    ? recordedMetrics
+    : recordedMetrics.map((/** @type {any} */ metric) => ({ ...metric, dependencyGraphStatus: "unknown" }));
   const fresh = reduceStudyResults({
     studyId: rec.manifest.studyId ?? rec.state?.studyId,
     templateId: rec.manifest.templateId ?? rec.state?.templateId,
@@ -248,8 +252,9 @@ export function recomputeResultsFromRecord(rec, options = {}) {
     armNames: Object.keys(rec.manifest.design?.arms ?? {}),
     seeds: rec.manifest.design?.seeds ?? [],
     referenceArm: rec.manifest.protocol?.referenceArm ?? "reference",
-    metricsMeta: rec.manifest.studyMetadata?.metricsMeta ?? [],
+    metricsMeta,
     limitations: rec.manifest.studyMetadata?.limitations ?? [],
+    limitationDeclarationsKnown: rec.manifest.studyMetadata?.limitationDeclarationsKnown,
     preserveLegacyOutcomeSemantics,
     factorial: rec.manifest.studyMetadata?.factorial ?? null,
     trials: orderedTrials,
@@ -1586,6 +1591,8 @@ export function createStudiesService(config = {}) {
           metricsMeta: evalMetricsList,
           armSummaries: sumA.arms,
           comparisons: fullComparisons,
+          limitations: sumA.limitations ?? [],
+          limitationDeclarationsKnown: recA.manifest?.studyMetadata?.limitationDeclarationsKnown,
         });
 
       const comparisons = fullComparisons.map(c => ({
@@ -1694,8 +1701,12 @@ export function createStudiesService(config = {}) {
 
     const metricSemanticsMismatches = [];
     const dependencyGraphWarnings = [];
-    const limitationDeclarationsKnown = [recA, recB].every(rec =>
-      Array.isArray(rec.manifest?.studyMetadata?.limitations));
+    const limitationDeclarationsKnown = [recA, recB].every(rec => {
+      const metadata = rec.manifest?.studyMetadata;
+      return Array.isArray(metadata?.limitations) &&
+        (metadata.limitationDeclarationsKnown === true ||
+          (metadata.limitationDeclarationsKnown === undefined && metadata.limitations.length > 0));
+    });
     if (!limitationDeclarationsKnown) {
       incomparabilityReasons.push("Recorded limitation declarations are unavailable for one or both runs.");
     }
@@ -1706,7 +1717,11 @@ export function createStudiesService(config = {}) {
     for (const metaA of sharedMetrics) {
       const metaB = sumB.metrics.find((/** @type {any} */ mb) => mb.name === metaA.name);
       if (!metaB) continue;
-      for (const mismatch of metricSemanticMismatches(metaA, metaB)) {
+      const graphA = recA.manifest?.studyMetadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION
+        ? metaA : { ...metaA, dependencyGraphStatus: "unknown" };
+      const graphB = recB.manifest?.studyMetadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION
+        ? metaB : { ...metaB, dependencyGraphStatus: "unknown" };
+      for (const mismatch of metricSemanticMismatches(graphA, graphB)) {
         if (mismatch.startsWith("metric dependency graph is not known complete")) dependencyGraphWarnings.push(mismatch);
         else metricSemanticsMismatches.push(mismatch);
       }
@@ -2288,6 +2303,9 @@ export function createStudiesService(config = {}) {
       interpretation: manifest.studyMetadata?.interpretation ?? null,
       metrics: manifest.studyMetadata?.metricsMeta ?? [],
       metricDependencyGraphVersion: manifest.studyMetadata?.metricDependencyGraphVersion,
+      ...(manifest.studyMetadata?.limitationDeclarationsKnown !== undefined && {
+        limitationDeclarationsKnown: manifest.studyMetadata.limitationDeclarationsKnown,
+      }),
       factorial: manifest.studyMetadata?.factorial ?? null,
       limitations: manifest.studyMetadata?.limitations ?? [],
     });

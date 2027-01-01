@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  catalog, dashboard, isSnapshotExplore, resolveStudy, studyCommand, studyHistoricalDoc, studyValue,
+  catalog, dashboard, isSnapshotExplore, resolveStudy, studyCommand, studyHistoricalDoc, studyMeasurementMetadataSnapshot, studyValue,
 } from "../public/studies.js";
 import {
   compareStudyArms, DECISION_META, evaluateStudyDecision, explainStudyResult, studyLimitations,
@@ -14,7 +14,7 @@ import {
 } from "../src/engine/study-semantics.js";
 import {
   buildBrowserStudyCard, createCloverStudiesController, createStudyConversationContext,
-  renderStudyCard, STUDY_SUBCOMMANDS, studyCompletions,
+  renderStudyCard, STUDY_SUBCOMMANDS, studyCompletions, withBrowserRunMetadata,
 } from "../src/engine/clover-studies.js";
 import { cloverConsole } from "../src/engine/clover.js";
 import { CSS } from "../src/engine/render/style.js";
@@ -458,9 +458,12 @@ test("Clover limitation projection preserves scope and declared transitive sourc
 test("Clover reports evaluated guardrail limitations without unrelated measurements", () => {
   const entry = {
     id: "guardrail-fixture", title: "Fixture", question: "Q?", metrics: ["value", "base", "debt", "other"],
+    metricDependencyGraphStatus: "complete",
     metricDefinitions: {
-      value: { direction: "higher" },
+      value: { direction: "higher", dependsOn: [] },
+      base: { dependsOn: [] },
       debt: { direction: "lower", dependsOn: ["base"] },
+      other: { dependsOn: [] },
     },
     limitations: [
       { id: "base-gap", classification: "assumed", quantity: "Debt basis", basis: "Synthetic.", measurements: ["base"] },
@@ -492,6 +495,51 @@ test("Clover reports evaluated guardrail limitations without unrelated measureme
   assert.deepEqual(compareStudyArms(singleArm, rows, { metrics: ["value"] }).evaluatedGuardrails, []);
 });
 
+test("browser comparisons use recorded limitations and abstain on unknown dependency coverage", () => {
+  const saved = {
+    id: "browser-snapshot", title: "Fixture", question: "Q?", metrics: ["value", "base"],
+    metricDefinitions: { value: { direction: "higher", dependsOn: ["base"] }, base: {} },
+    limitations: [{ id: "saved-gap", measurements: ["base"], classification: "assumed", quantity: "Base", basis: "Synthetic." }],
+  };
+  const snapshot = studyMeasurementMetadataSnapshot(saved);
+  const entry = { ...saved, limitations: [{ ...saved.limitations[0], id: "current-gap" }] };
+  const study = { entry, spec: { id: entry.id }, design: { arms: { A: {}, B: {} }, seeds: [1, 2, 3, 4], steps: 1 }, runs: [] };
+  const rows = study.design.seeds.flatMap(seed => ["A", "B"].map(arm =>
+    ({ arm, seed, state: { value: arm === "A" ? 0 : 1, base: 1 } })));
+  const evidence = withBrowserRunMetadata(study, snapshot);
+  const report = compareStudyArms(evidence, rows, { metrics: ["value"] });
+  assert.equal(report.decision.status, "abstain");
+  assert.match(report.decision.rationale, /dependency graph is unknown or incomplete/);
+  const card = buildBrowserStudyCard(study, { run: {
+    rows, status: "completed", completedTrials: 8, totalTrials: 8, measurementMetadataSnapshot: snapshot,
+  }, selectedMetrics: ["value"] });
+  assert.equal(card.decision.status, "abstain");
+  assert.deepEqual(card.limitations.map(item => item.declaration.id), ["saved-gap"]);
+  assert.match(card.limitationNotice, /not authenticated/);
+
+  const missing = withBrowserRunMetadata(study, null);
+  assert.equal(compareStudyArms(missing, rows, { metrics: ["value"] }).decision.status, "abstain");
+  assert.match(missing.limitationNotice, /declarations are unknown/);
+});
+
+test("server Study Cards distinguish saved outcomes from current qualification", () => {
+  const entry = { id: "legacy-card", title: "Fixture", question: "Q?", metrics: ["value"] };
+  const study = { entry, spec: { id: entry.id }, design: { arms: { A: {} }, seeds: [1], steps: 1 }, runs: [] };
+  const run = { status: "completed", completedTrials: 1, totalTrials: 1 };
+  const results = {
+    scientificOutcome: { decision: "supported", reason: "Saved historical outcome" },
+    recordedOutcomeStatus: "recorded",
+    recordedOutcomeMatchesReplay: true,
+    completenessQualifiedOutcome: { decision: "abstain", reason: "Incomplete graph" },
+  };
+  const card = buildStudyCardPayload(study, { run, results });
+  assert.equal(card.decision.status, "abstain");
+  assert.match(card.decision.rationale, /Incomplete graph/);
+  const unavailable = buildStudyCardPayload(study, { run, results: { ...results, recordedOutcomeMatchesReplay: null } });
+  assert.equal(unavailable.decision.status, "abstain");
+  assert.match(unavailable.decision.rationale, /unavailable or inconsistent/);
+});
+
 test("historical limitation scope uses recorded metric identities and handles absent graphs", () => {
   const limitation = { id: "base-gap", classification: "assumed", quantity: "Base", basis: "Synthetic.", measurements: ["base"] };
   const saved = recordedStudyLimitations("historical", {
@@ -519,12 +567,16 @@ test("historical missing declarations differ from an explicitly empty list", () 
   assert.match(missing.notice, /limitation declarations are unavailable/);
   assert.doesNotMatch(missing.notice, /no recorded metric dependency metadata/);
   assert.deepEqual(missing.entry.limitations, []);
-  const empty = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: 2, limitations: [] });
+  const empty = recordedStudyLimitations("dummy", {
+    metricsMeta, metricDependencyGraphVersion: 2, limitations: [], limitationDeclarationsKnown: true,
+  });
   assert.match(empty.notice, /graph is unknown/);
   const missingBoth = recordedStudyLimitations("dummy", {});
   assert.match(missingBoth.notice, /no recorded metric dependency metadata/);
   assert.match(missingBoth.notice, /limitation declarations are unavailable/);
-  const onlyGraphMissing = recordedStudyLimitations("dummy", { limitations: [] });
+  const ambiguous = recordedStudyLimitations("dummy", { limitations: [] });
+  assert.match(ambiguous.notice, /limitation declarations are unavailable/);
+  const onlyGraphMissing = recordedStudyLimitations("dummy", { limitations: [], limitationDeclarationsKnown: true });
   assert.match(onlyGraphMissing.notice, /no recorded metric dependency metadata/);
   assert.doesNotMatch(onlyGraphMissing.notice, /limitation declarations are unavailable/);
 });

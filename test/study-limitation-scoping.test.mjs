@@ -191,9 +191,11 @@ test("browser measurement snapshots preserve catalog declarations and graph/vers
   assert.equal(snapshot.measurementVersion, 3);
   assert.equal(snapshot.metricDependencyGraphVersion, 2);
   assert.equal(snapshot.metricDependencyGraphStatus, "incomplete");
+  assert.equal(snapshot.limitationDeclarationsKnown, true);
   assert.deepEqual(snapshot.metricDefinitions.base.limitations, [entry.limitations[0]]);
   assert.deepEqual(snapshot.metricDefinitions.derived.limitations[0].propagatedFrom, ["base"]);
   assert.equal(snapshot.metricDefinitions.base.sourceMechanism, "snapshot-template");
   assert.deepEqual(snapshot.limitations, entry.limitations);
   assert.notEqual(snapshot.limitations, entry.limitations);
+  assert.equal(studyMeasurementMetadataSnapshot({ ...entry, limitations: undefined }).limitationDeclarationsKnown, false);
 });

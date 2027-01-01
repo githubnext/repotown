@@ -222,6 +222,7 @@ export function studyMeasurementMetadataSnapshot(entry, capturedAt = new Date().
     metrics: [...entry.metrics],
     metricDefinitions: Object.fromEntries(entry.metrics.map(metric => [metric, metricDefinition(entry, metric)])),
     limitations: structuredClone(entry.limitations ?? []),
+    limitationDeclarationsKnown: Array.isArray(entry.limitations),
   };
 }
 

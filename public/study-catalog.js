@@ -154,12 +154,15 @@ function recordedMeasurementMetadata(snapshot) {
   const graphStatus = snapshot.metricDependencyGraphVersion === 2 &&
     ["complete", "incomplete", "unknown"].includes(snapshot.metricDependencyGraphStatus)
     ? snapshot.metricDependencyGraphStatus : "unknown";
+  const declarationsKnown = snapshot.limitationDeclarationsKnown === true ||
+    (snapshot.limitationDeclarationsKnown === undefined && snapshot.limitations.length > 0);
   return h("section", {},
     h("h3", {}, "Run-recorded measurement metadata"),
     h("p", {}, `Catalog entry ${snapshot.source.studyId} (template ${snapshot.source.templateId}), captured ${snapshot.capturedAt}. Study measurement version ${snapshot.measurementVersion}; metric dependency graph version ${snapshot.metricDependencyGraphVersion}.`),
     h("p", {}, "This snapshot was saved with the browser-local run. Browser storage can be edited; it is not an authenticated provenance record."),
     graphStatus !== "complete" ? h("p", { class: "hint" },
       `The recorded metric dependency graph is ${graphStatus}; downstream limitations may be missing.`) : null,
+    !declarationsKnown ? h("p", { class: "hint" }, "Recorded limitation declarations are unknown.") : null,
     h("p", { class: "hint" }, "The current title, design, plots and Inputs and assumptions use the currently loaded catalog. The limitation disclosures here use the run-recorded snapshot."));
 }
 

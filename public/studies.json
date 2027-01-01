@@ -653,6 +653,12 @@
       "limitations": "Rates, prices and synthetic enterprises are not production-calibrated. Applicability, empirical accuracy and validated operating ranges are unknown.",
       "basis": "spec/empirical/campaign-portfolio.md"
     },
+    "limitations": [{
+      "id": "synthetic-portfolio",
+      "classification": "unidentifiable",
+      "quantity": "Workplace campaign outcomes",
+      "basis": "Synthetic enterprises, rates and prices are not independently validated for workplace forecasts."
+    }],
     "interpretation": "Synthetic six-month enterprises. Compare the first eight subsets at fixed capacity. Inspect alerts, incidents and the worst team decile before comparing economic value. Oracle is diagnostic only.",
     "metrics": ["value", "clean", "credits", "runnerHours", "review", "backlog", "alerts", "worstDecile", "incidents", "adoptions", "coverage", "duplicates", "debt"],
     "assets": ["ownership-schema.js", "campaign-lab.js"]
@@ -2597,6 +2603,12 @@
       "limitations": "This template is not a scientific candidate for empirical questions; applicability, accuracy and validated ranges are unsupported.",
       "basis": "spec/empirical/studies.md#dummy-odd-review-capacity"
     },
+    "limitations": [{
+      "id": "toy-review-workload",
+      "classification": "unidentifiable",
+      "quantity": "Workplace review performance",
+      "basis": "The example is a synthetic toy queue, not a calibrated or independently validated workplace model."
+    }],
     "metrics": ["arrived", "reviewed", "waiting"],
     "assets": ["dummy.html"]
   }

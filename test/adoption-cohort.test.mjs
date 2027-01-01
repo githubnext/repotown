@@ -98,7 +98,8 @@ test("Phase 2G qualification distinguishes missing, explicitly empty, and legacy
   assert.equal(missing.scopedLimitationsPresent, null);
   assert.match(missing.message, /limitation declarations are missing/);
 
-  const empty = phase2gOutcomeQualification({ limitations: [] });
+  assert.equal(phase2gOutcomeQualification({ limitations: [] }).status, "not-qualified");
+  const empty = phase2gOutcomeQualification({ limitations: [], limitationDeclarationsKnown: true });
   assert.equal(empty.status, "eligible");
   assert.equal(empty.limitationDeclarationsPresent, true);
   assert.equal(empty.scopedLimitationsPresent, false);

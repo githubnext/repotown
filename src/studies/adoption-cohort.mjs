@@ -9,7 +9,9 @@ const provenanceKeys = ["gitCommit", "workerSha256", "recipeSha256", "oddSha256"
 /** Describe whether the specialized family result meets the current dependency-graph gate. */
 export function phase2gOutcomeQualification(metadata = {}) {
   const metrics = Array.isArray(metadata.metricsMeta) ? metadata.metricsMeta : [];
-  const limitationDeclarationsPresent = Array.isArray(metadata.limitations);
+  const limitationDeclarationsPresent = Array.isArray(metadata.limitations) &&
+    (metadata.limitationDeclarationsKnown === true ||
+      (metadata.limitationDeclarationsKnown === undefined && metadata.limitations.length > 0));
   const scopedLimitations = metrics.some(metric =>
     metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
     (limitationDeclarationsPresent &&
@@ -75,6 +77,9 @@ export function phase2gCohort(records) {
       question: m.protocol.question, interpretation: m.studyMetadata?.interpretation ?? null,
       metrics: m.studyMetadata?.metricsMeta ?? [], factorial: m.studyMetadata?.factorial ?? null,
       metricDependencyGraphVersion: m.studyMetadata?.metricDependencyGraphVersion,
+      ...(m.studyMetadata?.limitationDeclarationsKnown !== undefined && {
+        limitationDeclarationsKnown: m.studyMetadata.limitationDeclarationsKnown,
+      }),
       limitations: m.studyMetadata?.limitations ?? [],
     });
     const plan = m.trialsPlan.map(t => ({ trialIndex: t.trialIndex, trialId: t.trialId,

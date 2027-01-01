@@ -120,13 +120,16 @@ export function recordedStudyLimitations(id, metadata) {
     recordedGraphStatus === "complete" && allEdgesDeclared;
   const dependencyGraphStatus = hasCompleteGraph ? "complete"
     : recordedGraphStatus === "incomplete" ? "incomplete" : "unknown";
-  const hasRecordedLimitations = Array.isArray(metadata?.limitations);
+  const hasRecordedLimitations = Array.isArray(metadata?.limitations) &&
+    (metadata.limitationDeclarationsKnown === true ||
+      (metadata.limitationDeclarationsKnown === undefined && metadata.limitations.length > 0));
   return {
     entry: {
       id,
       metrics: hasRecordedMetrics ? recordedMetrics.map((/** @type {any} */ metric) => metric.name) : [],
       restrictToKnownMetrics: hasRecordedMetrics,
       metricDependencyGraphStatus: dependencyGraphStatus,
+      limitationDeclarationsKnown: hasRecordedLimitations,
       metricDefinitions: Object.fromEntries((hasRecordedMetrics ? recordedMetrics : []).map((/** @type {any} */ metric) =>
         [metric.name, Array.isArray(metric.dependsOn) ? { dependsOn: metric.dependsOn } : {}])),
       limitations: hasRecordedLimitations ? metadata.limitations : [],
@@ -313,13 +316,17 @@ export function buildStudyCardPayload(study, {
   } else if (comparison?.decision) {
     decision = comparison.decision;
   } else if (effectiveResults?.scientificOutcome && !referenceArm && !selectedMetrics?.length) {
-    const sci = effectiveResults.scientificOutcome;
+    const hasRecordedOutcome = Boolean(effectiveResults.recordedOutcomeStatus);
+    const sci = hasRecordedOutcome
+      ? effectiveResults.recordedOutcomeStatus === "recorded" && effectiveResults.recordedOutcomeMatchesReplay === true
+        ? effectiveResults.completenessQualifiedOutcome : null
+      : effectiveResults.scientificOutcome;
     const sciKey = /** @type {keyof typeof DECISION_META} */ (
-      Object.hasOwn(DECISION_META, sci.decision) ? sci.decision : "abstain"
+      sci && Object.hasOwn(DECISION_META, sci.decision) ? sci.decision : "abstain"
     );
     decision = {
       ...DECISION_META[sciKey],
-      rationale: sci.reason,
+      rationale: sci?.reason ?? "The saved historical decision or its verified replay is unavailable or inconsistent.",
       caveats: comp?.decision?.caveats ?? [],
     };
   } else if (comp?.decision) {

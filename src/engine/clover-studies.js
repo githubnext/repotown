@@ -354,6 +354,37 @@ function matchStudyItems(catalogEntries, prefix, buildValue) {
 /**
  * Build a normalized StudyCard payload in the browser (matching the server's `buildStudyCardPayload`).
  */
+export function withBrowserRunMetadata(study, snapshot) {
+  const valid = snapshot && Array.isArray(snapshot.metrics) && Array.isArray(snapshot.limitations) &&
+    snapshot.metricDefinitions && typeof snapshot.metricDefinitions === "object" &&
+    snapshot.metrics.every(metric => typeof metric === "string" && snapshot.metricDefinitions[metric]);
+  const graphStatus = valid && snapshot.metricDependencyGraphVersion === 2
+    ? snapshot.metricDependencyGraphStatus : "unknown";
+  const complete = graphStatus === "complete" && snapshot.metrics.length > 0 &&
+    snapshot.metrics.every(metric => Array.isArray(snapshot.metricDefinitions[metric].dependsOn));
+  const status = complete ? "complete" : graphStatus === "incomplete" ? "incomplete" : "unknown";
+  const declarationsKnown = Boolean(valid && (snapshot.limitationDeclarationsKnown === true ||
+    (snapshot.limitationDeclarationsKnown === undefined && snapshot.limitations.length > 0)));
+  return {
+    ...study,
+    limitationEntry: {
+      id: study.entry.id,
+      metrics: valid ? snapshot.metrics : [],
+      metricDefinitions: valid ? snapshot.metricDefinitions : {},
+      limitations: valid ? snapshot.limitations : [],
+      metricDependencyGraphStatus: status,
+      limitationDeclarationsKnown: declarationsKnown,
+      restrictToKnownMetrics: true,
+    },
+    limitationSource: valid ? "browser-local run snapshot" : "unavailable browser-local run snapshot",
+    limitationNotice: !valid
+      ? "This browser-local run has no usable recorded measurement metadata; its limitation declarations are unknown."
+      : declarationsKnown
+        ? `Browser-local measurement metadata is editable and not authenticated. The recorded metric dependency graph is ${status}.`
+        : "Recorded limitation declarations are unknown; browser-local measurement metadata is editable and not authenticated.",
+  };
+}
+
 export function buildBrowserStudyCard(study, {
   run = null,
   comparison = null,
@@ -369,7 +400,8 @@ export function buildBrowserStudyCard(study, {
   const totalTrials = run?.totalTrials ?? runs.length;
   const completedTrials = run?.completedTrials ?? rows.length;
   const status = run?.status ?? "ready";
-  const comp = comparison ?? (rows.length > 0 ? compareStudyArms(study, rows, {
+  const evidenceStudy = run ? withBrowserRunMetadata(study, run.measurementMetadataSnapshot) : study;
+  const comp = comparison ?? (rows.length > 0 ? compareStudyArms(evidenceStudy, rows, {
     referenceArm,
     metrics,
     allowPartial: true,
@@ -421,7 +453,10 @@ export function buildBrowserStudyCard(study, {
     arms: Object.keys(design.arms),
     referenceArm: comp?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
     selectedMetrics: metrics,
-    limitations: studyLimitations(entry, selectedMetrics?.length ? selectedMetrics : entry.metrics, undefined, comp?.evaluatedGuardrails, comp?.implicitDecisionMetrics),
+    limitations: studyLimitations(evidenceStudy.limitationEntry ?? entry,
+      selectedMetrics?.length ? selectedMetrics : entry.metrics, evidenceStudy.limitationSource,
+      comp?.evaluatedGuardrails, comp?.implicitDecisionMetrics),
+    limitationNotice: evidenceStudy.limitationNotice ?? null,
     armSummaries: armSummaries.map(a => ({
       arm: a.arm,
       completedSeeds: a.completedSeeds,
@@ -1587,19 +1622,23 @@ export function createCloverStudiesController({
       if (!rows || !rows.length) {
         throw new Error(`No results yet. Try /studies run ${study.spec.id}`);
       }
+      const snapshot = record ? record.measurementMetadataSnapshot
+        : hasBrowserStorage() ? mod.lastRunMeasurementMetadata(study) : null;
+      const evidenceStudy = withBrowserRunMetadata(study, snapshot);
       if (viewer?.ui?.showStudy && rows.length === study.runs.length) {
         await mod.showStudy(viewer, study, rows);
       }
       const summary = rows.length === study.runs.length ? mod.dashboard(study, rows) : [];
       const card = buildBrowserStudyCard(study, {
-        run: record ?? { runId: null, status: "completed", completedTrials: rows.length, totalTrials: study.runs.length, rows },
+        run: record ?? { runId: null, status: "completed", completedTrials: rows.length, totalTrials: study.runs.length, rows,
+          measurementMetadataSnapshot: snapshot },
         selectedMetrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
         referenceArm: context.referenceArm ?? undefined,
         ...safeStudyLinks(mod, study.spec),
       });
       return {
         text: withLimitations(summary.length ? formatMeansReply(study, summary) : `${study.spec.id} · ${rows.length} / ${study.runs.length} trials observed.`, {
-          ...card, limitations: studyLimitations(study.entry, study.entry.metrics),
+          ...card, limitations: studyLimitations(evidenceStudy.limitationEntry, study.entry.metrics, evidenceStudy.limitationSource),
         }),
         card,
       };
@@ -1645,7 +1684,10 @@ export function createCloverStudiesController({
       syncContextToStudy(study, { referenceArm: vsArm, metrics: overrides.metrics });
       const rows = record?.rows ?? lookupSavedRows(mod, study);
       if (!rows || !rows.length) throw new Error(`No results yet. Try /studies run ${study.spec.id}`);
-      const report = compareStudyArms(study, rows, {
+      const snapshot = record ? record.measurementMetadataSnapshot
+        : hasBrowserStorage() ? mod.lastRunMeasurementMetadata(study) : null;
+      const evidenceStudy = withBrowserRunMetadata(study, snapshot);
+      const report = compareStudyArms(evidenceStudy, rows, {
         referenceArm: context.referenceArm ?? undefined,
         candidateArm: overrides.candidateArm,
         metrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
@@ -1654,7 +1696,8 @@ export function createCloverStudiesController({
       });
       context.referenceArm = report.referenceArm;
       const card = buildBrowserStudyCard(study, {
-        run: record ?? { runId: null, status: "completed", completedTrials: rows.length, totalTrials: study.runs.length, rows },
+        run: record ?? { runId: null, status: "completed", completedTrials: rows.length, totalTrials: study.runs.length, rows,
+          measurementMetadataSnapshot: snapshot },
         comparison: report,
         selectedMetrics: report.selectedMetrics,
         referenceArm: report.referenceArm,
@@ -1699,7 +1742,10 @@ export function createCloverStudiesController({
       const study = record ? await resolveLocalSpec(record.spec) : await resolveLocalSpec(resolved.studyId);
       syncContextToStudy(study, overrides);
       const rows = record?.rows ?? lookupSavedRows(mod, study) ?? [];
-      const { report, text } = explainStudyResult(study, rows, {
+      const snapshot = record ? record.measurementMetadataSnapshot
+        : hasBrowserStorage() ? mod.lastRunMeasurementMetadata(study) : null;
+      const evidenceStudy = rows.length ? withBrowserRunMetadata(study, snapshot) : study;
+      const { report, text } = explainStudyResult(evidenceStudy, rows, {
         referenceArm: context.referenceArm ?? undefined,
         candidateArm: overrides.candidateArm,
         metrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
@@ -1708,7 +1754,8 @@ export function createCloverStudiesController({
         allowPartial: true,
       });
       const card = buildBrowserStudyCard(study, {
-        run: record ?? (rows.length ? { runId: null, status: "completed", completedTrials: rows.length, totalTrials: study.runs.length, rows } : null),
+        run: record ?? (rows.length ? { runId: null, status: "completed", completedTrials: rows.length,
+          totalTrials: study.runs.length, rows, measurementMetadataSnapshot: snapshot } : null),
         comparison: report,
         selectedMetrics: report.selectedMetrics,
         referenceArm: report.referenceArm,

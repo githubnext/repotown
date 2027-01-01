@@ -89,6 +89,7 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
     interpretation: definition.interpretation ?? null,
     metrics: definition.metrics?.items ?? [],
     metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
+    limitationDeclarationsKnown: Array.isArray(definition.limitations),
     factorial: definition.factorial ?? null,
     limitations: definition.limitations ?? [],
   });

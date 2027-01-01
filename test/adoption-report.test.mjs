@@ -78,7 +78,8 @@ test("Clover and the host use the same audited pilot contrasts, including revers
   const clover = compareStudyArms(study, trials, { metrics: ["cleanMerges"] });
   const clean = clover.comparisons.find(c => c.candidateArm === "C").metrics[0];
   assert.deepEqual(clean.pairedCi95, effect.ci95);
-  assert.equal(clean.decision.status, "inconclusive");
+  assert.equal(clean.decision.status, "abstain");
+  assert.match(clean.decision.rationale, /dependency graph/i);
   const reverse = await service.compare(runId, "A", { referenceArm: "C", metrics: ["cleanMerges"] });
   assert.deepEqual(reverse.comparisons[0].metrics.cleanMerges.ci95, [-effect.ci95[1], -effect.ci95[0]]);
   assert.ok("adoption" in reverse);
@@ -303,6 +304,13 @@ test("legacy run reads preserve recorded outcome parity while v2 interpretation 
   const interpretedV2 = recomputeResultsFromRecord(v2Record);
   assert.equal(interpretedV2.scientificOutcome.decision, "abstain");
   assert.equal(interpretedV2.scientificOutcome.observedPairedSeeds, 4);
+  const unsupportedGraph = structuredClone(v2Record);
+  unsupportedGraph.manifest.studyMetadata.metricDependencyGraphVersion = 3;
+  unsupportedGraph.manifest.studyMetadata.metricsMeta = metricsMeta.map(metric =>
+    ({ ...metric, dependencyGraphStatus: "complete", dependsOn: [] }));
+  const interpretedUnsupported = recomputeResultsFromRecord(unsupportedGraph);
+  assert.equal(interpretedUnsupported.scientificOutcome.decision, "abstain");
+  assert.match(interpretedUnsupported.scientificOutcome.reason, /dependency graph is unknown or incomplete/);
 });
 
 test("adoption dependency declarations follow actual metric reducers without inferring shared-event edges", async () => {
