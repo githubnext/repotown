@@ -9,6 +9,7 @@ import {
   catalog, consumeStudiesToken, dashboard, gameplayFamilies, isSnapshotExplore, lastRun, loadStudyRun,
   registerStudy, resolveStudy, runStudy, savedStudies, savedStudiesKey, shareLink, studyHistoricalDoc, studyLink, studyValue,
 } from "./studies.js";
+import { metricDefinition } from "./study-metrics.js";
 
 const h = elements(document);
 const main = document.querySelector("main");
@@ -47,15 +48,62 @@ function factorTable(entry) {
 }
 
 function modelLimitations(entry) {
-  const limitations = entry.limitations ?? [];
+  const limitations = (entry.limitations ?? []).filter(item =>
+    !Array.isArray(item.measurements) || item.measurements.length === 0);
   if (limitations.length === 0) return null;
   return h("section", {},
-    h("h3", {}, "Model limitations"),
+    h("h3", {}, "Study-level limitations"),
     h("ul", {}, limitations.map(item => h("li", {},
-      h("strong", {}, `${item.classification}: ${item.quantity}. `),
-      item.basis,
+      h("strong", {}, `${item.classification ?? "Unclassified"}: ${item.quantity ?? "Unspecified quantity"}. `),
+      item.basis ?? "Basis not declared.",
+      item.source ? h("p", {}, `Declared source: ${item.source}`) : null,
       h("br"),
-      h("small", {}, `Applies to ${item.applicability.population}; ${item.applicability.operatingRegime}; ${item.applicability.intendedUse}.`)))));
+      h("small", {}, limitationApplicability(item))))));
+}
+
+function limitationApplicability(item) {
+  const applicability = item.applicability ?? {};
+  const scope = [
+    applicability.population && `population: ${applicability.population}`,
+    applicability.operatingRegime && `operating regime: ${applicability.operatingRegime}`,
+    Object.hasOwn(applicability, "forecastHorizonDays") &&
+      `forecast horizon: ${applicability.forecastHorizonDays == null ? "not specified" : `${applicability.forecastHorizonDays} days`}`,
+    applicability.intendedUse && `intended use: ${applicability.intendedUse}`,
+  ].filter(Boolean);
+  return scope.length ? `Applies to ${scope.join("; ")}.` : "Applicability not declared.";
+}
+
+function measurementLimitations(entry) {
+  const metrics = new Set(entry.metrics);
+  const applicable = entry.metrics.flatMap(metric => {
+    const definition = metricDefinition(entry, metric);
+    return (definition.limitations ?? []).map(limitation => ({ metric, definition, limitation }));
+  });
+  const unmatched = (entry.limitations ?? []).flatMap(limitation =>
+    (Array.isArray(limitation.measurements) ? limitation.measurements : [])
+      .filter(metric => !metrics.has(metric))
+      .map(metric => ({ metric, limitation })));
+  if (applicable.length === 0 && unmatched.length === 0) return null;
+  return h("section", {},
+    h("h3", {}, "Measurement limitations"),
+    h("ul", {}, [
+      ...applicable.map(({ metric, definition, limitation }) => h("li", {},
+        h("strong", {}, `${metricLabel(entry, metric)} - ${limitation.classification ?? "Unclassified"}: ${limitation.quantity ?? "Unspecified quantity"}.`),
+        h("p", {}, `Basis: ${limitation.basis ?? "Not declared."}`),
+        h("p", {}, `Metric source mechanism: ${definition.sourceMechanism}; declared epistemic status: ${definition.epistemicStatus}.`),
+        limitation.source ? h("p", {}, `Declared source: ${limitation.source}`) : null,
+        limitation.propagatedFrom?.length
+          ? h("p", {}, `Also applies through explicitly declared metric dependencies from ${limitation.propagatedFrom.join(", ")}.`)
+          : null,
+        h("small", {}, limitationApplicability(limitation)))),
+      ...unmatched.map(({ metric, limitation }) => h("li", {},
+        h("strong", {}, `Declared for metric not included in this result: ${metric}. `),
+        `${limitation.classification ?? "Unclassified"}: ${limitation.quantity ?? "Unspecified quantity"}. `,
+        limitation.basis ?? "Basis not declared.",
+        limitation.source ? h("p", {}, `Declared source: ${limitation.source}`) : null,
+        h("br"),
+        h("small", {}, limitationApplicability(limitation)))),
+    ]));
 }
 
 function metricNotes(entry) {
@@ -120,6 +168,7 @@ function results(study, { rows, summary = dashboard(study, rows) }, signal) {
       plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
     modelLimitations(entry),
+    measurementLimitations(entry),
     entry.id === "going-viral" ? h("details", {}, h("summary", {}, "Strategy viability and quality gates"),
       h("p", {}, "Viability requires reaching the objective on at least half the seeds. Gate passes also require every configured check. Neither measures enjoyment."),
       h("pre", {}, JSON.stringify(gradeStrategies(rows, Object.keys(design.arms), design.seeds), null, 2))) : null,

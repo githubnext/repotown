@@ -11,7 +11,8 @@ import { partition } from "./benchmark.mjs";
 import { temporal } from "./discrepancies.mjs";
 import { alphabet, DAY, simulate, simulator, validateControls, WEEK } from "./enterprise-model.mjs";
 import { recoveryPanel } from "./enterprise-recovery.mjs";
-import { digest, draws, equivalence, forecasts, partitions, policySearch, predictionPanel, predictIntervention, uncertainty } from "./enterprise-validation.mjs";
+import { digest, draws, equivalence, forecasts, holdoutsForPlan, partitions, policySearch, predictionPanel,
+  predictIntervention, uncertainty, usedPartitionIds } from "./enterprise-validation.mjs";
 import { abc, globalSensitivity, historyMatch, objectives, posterior, screen, validateDesign } from "./inference.mjs";
 import { conformance, demand, fingerprint, mine, observe, patterns, responses } from "./telemetry.mjs";
 import { wasserstein } from "./validation.mjs";
@@ -228,12 +229,13 @@ export async function calibrateEnterprise(data, options = {}) {
   if (!summary) return { ...result, validation: { status: "unsupported" } };
   const { mixture } = summary;
   const generative = spec.boundary.mode === "generative";
-  const holdouts = (data.holdouts ?? []).map(({ role, population, log, groupId }, i) =>
+  const holdouts = holdoutsForPlan(data, plan).map(({ role, population, log, groupId }, i) =>
     ({ role, population, groupId, log: observe(log, lens, seedFor(seed, "test", i)) }));
   const horizon = Math.max(plan.end, ...holdouts.map(h => h.log.end).filter(t => t <= plan.end + 4 * DAY));
   const panel = generative && holdouts.length ? predictionPanel(mixture, spec, horizon) : [];
   const validation = panel.length ? forecasts(training, holdouts, panel, spec) : { status: "unsupported" };
-  const intervention = generative && data.intervention ? predictIntervention(mixture, spec, data.intervention, plan.end) : null;
+  const intervention = generative && data.intervention && plan.intervention ?
+    predictIntervention(mixture, spec, data.intervention, plan.end) : null;
   const recovery = options.synthetic ? record(Object.keys(spec.parameters), k => ({
     truth: truth[k], posteriorMass: Math.min(1, sum(mixture.filter(p => p.config[k] === truth[k]).map(p => p.weight))),
   })) : null;
@@ -252,6 +254,7 @@ export function aggregate(result) {
   const transitions = result.process?.transitions.evidence.filter(e => JSON.parse(e.key).slice(1).every(t => known.has(t)));
   const effect = result.intervention;
   return { version, study, status, source, dataset, revision, limitations, sensitivity, predictive, evidence, recovery,
+    ...(result.partitions.contamination?.length && { contamination: result.partitions.contamination }),
     trainingHours: result.partitions.end - (result.design.boundary.mode === "conditional" ?
       result.design.boundary.origin : result.partitions.start), windows: result.partitions.training.length,
     globalSensitivity: result.globalSensitivity,
@@ -292,7 +295,7 @@ export async function calibrateCLI(args) {
     out: { type: "string" }, checkpoint: { type: "string" }, resume: { type: "boolean" }, aggregate: { type: "boolean" },
     used: { type: "string" }, forecast: { type: "boolean" }, score: { type: "string" },
     shard: { type: "string" }, reuse: { type: "string", multiple: true },
-    sbc: { type: "string" }, jobs: { type: "string" }, grower: { type: "boolean" },
+    sbc: { type: "string" }, jobs: { type: "string" }, grower: { type: "boolean" }, misspecified: { type: "boolean" },
   } });
   const [name] = positionals;
   const synthetic = name === "calibrated-enterprise";
@@ -313,24 +316,25 @@ export async function calibrateCLI(args) {
   // An inference audit must not construct or score the reference holdouts.
   if (values.sbc != null) {
     if (!synthetic || positionals.length !== 1 || !/^\d+$/.test(values.sbc) ||
-        Object.keys(values).some(k => !["sbc", "out", "aggregate", "jobs"].includes(k)))
-      throw new Error("SBC requires calibrated-enterprise --sbc N [--jobs N] [--aggregate] [--out FILE]");
+        Object.keys(values).some(k => !["sbc", "out", "aggregate", "jobs", "misspecified"].includes(k)))
+      throw new Error("SBC requires calibrated-enterprise --sbc N [--misspecified] [--jobs N] [--aggregate] [--out FILE]");
     const code = revision();
     const panel = await recoveryPanel({ ...defaultSpec, excludeTeam: team }, Number(values.sbc),
-      values.aggregate, Number(values.jobs ?? 1));
+      values.aggregate, Number(values.jobs ?? 1), { misspecified: values.misspecified });
     return emit({ ...panel, node: process.version, revision: code });
   }
+  if (values.misspecified) throw new Error("--misspecified requires --sbc");
   if (positionals.length !== 1 || values.jobs != null || values.resume && !values.checkpoint ||
       values.shard != null && (!/^\d+\/\d+$/.test(values.shard) || values.reuse) ||
       [values.aggregate, values.grower, values.forecast, values.shard].filter(Boolean).length > 1 ||
       name === "benchmark" && Object.keys(values).some(k => k !== "out"))
-    throw new Error("study calibrate calibrated-enterprise|benchmark|weekly-rollout|input.json [--out FILE] [--checkpoint FILE --resume] [--aggregate|--forecast|--grower|--sbc N [--jobs N]|--shard I/N] [--reuse shard.json] [--used artifact.json]");
+    throw new Error("study calibrate calibrated-enterprise|benchmark|weekly-rollout|input.json [--out FILE] [--checkpoint FILE --resume] [--aggregate|--forecast|--grower|--sbc N [--misspecified] [--jobs N]|--shard I/N] [--reuse shard.json] [--used artifact.json]");
   const paths = [values.out, values.checkpoint, values.used, ...(values.reuse ?? []), ...(synthetic || name === "benchmark" ? [] : [name])]
     .filter(Boolean).map(file => resolve(file));
   if (paths.length !== new Set(paths).size) throw new Error("Input, confirmation, output and checkpoint paths must differ");
   const previous = values.used && read(values.used).partitions;
   if (values.used && !previous) throw new Error("Expected full calibration artifact for --used");
-  const used = previous ? [...previous.validation.map(v => v.id), previous.intervention].filter(Boolean) : [];
+  const used = previous ? usedPartitionIds(previous) : [];
   const checkpoint = values.checkpoint;
   const saved = values.resume ? read(checkpoint) : null;
   if (values.resume && (!saved?.state || saved.fingerprint !== digest(saved.state))) throw new Error("Damaged checkpoint");

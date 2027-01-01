@@ -102,6 +102,11 @@ export function studyEntryForDesign(entry, arms) {
   return { ...entry, primary: "verdicts",
     question: "How do review effort and reviewer capacity change completed verdicts for identical ready revisions?",
     interpretation: "Matched review service only. Verdicts are not approvals, clean deliveries or an adoption effect.",
+    fidelityProfile: { ...entry.fidelityProfile,
+      executionPath: "Native reviewer service replay; no upstream adoption or defect generation.",
+      granularity: "Individual review requests, approval seats and reviewer service attempts.",
+      time: "One six-hour reviewer shift with a fixed cutoff; no queue drain.",
+      workload: "Eight identical matched ready revisions, with two or four reviewers." },
     ...(limitations && { limitations }),
     metrics: [...reviewReadyMetrics] };
 }

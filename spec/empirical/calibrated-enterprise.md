@@ -90,6 +90,7 @@ node scripts/study.mjs run calibrated-enterprise
 node scripts/study.mjs calibrate calibrated-enterprise --out "$out/fit.json" --checkpoint "$out/abc.json"
 node scripts/study.mjs calibrate calibrated-enterprise --aggregate --out "$out/report.json"
 node scripts/study.mjs calibrate calibrated-enterprise --sbc 200 --jobs 8 --aggregate --out "$out/recovery.json"
+./repotown studies calibrate calibrated-enterprise --sbc 200 --misspecified --jobs 8 --aggregate --out "$out/misspecified.json"
 node scripts/study.mjs calibrate weekly-rollout --out "$out/frozen.json"
 node scripts/study.mjs calibrate weekly-rollout --score "$out/frozen.json" --aggregate --out "$out/rollout.json"
 node scripts/study.mjs calibrate calibrated-enterprise --forecast --out "$out/forecast.json"
@@ -145,7 +146,14 @@ screening and inference with randomized tie ranks. This synthetic-only
 command never constructs the reference holdouts. It accepts 1–1,000 trials
 and 1–32 `--jobs` (default one). Trial indices, not worker count, determine
 seeds and reduction order. Omit `--aggregate` to retain trial-level truths,
-seeds, attempts, scores and ranks. Report failed trials alongside ranks;
+seeds, attempts, scores and ranks. The default v1 output shape and work are
+unchanged. Add `--misspecified` to run a second paired panel at the same prior
+truths and seeds, generating daily upkeep tasks while fitting the original
+model without upkeep. This opt-in report also marks a same-total
+owned/borrowed split unsupported when paired pre-intervention simulations
+produce identical calibration observables. The control tests whether
+calibration reports changed recovery under a known omitted mechanism; it
+does not validate external behavior. Report failed trials alongside ranks;
 a few runs do not establish uniform ranks or calibration.
 
 ## Local study contract v1
@@ -246,9 +254,15 @@ the built-in validation panel supports up to four days beyond it. `team` and
 and a predeclared `design.excludeTeam`, e.g. `team-mobile`. For `enterprise`
 and `regime`, supply disjoint labels on every row and map the workload
 to the same simulated portfolio scale. Use `--used previous-fit.json` to
-reject exact reuse of prior confirmation data, even in another row order.
-This cannot detect a relabeled, partially copied or externally normalized
-dataset. Freeze those choices and log independent access before fitting.
+protect exact calibration and confirmation fingerprints across fits. Reused
+or duplicate holdout fingerprints are recorded in the partition plan; all
+collided holdout copies are excluded from scoring. Colliding intervention
+evidence is also invalidated. Reusing previously used data as calibration
+still aborts.
+This detects exact event-set reuse, not a relabeled, partially copied or
+externally normalized dataset, nor exploratory scenario access outside this
+calibration path. Freeze those choices and log independent access before
+fitting.
 
 ## TRACE: estimation and interpretation
 

@@ -128,6 +128,31 @@ and computational budgets (`--budget-seconds`, `--max-trials`, `--jobs`) as
 distinct from simulated enterprise credits. Unknown estimates are reported
 explicitly.
 
+For an opt-in fidelity-aware assessment, pass `--fidelity-selection` JSON to
+`studies plan` or `studies estimate`, or `fidelitySelection` to MCP
+`study_plan` or `study_estimate`. For example:
+
+```sh
+./repotown studies plan testing-strategy-comparison --max-trials 64 --json \
+  --fidelity-selection '{"question":"How does testing affect defects?","requiredOutcomes":["defects"],"population":"synthetic repositories","intervention":"testing strategy","observationHorizon":"16 weeks","resolution":"recommended","accuracy":"within 5 defects","candidates":["testing-automation-roi"]}'
+```
+
+The target and optional candidate study IDs are assessed separately. The
+request is recorded as supplied; its horizon and intervention do not alter
+the plan or its parameters. Existing plan overrides and computational budget
+flags still apply to the target only. Estimates and budget checks describe that
+target, not a selection or a guarantee of affordability; an uncalibrated
+duration is unknown. Candidate IDs must resolve; invalid requests fail rather
+than falling back. This path does not run or substitute a model.
+
+The present catalog profiles do not encode validated applicability, parameter
+and horizon ranges, resolution recommendations, or empirical accuracy for
+arbitrary questions. Consequently the result is `abstain`, with a null
+selection and explicit unknown-evidence reasons for each candidate; no cost
+ranking is performed. A finer resolution or a descriptive profile does not
+establish greater accuracy. Existing plans, estimates, and historical protocols
+are unchanged when the option is absent.
+
 For cross-study inspection, `studies list --details` adds a `definition` object
 to each existing catalog row; `study_list` accepts the same `details: true`
 option. Catalog rows support top-level projection of `id`, `template`, `title`,

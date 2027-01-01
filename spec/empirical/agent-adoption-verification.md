@@ -124,6 +124,151 @@ favorable-result stopping is permitted.
 This declaration does not change the historical pilot, replication or
 archived measurements. Independent intervention validation remains open.
 
+### Phase 2G fixed-cohort scorecard
+
+The fixed cohort completed 80 matched seed blocks and 640 cells, in five
+16-seed batches. The audit found no inactive treatments or unmatched
+within-block inputs. The default matched panel used native implementation
+and defect generation, not `implementation=matched` or `defects=matched`.
+The shared execution revision was
+`13e9c58292d7e9cf3c3efb25d9780626bab705f6`, Node 26.15.1,
+worker SHA-256 `782cfe9be2a67cae56c3293e627cecaaa4a27f72a3825f0547ab906f5e95ba98`,
+recipe SHA-256 `aba4d16fb43ee8a6282a88df544bed92945c33b5dad7fea359e693f1ac82ce2d`,
+and ODD SHA-256 `0b89023ece295a21abd540a747df03d08dc4f7dad4c4d79245ca30c874d89b99`.
+The second batch was resumed after its computational time budget expired;
+the fixed seeds and stopping rule were unchanged. All five batches replayed
+all 640 cells without mismatch at that revision, with fingerprints and
+checkpoints verified independently of the exposure audit.
+
+The table gives paired mean differences in clean merges at cutoff, rounded
+to three decimals, and the nine adjusted percentile-bootstrap intervals.
+The existing `adoptionFactorial` Phase 2G option resamples complete seed
+differences 1,000 times per contrast with alpha 0.05/9. Approximate
+simultaneous coverage is not guaranteed; only about three bootstrap draws
+resolve each extreme tail, so Monte Carlo precision is limited. An increase
+requires the whole interval above +1; equivalence requires it strictly
+inside −1 to +1. The margin is an assumption, not a workplace standard.
+
+| Contrast | Difference | Adjusted interval | Half-width | Decision |
+|---|---:|---|---:|---|
+| B−A | 0.088 | [−0.752, 0.903] | 0.827 | Practically equivalent |
+| D−C | 1.338 | [0.397, 2.254] | 0.929 | Inconclusive |
+| C−A | 1.950 | [1.382, 2.581] | 0.599 | Increase |
+| D−B | 3.200 | [2.460, 3.890] | 0.715 | Increase |
+| F−B | 3.488 | [2.883, 4.065] | 0.591 | Increase |
+| E−A | 1.450 | [1.047, 1.875] | 0.414 | Increase |
+| (D−C)−(B−A) | 1.250 | [0.414, 2.156] | 0.871 | Inconclusive |
+| (F−E)−(B−A) | 2.038 | [1.438, 2.725] | 0.644 | Increase |
+| ((H−G)−(F−E))−((D−C)−(B−A)) | −1.463 | [−2.464, −0.476] | 0.994 | Inconclusive |
+
+As a post-hoc Monte Carlo sensitivity check, recomputing B−A and E−A with
+20,000 draws and ten deterministic keys
+`posthoc-phase2g-tail-stability:<contrast>:0` through `:9` retained the
+same respective equivalence and increase decisions in all ten runs. B−A's
+upper endpoints ranged from 0.875 to 0.925; E−A's lower endpoints ranged
+from 1.013 to 1.038. This checks only random resampling precision for two
+contrasts, not coverage, model validity or the robustness of other effects.
+The preregistered 1,000-draw results above remain the primary analysis.
+
+These are synthetic through-cutoff conclusions, not eventual clean delivery
+or empirical and intervention validation. Mean unfinished issues per seed
+for A–H were 10.100, 9.625, 7.075, 4.238, 8.325, 5.050, 6.338 and 2.238;
+mean censored defects were 2.650, 6.625, 1.350, 2.825, 1.938, 3.450,
+1.063 and 1.425. Outstanding work and defects limit safety and
+sustainability interpretation. Reviewer quotation, staffing and agent
+access are simulated interventions, and the nine estimates are not nine
+independent replications. Matching input tapes does not make endogenous
+retries, repairs or later detection identical.
+
+For mechanism diagnosis only, the following are exploratory paired
+differences and **pointwise**, unadjusted 95% bootstrap intervals. They are
+not part of the nine-effect family above.
+
+| Measurement | B−A (two reviewers) | F−E (four reviewers) |
+|---|---|---|
+| Human implementation hours | −91.20 [−95.06, −87.18] | −87.70 [−91.47, −83.87] |
+| Ready approval seats | +4.94 [4.41, 5.43] | +5.73 [5.05, 6.39] |
+| Waiting request-hours | +234.49 [202.07, 267.50] | +58.29 [32.75, 85.92] |
+| Inspection hours per ready seat | −0.243 [−0.382, −0.105] | +0.087 [−0.044, 0.213] |
+
+These are not additive causal decompositions: occupations overlap other
+processes, seats need not receive a review, and request-hours are not human
+labor. Inspection per ready seat is not comparable-work verification
+effectiveness. Escape-fraction differences have only 79 complete pairs and
+the existing reducer withholds their intervals; latent defects are also
+right-censored, so these runs cannot establish a safety effect.
+
+The persisted batch IDs, in seed order, are
+`run-20261231231555-agent-adoption-verificat-6d867a04`,
+`run-20261231231711-agent-adoption-verificat-0498ec1f`,
+`run-20261231232122-agent-adoption-verificat-21df927e`,
+`run-20261231232453-agent-adoption-verificat-ffe90f5f`, and
+`run-20261231232913-agent-adoption-verificat-21dd99d8`. Retrieve and
+verify each with the Studies commands below. With all five runs in the same
+Studies store, reproduce the adjusted family through the supported combined
+operation (the comma-separated IDs below are a single argument):
+
+```sh
+./repotown studies adoption-cohort run-20261231231555-agent-adoption-verificat-6d867a04,run-20261231231711-agent-adoption-verificat-0498ec1f,run-20261231232122-agent-adoption-verificat-21df927e,run-20261231232453-agent-adoption-verificat-ffe90f5f,run-20261231232913-agent-adoption-verificat-21dd99d8 --json
+```
+
+MCP clients call `study_adoption_cohort` with those IDs in `runIds`; the
+programmatic equivalent is `service.adoptionCohort(runIds)`. The operation
+checks the complete fixed seed set, run and checkpoint integrity, recorded
+provenance compatibility, and the adoption receipt/exposure/protocol audit
+before reporting the family. It does not replay simulations or verify recorded
+fingerprints against historical source files: run `studies verify` at the
+recorded revision for independent replay and implementation verification.
+Incomplete cohorts and inactive or incompatible designs are rejected. The
+existing historical pointwise estimates remain unchanged.
+
+### Exploratory generation controls
+
+Before running this diagnostic, reserve synthetic seeds 930001–930004 for
+four complete A–H blocks per seed: native implementation and defects,
+matched nominal implementation only, matched initial defects only, and both
+matched. Keep all other default guarded controls and enable opt-in defect
+lineage and verification-demand receipts. Report all four control settings,
+including failed or inactive cells, using the same seeds.
+Compare each policy with the native baseline within seed and adoption arm;
+inspect claims and initial defect assessments as well as implementation
+occupation, distinct introductions, clean merges, unfinished demand and
+censored defects. Never count the four shared-input controls as independent
+replications or treat their sequential differences as additive causal
+contributions. These four seeds are descriptive mechanism probes, not a
+power calculation or workplace validation. Matched nominal work does not
+match human attention, and matched initial defects do not match subsequent
+repair, detection or regression.
+
+All 128 cells completed at revision
+`8d4ea70aa6bc44d25a9740cdb917768286998c28` with zero inactive treatments.
+Input tapes and non-treatment population attributes matched within each
+seed across settings; no replay verification is claimed for this panel.
+Each cell below is the four-seed mean of
+`implementation hours / introduced defects / clean merges / unfinished issues / censored defects`.
+These are descriptive cutoff measurements, not estimated causal effects.
+
+| Setting | A | B | C | D | E | F | G | H |
+|---|---|---|---|---|---|---|---|---|
+| Native | 101.96/4.25/6.00/9.25/2.00 | 18.88/8.75/4.75/9.50/5.75 | 101.95/5.00/7.50/6.50/0.75 | 8.86/7.25/6.75/6.25/2.50 | 101.96/4.50/8.00/7.00/0.75 | 24.57/10.00/6.75/6.25/3.50 | 101.95/5.25/9.75/4.50/0.25 | 11.66/9.00/8.25/2.50/1.25 |
+| Matched implementation | 101.96/4.25/6.00/9.25/2.00 | 31.68/8.25/4.50/10.75/5.00 | 101.95/5.00/7.50/6.50/0.75 | 30.99/10.00/7.00/6.75/4.25 | 101.96/4.50/8.00/7.00/0.75 | 32.50/8.75/7.00/7.25/3.00 | 101.95/5.25/9.75/4.50/0.25 | 34.30/8.75/7.75/5.25/2.25 |
+| Matched defects | 101.95/5.75/5.50/8.75/2.25 | 17.90/6.75/5.50/9.00/4.50 | 101.96/5.75/7.75/5.25/1.25 | 17.90/7.00/8.75/4.25/2.00 | 101.95/5.75/6.75/7.50/1.75 | 15.90/7.00/8.25/5.25/2.50 | 101.95/5.75/8.75/4.25/0.75 | 17.90/6.75/10.25/2.00/0.50 |
+| Both matched | 101.95/5.75/5.50/8.75/2.25 | 24.07/6.00/5.25/7.75/2.75 | 101.96/5.75/7.75/5.25/1.25 | 26.68/6.00/7.25/4.75/1.25 | 101.95/5.75/6.75/7.50/1.75 | 26.07/6.00/8.25/5.50/2.25 | 101.95/5.75/8.75/4.25/0.75 | 28.00/6.00/8.50/3.50/1.00 |
+
+Matched nominal claims averaged 15.50–16.00 per cell when enabled;
+matched initial defect assessments averaged 12.75–15.50 when enabled.
+All review-demand censored-seat totals reconciled. The repair-introduction
+rate was unavailable in 1, 1, 3 and 7 cells respectively, including
+cases with no eligible denominator or incomplete attribution; missing
+rates are not zero. The controls change opportunity and downstream
+trajectories as well as initial draws. They neither isolate a real-world
+effect nor resolve D1 or D2.
+
+Local run IDs: `run-20261231235820-agent-adoption-verificat-63df89f7`,
+`run-20261231235912-agent-adoption-verificat-859b6fe2`,
+`run-20261231235959-agent-adoption-verificat-6383b60a`, and
+`run-20270101000027-agent-adoption-verificat-cc4054db`.
+
 ### Exploratory horizon contract v1
 
 The default remains protocol 1's four calendar days, with exactly the same
@@ -234,6 +379,11 @@ severity counts, outstanding latent defects, defect-hours at risk, unfinished
 demand and the optimistic clean count if every unfinished issue delivered
 cleanly. Censoring prevents a directional safety claim. Latent truth, hidden
 liabilities and all clean-dependent measures are evaluator-only.
+For diagnostic trials, set `defectLineage=true` to retain the versioned
+task and repair lineage, and `verificationDemand=true` to retain assigned
+attempt quotations, service and censored seats. These are opt-in receipts,
+not new draws or new outcomes. Unassigned effort and abandonment remain
+unknown. Defect lineage is unavailable on the review-ready panel.
 
 `economics` reconciles playbook, Actions and testing transactions at one
 cutoff. Keep paid/reserved coins separate from USD. Price scheduled labor at

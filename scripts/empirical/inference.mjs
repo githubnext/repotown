@@ -373,12 +373,13 @@ export function randomizedRanks(particles, truth, parameters, draws, seed) {
   });
 }
 
-export function simulationCalibration(spec, simulate, trials, windows = 1, offset = 0) {
+export function simulationCalibration(spec, simulate, trials, windows = 1, offset = 0, generate = simulate) {
   validateDesign(spec);
   const space = parameterSpace(spec), keys = Object.keys(spec.observables);
   if (!Number.isSafeInteger(trials) || trials < 1 || !Number.isSafeInteger(offset) || offset < 0 || offset + trials > 1000)
     throw new Error("Invalid recovery trial count");
   if (!Number.isSafeInteger(windows) || windows < 1 || windows > 1000) throw new Error("Invalid recovery window count");
+  if (typeof generate !== "function") throw new Error("Invalid recovery generator");
   return Array.from({ length: trials }, (_, i) => {
     const seed = seedFor(spec.seed, "sbc-panel-v1", offset + i), rng = random(seed);
     let truth;
@@ -388,7 +389,7 @@ export function simulationCalibration(spec, simulate, trials, windows = 1, offse
     }
     if (!truth) return { seed, status: "no feasible prior draw", ranks: null };
     const seeds = Array.from({ length: windows }, (_, j) => seedFor(seed, "observation", j));
-    const logs = seeds.map(s => simulate(truth, s));
+    const logs = seeds.map(s => generate(truth, s));
     const observed = record(keys, k => logs.flatMap(log => log[k]));
     const missing = keys.filter(k => !observed[k].length);
     if (missing.length) return { seed, seeds, truth, status: "unsupported", missing, ranks: null };

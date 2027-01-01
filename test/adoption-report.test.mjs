@@ -10,7 +10,7 @@ import { adoptionReport } from "../src/engine/adoption-report.js";
 import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
 import { compareStudyArms } from "../src/engine/study-semantics.js";
 import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
-import { createStudiesService } from "../src/studies/api.mjs";
+import { createStudiesService, requireMatchingAdoptionInputs } from "../src/studies/api.mjs";
 import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
 
 const seed = 2701;
@@ -73,6 +73,10 @@ test("review-ready selects observable service outcomes and counts actual verdict
   const estimate = await service.estimate(spec);
   assert.equal(estimate.sequentialAllocationHint.strategy, "preserve-complete-factorial");
   assert.equal(definition.hypotheses[0].primaryMetric, "verdicts");
+  assert.match(definition.fidelityProfile.time, /six-hour/);
+  assert.match(definition.fidelityProfile.workload, /Eight identical matched ready revisions/);
+  assert.equal(definition.metrics.items.find(item => item.name === "reviewWaitingHours").description,
+    "Request-hours waiting, not labor.");
   assert.deepEqual(definition.metrics.items.map(m => m.name), study.entry.metrics);
   assert.ok(!study.entry.metrics.includes("cleanMerges"));
   assert.ok(definition.limitations.some(item => item.id === "adoption-empirical-validation-gap"));
@@ -86,11 +90,75 @@ test("review-ready selects observable service outcomes and counts actual verdict
   assert.equal(compareStudyArms(study, rows).comparisons[0].primaryMetric, "verdicts");
 });
 
-function trial(arm, settings) {
+test("Study runs expose opt-in lineage and verification demand without changing treatment resolution", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "adoption-diagnostics-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd });
+  const spec = { id: "adoption-diagnostics", template, seeds: [seed],
+    arms: { A: { mask: 0 } }, parameters: { defectLineage: true, verificationDemand: true } };
+  const { trials, results } = await service.run(spec, { jobs: 1 });
+  const row = JSON.parse(trials[0].state.evidence);
+  assert.equal(results.adoption.status, "unsupported");
+  assert.equal(row.quality.lineage.protocol, "repotown.adoption-defect-lineage/v1");
+  assert.equal(row.verificationDemand.totals.cutoffCensoredSeats, row.values.obligationEnd);
+  assert.equal(row.verificationDemand.totals.unassignedEffortSeconds, null);
+  assert.equal(Object.hasOwn(row.resolved, "includeDefectLineage"), false);
+  const replay = adoptionObservation(seed, { mask: 0, panel: "review-ready", verificationDemand: true });
+  assert.equal(replay.verificationDemand.totals.unassignedEffortSeconds, null);
+  assert.throws(() => adoptionObservation(seed, { mask: 0, defectLineage: "true" }), /must be a boolean/);
+});
+
+test("cross-run adoption comparisons require matching input tapes, not only seed labels", () => {
+  const left = [trial("A"), trial("E")];
+  const right = [trial("B"), trial("F")];
+  assert.doesNotThrow(() => requireMatchingAdoptionInputs(left, right, [seed]));
+  const altered = structuredClone(right);
+  const receipt = JSON.parse(altered[0].state.evidence);
+  receipt.inputs.weeklyCoins++;
+  altered[0].state.evidence = JSON.stringify(receipt);
+  assert.throws(() => requireMatchingAdoptionInputs(left, altered, [seed]), /unmatched adoption inputs/);
+  const population = structuredClone(right);
+  const extraReviewer = JSON.parse(population[1].state.evidence);
+  extraReviewer.population.gus.skills.api++;
+  population[1].state.evidence = JSON.stringify(extraReviewer);
+  assert.throws(() => requireMatchingAdoptionInputs(left, population, [seed]), /unmatched adoption populations/);
+  assert.throws(() => requireMatchingAdoptionInputs(left, [], [seed]), /Missing adoption input evidence/);
+});
+
+test("adoption cutoff caveats follow declared quality dependencies", async () => {
+  const { entry } = await resolveStudy(template);
+  const metadata = buildMetricsMetadata(entry);
+  const escape = metadata.find(item => item.name === "escapeProbability");
+  const cost = metadata.find(item => item.name === "costPerCleanMergeUsd");
+  const waiting = metadata.find(item => item.name === "reviewWaitingHours");
+  assert.ok(escape && cost && waiting);
+  assert.deepEqual(escape.limitations.find(item => item.id === "adoption-cutoff-quality").propagatedFrom,
+    ["introducedDefects", "escapedDefects"]);
+  assert.deepEqual(cost.limitations.find(item => item.id === "adoption-cutoff-quality").propagatedFrom, ["cleanMerges"]);
+  assert.ok(!waiting.limitations?.some(item => item.id === "adoption-cutoff-quality"));
+});
+
+function trial(arm, settings, trialSeed = seed) {
   const config = { mask: arms.indexOf(arm), ...settings };
-  const row = adoptionObservation(seed, config);
-  return { seed, arm, config, state: { verdicts: row.values.verdicts, evidence: JSON.stringify(row) } };
+  const row = adoptionObservation(trialSeed, config);
+  return { seed: trialSeed, arm, config, state: { verdicts: row.values.verdicts, evidence: JSON.stringify(row) } };
 }
+
+test("Phase 2G family is available only after its full exposure and protocol audit", () => {
+  const phaseSeed = 810001;
+  const rows = [...arms].map(arm => trial(arm, {}, phaseSeed));
+  const report = adoptionReport(rows, [phaseSeed], [...arms], null, { analysis: "phase-2g" });
+  assert.equal(report.status, "descriptive");
+  assert.ok("phase2g" in report && report.phase2g);
+  assert.equal(report.phase2g.observedSeeds, 1);
+  assert.equal(report.phase2g.fixedTargetComplete, false);
+  assert.ok(Object.values(report.phase2g.family).every(effect => effect.decision === "inconclusive"));
+  const alternate = [...arms].map(arm => trial(arm, {
+    reviewEffort: "ABEF".includes(arm) ? "matched" : "fixed",
+  }, phaseSeed));
+  assert.throws(() => adoptionReport(alternate, [phaseSeed], [...arms], null, { analysis: "phase-2g" }),
+    /preregistered adoption protocol/);
+});
 
 test("native guarded block separates origin and effort and rejects corrupted receipts", () => {
   const rows = [...arms].map(arm => trial(arm));

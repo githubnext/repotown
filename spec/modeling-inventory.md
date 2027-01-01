@@ -71,11 +71,15 @@ another execution path.
 Study metadata and provenance already reside in the catalog and Studies
 service. Comparisons carry explicitly recorded limitations by run; Enterprise
 Campaign Surge also declares measurement-scoped limitations. Catalog fidelity
-profiles now describe Campaign Surge, Actions Capacity, AI Trust and developer
-Studies H–J, and Testing Studies A–G. These profiles are current discovery
+profiles now describe adoption, the enterprise twin, campaign portfolio, Going
+Viral, Campaign Surge, Actions Capacity, AI Trust and developer Studies H–J,
+and Testing Studies A–G. These profiles are current discovery
 metadata, not historical run provenance. General mechanism-level propagation,
 complete per-measurement coverage and complete per-study fidelity profiles
-remain open. Existing protocols remain authoritative. Where a protocol lacks a
+remain open. Explicit `metricDefinitions.dependsOn` links propagate scoped
+limitations transitively to dependent measurements, preserving the source in
+`propagatedFrom`; undeclared dependencies are unknown, not absent. Cycles and
+unknown metric references are rejected. Existing protocols remain authoritative. Where a protocol lacks a
 unit, clock, random-stream owner, observation cutoff, resource constraint or
 validation scope, report it as unknown rather than infer equivalence. A failed
 mechanism validation should eventually qualify only conclusions depending on
@@ -83,6 +87,87 @@ that mechanism, not unrelated accounting observations.
 `./repotown studies search review --parameters` and MCP `study_list` with
 `parameterQuery` expose matching existing Study parameter metadata; they do
 not establish mechanism ownership.
+
+### Question-specific applicability and credibility
+
+These are bounded **candidate uses**, not a model selector or a declaration
+of interchangeable results. The linked protocols own versions, inputs,
+mechanisms and estimands. Their absence from a cell below is not evidence
+that a mechanism is disabled. Computational cost depends on the selected
+design and host; use `./repotown studies estimate` and report unknown costs
+as unknown. No independently validated workplace operating range is claimed
+for the candidate adoption conclusions.
+
+| Path and authoritative protocol | Candidate question and intervention | Resolution, required inputs and outcomes | Important boundary |
+| --- | --- | --- | --- |
+| [Native adoption town](empirical/agent-adoption-verification.md) | Delegation, supervision, review service and synthetic clean delivery under configured staffing and quotation policies | Individual jobs, review seats, actors and Actions over a bounded cutoff; keyed issues, schedules, policy and seed. Reports service and delivery; defect truth is latent. | Four-day and exploratory seven-day results have different exposure and censoring. Neither validates workplace effects. |
+| [Enterprise twin](empirical/enterprise-digital-twin.md) | Aggregate enterprise dispatch and campaign forecasts under specified capacity policies | Hourly dispatch and daily summaries; imported or synthetic starting state, demand and capacity. Credits, queues and delivery are distinct; hidden state is inferred or simulated. | Reduced reviewer and outcome models are not individual developer trajectories; its held-out limitations do not validate adoption effects. |
+| [Campaign portfolio](empirical/campaign-portfolio.md) | Organization-wide campaign allocation and resource competition | Weekly activity within monthly reporting; campaign demand, credits, review and runner capacity. Reports deliveries, alerts, resource use and exposure. | Aggregate charges lack native per-attempt inspection and waiting; do not compare missing quantities as zero. |
+| [Gameplay simulation](empirical/going-viral.md) | Educational decisions and outcomes under specified game policies | Scenario decisions and progression over game weeks; a fixed game, market and configuration. Reports gates, product, cash and synthetic incidents. | Simulated playability is not observed human learning; independent participant evaluation is needed. |
+| [Actions execution](empirical/actions.md) | Runner contention and workflow execution under configured pool policies | Individual workflow attempts and runner service; triggers, workflow definitions, capacity and service distributions. Reports starts, queue waits, execution and billed quantities. | Runtime saturation does not establish developer productivity or GitHub-wide scheduling guarantees. |
+| [Offline CAO replay](empirical/actions.md#opt-in-offline-gh-cao-workloads) | Counterfactual scheduling of retained, fixed attempts | Imported attempt identities, arrival times, service and configured capacity; reports replayed waits and service. | Fixed recorded work cannot generate endogenous adoption, unseen attempts or missing usage. |
+| [Developer behavior](empirical/augmented-developer.md) | Synthetic skill, practice and assistance interventions | Individual developers, tasks and playbook activity; profiles, calendars, tasks and seed. Reports observed activities and assessments; capabilities and recognition are latent. | Profile assumptions and selected code paths are not a validated general model of human productivity. |
+| [AI trust and delegation](empirical/ai-trust-odd.md) | Trust-mediated delegation and supervision policies | Individual sessions and reviewer events at town resolution; trust rules, agent availability, work and seed. Reports delegation, occupied human time and reviews. | Trust is a modeled belief, not independently observed trust or independent review effectiveness. |
+| [Testing effectiveness](empirical/testing-effectiveness.md) | Detection, test investment and correlated-assumption scenarios | Test assets and defect populations over configured cycles; strategy, effort, latent defects and trigger/oracle assumptions. Reports evidence and cost; unseen defects remain latent. | Repeated observations are not independent discoveries; estimates and ledger costs need not be scheduled labor. |
+| [Automation economics and gameplay](empirical/automation-gameplay.md) | Simulated automation investment, maintenance and break-even policies | Game weeks, workflows, demand and modeled valuations; reports charged costs, upkeep and product/service gates. | Counterfactual avoided cost is not cash revenue; synthetic outcomes and illustrative valuations are not an enterprise financial forecast. |
+
+| Credibility level | What a passing check establishes | What remains separate |
+| --- | --- | --- |
+| Implementation verification | The specified implementation preserves the tested invariants or replay suffixes under stated fixtures. | Tests cover only exercised states and do not establish that the model represents reality. |
+| Internal validation | Explicitly comparable estimands agree within declared synthetic controls or expose a discrepancy. | Matching labels, accounting or a shared seed does not prove semantic equivalence or empirical validity. |
+| Empirical validation | Frozen model predictions reproduce independent observations for a defined population and range. | No such workplace range is established for the adoption case. |
+| Intervention validation | Frozen predictions survive independent evaluation of organizational changes. | Neither in-sample fit nor synthetic interventions establish this. |
+
+### Claim-level credibility at the Phase 2G checkpoint
+
+These statuses concern the cited model, measurement and operating range, not
+the general truth of a claim about software organizations. **Partially
+supported** means the cited synthetic checks exercise only part of the
+claim. **Inconclusive** means the evidence does not establish it.
+**Unobserved** means the cited protocol does not contain an independent
+evaluation of that claim; it does not mean relevant literature is absent.
+The empirical and intervention columns do not inherit synthetic test results.
+
+| Claim and evidence | Implementation | Internal | Empirical | Intervention |
+| --- | --- | --- | --- | --- |
+| Implementation acceleration: [adoption cohort](empirical/agent-adoption-verification.md#phase-2g-fixed-cohort-scorecard), D1 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Submission amplification: [adoption cohort](empirical/agent-adoption-verification.md#phase-2g-fixed-cohort-scorecard), D1 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Review congestion: [finite queue controls](empirical/review-queue-benchmarks.md) and adoption D3 | Partially supported | Partially supported | Unobserved | Unobserved |
+| Inspection dilution: [adoption cohort](empirical/agent-adoption-verification.md#phase-2g-fixed-cohort-scorecard), D3 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Defect amplification: [generation controls](empirical/agent-adoption-verification.md#exploratory-generation-controls), D2 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Reviewer capacity benefits: [adoption cohort](empirical/agent-adoption-verification.md#phase-2g-fixed-cohort-scorecard) and [cross-model replay](empirical/cross-model-convergence.md), D4–D5 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Economic return from adoption: [adoption protocol](empirical/agent-adoption-verification.md), D1–D5 | Inconclusive | Inconclusive | Unobserved | Unobserved |
+| Enterprise campaign effectiveness: [portfolio protocol](empirical/campaign-portfolio.md) | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Automation investment effectiveness: [gameplay protocol](empirical/automation-gameplay.md) | Partially supported | Inconclusive | Unobserved | Unobserved |
+
+Adoption results are through a four-day synthetic cutoff, except the
+separately identified exploratory controls. In particular, inspection per
+ready seat is not measured verification effectiveness; defect lineage has
+unresolved attribution and censoring; and clean merges are not realized
+economic value. The queue controls evaluate finite service and an
+aggregate-only stationary reference, not workplace queue behavior.
+Portfolio and gameplay outcomes use synthetic rates and valuations. No
+independently validated workplace operating range, organizational
+intervention, or causal economic return is established by these rows.
+
+### Phase 2G consolidation checkpoint
+
+The following counts compare `main` at `2589c57` with this checkpoint. They
+are scoped inventories, not estimates of total repository-wide duplication.
+
+| Measured item | Before | After | Scope and owner |
+| --- | ---: | ---: | --- |
+| Machine-readable D1–D5 discrepancy entries | 0 | 5 | `spec/agent-adoption-mechanisms.json`; all five remain unresolved. |
+| Catalog metrics declaring dependencies | 0 | 2 | `public/studies.json`: adoption escape probability and modeled cost per clean merge; three declared edges in total. |
+| Supported audited multi-run adoption cohort operations | 0 | 1 | `src/studies/adoption-cohort.mjs`, exposed through Studies CLI, service and MCP. |
+| Node Studies bootstrap forwarding wrappers | 1 | 0 | `src/studies/semantics.mjs` now calls the existing `public/study-metrics.js` implementation directly for arm and paired intervals. |
+| Deleted tracked files | 0 | 0 | Net `git diff --name-status main...HEAD`; this does not prove that no redundant functions remain. |
+
+Repository-wide duplicate implementation counts, runtime and memory overhead,
+unqualified comparisons outside the migrated paths, protected holdout
+enforcement, and final-head replay coverage have not been measured here.
+The existing enterprise calibration adapter is reused, not replaced. The
+above changes do not establish that the requested consolidation is complete.
 
 ### Measurement and assumption boundaries
 

@@ -167,7 +167,9 @@ function paradox(metrics, contrast) {
   }));
 }
 
-export function adoptionReport(trials, seeds, armNames, selected = null) {
+export function adoptionReport(trials, seeds, armNames, selected = null, options = {}) {
+  if (options.analysis !== undefined && options.analysis !== "phase-2g")
+    throw new Error("Unknown adoption analysis");
   if (!trials.length || trials.length !== seeds.length * armNames.length)
     return { status: "incomplete", headline: "Incomplete adoption block; no paired inference." };
   const rows = trials.map(audit);
@@ -205,16 +207,24 @@ export function adoptionReport(trials, seeds, armNames, selected = null) {
   const base = { protocol: rows[0].protocol, panel, treatments: Object.fromEntries(rows.map(r => [r.arm, r.resolved])), exposure, inactive };
   if (armNames.length === 1 || inactive.length) return { ...base, status: "unsupported",
     headline: "Single cell or inactive treatment. Inspect exposure; no factorial claim." };
+  if (options.analysis === "phase-2g" && (
+    [...armNames].sort().join("") !== "ABCDEFGH" ||
+    rows.some(({ resolved: t }) => t.panel !== "matched" || t.horizonDays !== 4 || t.policy !== "guarded" ||
+      t.implementation !== "native" || t.defects !== "native" || t.staffing !== "review-only" ||
+      t.strategy !== "traditional-ci" || t.minutes !== 15 || t.workTransition.mode !== "remote" ||
+      t.reviewEffort !== ("CDGH".includes(t.arm) ? "fixed" : "baseline"))
+  )) throw new Error("Phase 2G analysis requires its preregistered adoption protocol");
   if (panel === "review-ready") return { ...base, status: "descriptive", ...replay(rows, seeds),
     headline: "Matched revisions: service contrasts only. No adoption or economic effect." };
   const keys = selected && new Set([...selected, "cleanMerges", "censoredDefects", ...Object.values(components).map(([metric]) => metric)]);
   const series = keys ? rows.map(({ arm, seed, values }) => ({
     arm, seed, values: Object.fromEntries([...keys].map(key => [key, values[key]])),
   })) : rows;
-  const { metrics, pilotBudget } = adoptionFactorial(series, seeds);
+  const { metrics, pilotBudget, phase2g } = adoptionFactorial(series, seeds, options);
   for (const effect of Object.values(metrics.cleanMerges.effects))
     if (effect.decision === "practically-equivalent") effect.decision = "inconclusive";
   const patterns = Object.fromEntries(["B-A", "D-C", "F-E", "H-G"].map(key => [key, paradox(metrics, key)]));
   return { ...base, status: "descriptive", metrics, patterns, pilotBudget: panel === "matched" ? pilotBudget : null,
+    ...(options.analysis === "phase-2g" && { phase2g }),
     headline: `${panel}: ${seeds.length} paired seeds. Exploratory pointwise intervals only; inspect clean delivery, censoring and modeled cost separately.` };
 }

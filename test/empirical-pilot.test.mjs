@@ -3,6 +3,8 @@ import test from "node:test";
 import { audit, designPilot, monitor } from "../scripts/empirical/pilot-design.mjs";
 import { analyze } from "../scripts/empirical/pilot-analysis.mjs";
 import { collect, native, policyPeriods } from "../scripts/empirical/pilot-forecast.mjs";
+import { pilotEvidence } from "../scripts/empirical/pilot-evidence.mjs";
+import { digest } from "../scripts/empirical/enterprise-validation.mjs";
 import { referenceOutcomes } from "../scripts/empirical/pilot-reference.mjs";
 import { referenceCohort } from "../scripts/empirical/predictive-reference.mjs";
 import { example, register, registryEntry, reveal, validation } from "../scripts/empirical/pilot.mjs";
@@ -14,6 +16,41 @@ test("Phase 4 has no supported regime, even with complete batched observations",
   assert.ok(cells.some(c => c.h === 672 && c.coverage === "complete" && c.target === "product" &&
     c.mode === "conditional" && c.status === "Abstain"));
   assert.throws(() => register({ ...example(), confirmatory: true }), /Confirmation prohibited/);
+});
+
+test("forecast evidence retains source limitations, exact assessments and disagreements without borrowing", () => {
+  const { fingerprint: calibration, limitations } = audit();
+  const population = { stratum: "steady", archetype: "multi-repository", scope: "enterprise",
+    coverage: "complete", regime: "batched" };
+  const assessment = (target, status, extra = {}) => ({ ...population, target, status,
+    h: 168, mode: "generated", category: "forecast", reasons: [`${target} ${status}`], ...extra });
+  const body = { protocol: "prospective-intervention-v1", calibration, s: { primary: "product",
+    secondary: ["effort", "reviews"], safety: [{ metric: "effort" }], period: 24, post: 7,
+    model: "portfolio", evidence: "simulated" }, populations: [population],
+  assessments: [assessment("product", "Supported"), assessment("product", "Abstain"),
+    assessment("effort", "Unsupported"), assessment("reviews", "Supported", { h: 24 })] };
+  const seal = b => ({ body: b, fingerprint: digest(b) });
+  const evidence = pilotEvidence(seal(body));
+  assert.equal(evidence.claimScope, "unestablished");
+  assert.equal(evidence.declaredEvidence, "simulated");
+  assert.equal(evidence.source.binding, "unverified");
+  assert.deepEqual(evidence.source.limitations, limitations);
+  assert.deepEqual(evidence.outcomes.product.sourceLimitations, limitations);
+  assert.deepEqual(evidence.outcomes.product.strata[0].assessments, body.assessments.slice(0, 2));
+  assert.equal(evidence.outcomes.product.disagreement, true);
+  assert.equal(evidence.outcomes.product.state, "inconclusive");
+  assert.equal(evidence.outcomes.effort.state, "inconclusive");
+  assert.equal(evidence.outcomes.reviews.state, "inconclusive");
+  assert.deepEqual(evidence.outcomes.reviews.strata[0].assessments, []);
+  assert.deepEqual(evidence.rankingInputs, ["product", "effort"]);
+  const supported = { ...body, assessments: [assessment("product", "Supported")] };
+  const forged = pilotEvidence(seal(supported));
+  assert.equal(forged.outcomes.product.state, "inconclusive");
+  assert.equal(forged.outcomes.product.strata[0].assessments[0].status, "Supported");
+  assert.ok(forged.limitations.includes("Archive assessments and calibration linkage are unverified"));
+  assert.equal(pilotEvidence(seal({ ...supported, calibration: "unknown" })).outcomes.product.state, "inconclusive");
+  assert.equal(pilotEvidence(seal({ ...supported, s: { ...body.s, model: "cao" } })).outcomes.product.state, "inconclusive");
+  assert.throws(() => pilotEvidence({ body, fingerprint: "changed" }), /seal/);
 });
 
 test("an exported pilot randomizes whole units, protects approvals and detects cross-unit exposure", () => {
@@ -226,6 +263,11 @@ test("prefix-only ABC freeze replays, retains negative results, binds reveal and
   const s = example();
   const archive = register(s);
   const { body, fingerprint } = archive;
+  const evidence = pilotEvidence(archive);
+  assert.equal(evidence.fingerprint, fingerprint);
+  assert.ok(evidence.outcomes.product.strata.some(row => row.assessments.length));
+  assert.equal(evidence.outcomes.automated.state, "inconclusive");
+  assert.deepEqual(evidence.source.limitations, audit().limitations);
   assert.ok(body.populations.every(p => p.fit.mixture.length && p.initial.length > 1));
   assert.ok(body.draws.some(d => d.effects[1].automated > 0));
   assert.equal(register(s).fingerprint, fingerprint);
