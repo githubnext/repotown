@@ -109,6 +109,7 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
 export function recordedStudyLimitations(id, metadata) {
   const recordedMetrics = metadata?.metricsMeta;
   const hasRecordedMetrics = Array.isArray(recordedMetrics);
+  const hasRecordedLimitations = Array.isArray(metadata?.limitations);
   return {
     entry: {
       id,
@@ -116,10 +117,13 @@ export function recordedStudyLimitations(id, metadata) {
       restrictToKnownMetrics: hasRecordedMetrics,
       metricDefinitions: Object.fromEntries((hasRecordedMetrics ? recordedMetrics : []).map((/** @type {any} */ metric) =>
         [metric.name, metric.dependsOn ? { dependsOn: metric.dependsOn } : {}])),
-      limitations: metadata?.limitations ?? [],
+      limitations: hasRecordedLimitations ? metadata.limitations : [],
     },
     source: hasRecordedMetrics ? "run manifest" : "run manifest; metric dependency metadata unavailable",
-    notice: hasRecordedMetrics ? null : "This run has no recorded metric dependency metadata; only directly declared limitations can be reported.",
+    notice: [
+      !hasRecordedMetrics && "This run has no recorded metric dependency metadata; only directly declared limitations can be reported.",
+      !hasRecordedLimitations && "This run's limitation declarations are unavailable in the recorded metadata.",
+    ].filter(Boolean).join(" ") || null,
   };
 }
 
