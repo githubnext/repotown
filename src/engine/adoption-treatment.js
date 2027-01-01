@@ -5,6 +5,12 @@ import { canonical, oneOf } from "./util.js";
 
 export const protocol = "agent-adoption-verification/v1";
 export const horizonProtocol = "agent-adoption-verification/horizon-exploratory-v1";
+export const mechanismProtocol = "agent-adoption-verification/mechanisms-v1";
+export const testingModes = ["natural", "scheduled", "failure", "matched"];
+export function observationProtocol(treatment) {
+  if (treatment.testingMode || treatment.drain) return mechanismProtocol;
+  return treatment.panel === "matched" && treatment.horizonDays === 7 ? horizonProtocol : protocol;
+}
 export const arms = "ABCDEFGH";
 export const delegationPolicies = ["manual", "delegator", "supervisor", "parallel-delegation", "hybrid"];
 export const options = {
@@ -14,7 +20,7 @@ export const options = {
   implementation: ["native", "matched"], defects: ["native", "matched"],
   strategy: ["traditional-ci", "ai-generated"],
   policy: ["guarded", "open"],
-  horizon: ["four-day", "seven-day-exploratory"],
+  horizon: ["four-day", "seven-day-exploratory", "seven-day-drain"],
 };
 
 export function resolveTreatment(config) {
@@ -41,7 +47,22 @@ export function resolveTreatment(config) {
     throw new Error("Review-ready replay supports only A/C/E/G without upstream interventions");
   if (horizon !== "four-day" && panel !== "matched")
     throw new Error("Exploratory horizon supports only matched intake");
+  const { testingMode } = config;
+  if (testingMode !== undefined) {
+    oneOf(testingMode, testingModes, "testingMode");
+    if (panel !== "matched" || strategy !== "ai-generated" && testingMode !== "natural")
+      throw new Error("Testing interventions require matched intake and AI generation");
+  }
+  for (const key of ["independentSpecifications", "noPreparation", "noInterruption"]) {
+    if (config[key] !== undefined && (typeof config[key] !== "boolean" ||
+        testingMode !== (key === "independentSpecifications" ? "matched" : "natural")))
+      throw new Error(`Invalid mechanism control: ${key}`);
+  }
   return {
+    ...(config.independentSpecifications && { independentSpecifications: true }),
+    ...(config.noPreparation && { noPreparation: true }),
+    ...(config.noInterruption && { noInterruption: true }),
+    ...(testingMode && { testingMode }), ...(horizon === "seven-day-drain" && { drain: true }),
     arm: arms[mask], panel, available, policy, delegation, adopters: available && delegation !== "manual" ? 4 : 0,
     developerModel: true, interactionStrategy: delegation, implementation, defects,
     reviewEffort, minutes: verificationMinutes, reviewers, staffing, strategy, runnerSlots: 2,

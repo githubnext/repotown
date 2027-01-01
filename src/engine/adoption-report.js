@@ -1,8 +1,8 @@
-import { protocol, horizonProtocol, resolveTreatment, validateDesign } from "./adoption-treatment.js";
+import { observationProtocol, resolveTreatment, validateDesign } from "./adoption-treatment.js";
 import { availableSeconds, DAY, HOUR, WORK_START } from "./playbooks/calendar.js";
 import { fingerprint, reviewPanel, reviewReadiness } from "./convergence-workload.js";
 import { canonical } from "./util.js";
-import { reinspectionHours, reviewExposure } from "./adoption-exposure.js";
+import { exerciseAdoption, inactiveAdoption, reinspectionHours, reviewExposure } from "./adoption-exposure.js";
 import { reviewRequestKey } from "./playbooks/review-ledger.js";
 import { adoptionFactorial } from "./adoption-factorial.js";
 import { pairedDifference } from "./paired-difference.js";
@@ -14,23 +14,19 @@ const fraction = (n, d) => d ? n / d : null;
 function audit({ arm, seed, config, state }) {
   const row = JSON.parse(state.evidence);
   const { resolved: t, effective: e, exercised: x, values: v, attempts, organization } = row;
-  if (row.protocol !== (t.panel === "matched" && t.horizonDays === 7 ? horizonProtocol : protocol) ||
+  if (row.protocol !== observationProtocol(t) ||
       row.seed !== seed || row.arm !== arm || t.arm !== arm ||
       !same(config, row.requested) || !same(t, resolveTreatment(config)) ||
       row.workloadDigest !== fingerprint(row.demand) || row.populationDigest !== fingerprint(row.population) ||
       !same(t.workTransition, e.movement) || e.reviewEffort !== t.reviewEffort || e.verificationMinutes !== t.minutes ||
       Object.entries(state).some(([key, value]) => key !== "evidence" && value !== (v[key] ?? -1)))
     throw new Error(`Unmatched adoption receipt: ${arm}/${seed}`);
-  const inspecting = new Set();
   const requests = new Map(t.panel === "review-ready"
     ? row.demand.map(r => [reviewRequestKey(r.id, 0, r.revision), r.repository])
     : row.revisions.map(r => [r.key, r.repo]));
-  let agents = 0;
   for (const a of attempts) {
     const q = a.quotation;
     const agent = row.agentRequests.includes(a.requestKey);
-    if (agent) agents++;
-    if (a.inspectionSeconds > 0) inspecting.add(a.actorId);
     const fixed = t.reviewEffort === "fixed" || agent && ["legacy", "verification"].includes(t.reviewEffort);
     if (!requests.has(a.requestKey) || requests.get(a.requestKey) !== a.repositoryId ||
         a.requestKey !== reviewRequestKey(a.pull, a.revision, a.head, a.episode) ||
@@ -44,15 +40,16 @@ function audit({ arm, seed, config, state }) {
       throw new Error("Invalid realized review quotation or service");
   }
   const service = reviewExposure(attempts, organization, v.readyObligations);
-  if (agents !== x.agentAttempts || attempts.length - agents !== x.manualAttempts ||
-      !same([...inspecting], x.inspectingReviewers) || Object.entries(service).some(([key, value]) => v[key] !== value) ||
+  const exercised = exerciseAdoption(row);
+  if (exercised.agentAttempts !== x.agentAttempts || exercised.manualAttempts !== x.manualAttempts ||
+      !same(exercised.inspectingReviewers, x.inspectingReviewers) || Object.entries(service).some(([key, value]) => v[key] !== value) ||
       organization.residualSeconds !== 0 ||
       organization.scheduledSeconds !== organization.occupiedSeconds + organization.idleSeconds + organization.blockedSeconds)
     throw new Error("Unreconciled adoption service");
   if (t.panel === "review-ready") {
     const panel = reviewPanel(seed, "D");
     if (!same(row.demand, panel.rows) || !same(row.inputs.calendar, panel.calendar) || row.inputs.cutoff !== panel.cutoff ||
-        agents || !same(e.reviewerIds, ["eli", "fay", "gus", "hal"].slice(0, t.reviewers)) ||
+        x.agentAttempts || !same(e.reviewerIds, ["eli", "fay", "gus", "hal"].slice(0, t.reviewers)) ||
         v.readyObligations !== panel.rows.length || v.qualifiedReviewerHours !== t.reviewers * 6)
       throw new Error("Unmatched review-ready inputs");
     return row;
@@ -89,10 +86,10 @@ function audit({ arm, seed, config, state }) {
       v.reinspectionHours !== reinspectionHours(attempts) ||
       v.accountingResidualHours || v.obligationResidual || !close(v.scheduledHours, v.occupiedHours + v.idleHours + v.blockedHours) ||
       Object.entries(readiness).some(([key, value]) => v[key] !== value) ||
-      x.delegations !== v.delegations || tasks.claims.filter(a => a.action === "delegate").length !== x.delegations ||
-      x.generatedCandidates !== v.generatedCandidates ||
-      x.matchedClaims !== v.matchedImplementationClaims || x.matchedDefects !== v.matchedDefectExposures ||
-      !t.adopters && (agents || v.delegations || v.agentSubmissions) ||
+      x.delegations !== exercised.delegations || tasks.claims.filter(a => a.action === "delegate").length !== x.delegations ||
+      x.generatedCandidates !== exercised.generatedCandidates ||
+      x.matchedClaims !== exercised.matchedClaims || x.matchedDefects !== exercised.matchedDefects ||
+      !t.adopters && (x.agentAttempts || v.delegations || v.agentSubmissions) ||
       tasks.claims.length !== v.implementationClaims || tasks.assessments.length !== v.initialDefectExposures ||
       tasks.claims.filter(a => a.matched).length !== x.matchedClaims ||
       tasks.assessments.filter(a => a.matched).length !== x.matchedDefects ||
@@ -197,11 +194,8 @@ export function adoptionReport(trials, seeds, armNames, selected = null, options
         const { interactionStrategy, calendar, ...attributes } = profile;
         match(`person:${id}`, attributes);
       }
-      const x = r.exercised;
-      if (!r.attempts.length || r.resolved.adopters && (!x.delegations || !x.agentAttempts) ||
-          r.resolved.reviewers === 4 && !x.inspectingReviewers.some(id => ["gus", "hal"].includes(id)))
-        inactive.push({ seed, arm: r.arm });
-      (exposure[r.arm] ??= []).push({ seed, ...x, workloadDigest: r.workloadDigest, populationDigest: r.populationDigest });
+      if (inactiveAdoption(r)) inactive.push({ seed, arm: r.arm });
+      (exposure[r.arm] ??= []).push({ seed, ...r.exercised, workloadDigest: r.workloadDigest, populationDigest: r.populationDigest });
     }
   }
   const base = { protocol: rows[0].protocol, panel, treatments: Object.fromEntries(rows.map(r => [r.arm, r.resolved])), exposure, inactive };
@@ -209,7 +203,7 @@ export function adoptionReport(trials, seeds, armNames, selected = null, options
     headline: "Single cell or inactive treatment. Inspect exposure; no factorial claim." };
   if (options.analysis === "phase-2g" && (
     [...armNames].sort().join("") !== "ABCDEFGH" ||
-    rows.some(({ resolved: t }) => t.panel !== "matched" || t.horizonDays !== 4 || t.policy !== "guarded" ||
+    rows.some(({ resolved: t }) => t.panel !== "matched" || t.horizonDays !== 4 || t.testingMode || t.policy !== "guarded" ||
       t.implementation !== "native" || t.defects !== "native" || t.staffing !== "review-only" ||
       t.strategy !== "traditional-ci" || t.minutes !== 15 || t.workTransition.mode !== "remote" ||
       t.reviewEffort !== ("CDGH".includes(t.arm) ? "fixed" : "baseline"))

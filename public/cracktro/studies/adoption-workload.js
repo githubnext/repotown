@@ -5,12 +5,14 @@ const tuple = ({ id, work }) => [id, work.assigneeId, work.domain, work.priority
 const implementation = action => action === "code" || action === "delegate";
 
 export function prepareWorkload(seed, scenario, treatment) {
-  const { panel, horizonDays, workloadSeed = seed } = treatment;
+  const { panel, horizonDays, workloadSeed = seed, drain = false } = treatment;
   if (!["matched", "endogenous"].includes(panel) || ![4, 7].includes(horizonDays) ||
       horizonDays === 7 && panel !== "matched" ||
+      typeof drain !== "boolean" || drain && horizonDays !== 7 ||
       ![treatment.implementation, treatment.defects].every(mode => ["native", "matched"].includes(mode)))
     throw new Error("Invalid adoption workload treatment");
-  const intake = Array.from({ length: horizonDays }, (_, day) => arrivals(workloadSeed, day, 1));
+  const intake = Array.from({ length: horizonDays }, (_, day) =>
+    drain && day >= 4 ? [] : arrivals(workloadSeed, day, 1));
   const demand = intake.map(day => day.map(tuple));
   if (canonical(scenario.data.issues.map(tuple)) !== canonical(demand[0]))
     throw new Error("Unmatched initial adoption tasks");
@@ -18,6 +20,7 @@ export function prepareWorkload(seed, scenario, treatment) {
   const active = new Map(), submitted = new Set(), started = new Set();
   let nextDay = 0, extraTasks = 0, cancelledImplementations = 0, abandoned = 0;
   let concurrentImplementations = 0, concurrentAuthorTasks = 0;
+  let dayFour;
 
   function attach(world) {
     world.playbooks.observeImplementationStudy({
@@ -70,6 +73,31 @@ export function prepareWorkload(seed, scenario, treatment) {
     }
     advanceTrust(town, world, seed, treatment, day, undefined, { addDemand: false });
     nextDay++;
+    // Capture before the next dispatch, which can have the same timestamp.
+    if (treatment.testingMode && nextDay === 4 && horizonDays === 7) {
+      const { reviewLedger: ledger } = world.playbooks.snapshot();
+      dayFour = {
+        arrived: ledger.obligations.length,
+        open: ledger.obligations.filter(s => s.status === "open").map(s => s.id),
+        waitingSeconds: ledger.requests.reduce((n, r) => n + r.waitingSeconds, 0),
+      };
+    }
+  }
+
+  function queueObservation(ledger, intervals) {
+    const runs = intervals.filter(r => r.category === "inspection");
+    const inspected = new Set(runs.map(r => canonical([r.repositoryId, r.requestKey, r.actorId])));
+    const carry = new Set(dayFour?.open);
+    return {
+      inspectionRuns: runs.length, inspectedPairs: inspected.size,
+      eligibleRevisions: ledger.requests.filter(r => r.lifecycle.firstEligibleCandidateAt != null).length,
+      offeredRevisions: ledger.requests.filter(r => r.lifecycle.firstOfferAt != null).length,
+      onShiftBlockerSeconds: ledger.onShiftBlockerSeconds,
+      ...(dayFour && { dayFour: {
+        arrived: dayFour.arrived, open: carry.size, waitingSeconds: dayFour.waitingSeconds,
+        carryOutcomes: ledger.obligations.filter(s => carry.has(s.id)).map(s => s.status),
+      } }),
+    };
   }
 
   function observe(world) {
@@ -93,5 +121,5 @@ export function prepareWorkload(seed, scenario, treatment) {
       initialDefects,
     };
   }
-  return { demand, advance, observe, receipts };
+  return { demand, advance, observe, receipts, queueObservation };
 }

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { screen } from "../../scripts/empirical/inference.mjs";
 import design from "../../spec/empirical/fixtures/agent-adoption-morris-screen-v1.json" with { type: "json" };
 import { adoptionSeries } from "../engine/adoption-factorial.js";
+import { interventionExposure } from "../engine/adoption-exposure.js";
 import { adoptionReport } from "../engine/adoption-report.js";
 import { mean } from "../engine/experiment-statistics.js";
 
@@ -21,18 +22,19 @@ function auditPoint({ index, point, screenStreamSeed, record }) {
   let censoredDefects = 0;
   const rows = trials.map(({ arm, seed, state }) => {
     // Read nullable ratios from the audited receipt, not the numeric transport sentinel.
-    const { values, resolved } = JSON.parse(state.evidence);
-    if (resolved.staffing === "cross-trained" || (resolved.staffing === "shared" && resolved.reviewers === 4)) {
-      const measurement = resolved.staffing === "cross-trained" ? "authorInspectionHours" : "extraPeerRepairHours";
-      const hours = values[measurement];
+    const row = JSON.parse(state.evidence);
+    const { values } = row;
+    const { staffing, implementation, defects, strategy } = interventionExposure(row);
+    if (staffing.assignment === "cross-trained" || (staffing.assignment === "shared" && staffing.availability)) {
+      const { executionMetric: measurement, execution: hours } = staffing;
       staffingService.push({ arm, seed, measurement, hours,
         status: !Number.isFinite(hours) ? "missing" : hours > 0 ? "exercised" : "inactive" });
     }
     const absent = outcomes.filter(k => values[k] === null);
     if (absent.length) missing.push({ arm, seed, outcomes: absent });
-    const required = ["implementationClaims", "initialDefectExposures"];
-    if (point.strategy === "ai-generated") required.push("generatedCandidates");
-    const absentExposure = required.filter(k => !(values[k] > 0));
+    const required = [implementation, defects];
+    if (point.strategy === "ai-generated") required.push(strategy);
+    const absentExposure = required.filter(stage => !(stage.execution > 0)).map(stage => stage.executionMetric);
     if (absentExposure.length) unexposed.push({ arm, seed, measurements: absentExposure });
     censoredDefects += values.censoredDefects;
     return { arm, seed, values: byKey(outcomes, k => values[k]) };

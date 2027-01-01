@@ -23,8 +23,9 @@ points by run ID. Each point is a normal `agent-adoption-verification` variant.
   and implementation demand matching on identical offered tasks. Contrast
   each switch at both settings of the other. Matching draws on common tasks
   does not equate completed work, repairs, or reviews. Separately examine
-  testing under matched generation opportunities, not by restricting the
-  natural sample to adopters.
+  shared vs independent specifications under matched generation opportunities,
+  not by restricting the natural sample to adopters. Switch off preparation
+  and interruption penalties one at a time on the native background.
 * **adoption-organization/v1**: change natural testing availability,
   scheduling or failure triggers; compare 15 vs 30 minutes, incremental
   vs reallocated reviewers, sustained intake to day seven and stopping
