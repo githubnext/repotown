@@ -55,6 +55,12 @@ function audit({ arm, seed, config, state }) {
     return row;
   }
   const { staff, economics, quality, inputs, tasks } = row;
+  for (const key of ["noPreparation", "noInterruption"]) {
+    if (!t[key]) continue;
+    const count = row.reviewBypasses?.[key] ?? 0;
+    if (!row.reviewBypasses || !Number.isSafeInteger(count) || count < 0)
+      throw new Error(`Missing review intervention exposure: ${arm}/${seed}`);
+  }
   const funnel = row.testingFunnel;
   if (t.testingMode && (funnel?.mode !== t.testingMode || funnel.generated !== v.generatedCandidates ||
       funnel.independentSpecifications !== e.independentSpecifications || e.independentSpecifications !== Boolean(t.independentSpecifications) ||

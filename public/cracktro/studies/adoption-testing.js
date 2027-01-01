@@ -1,6 +1,6 @@
 // Record at the pipeline and execution boundaries. A seeded AI suite is not a
 // generated candidate, and a check may fail before its selected assets run.
-export function prepareTesting(seed, scenario, { testingMode, horizonDays }, demand) {
+export function prepareTesting(seed, scenario, { testingMode, horizonDays }, demand = []) {
   const targeted = testingMode === "matched-regions";
   const mode = targeted ? "matched" : testingMode;
   const componentIds = targeted ? [...new Set(demand.flat().flatMap(task => task.slice(4)))] : undefined;

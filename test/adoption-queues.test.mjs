@@ -24,6 +24,8 @@ test("offered approval seats include unassigned work without imputing its durati
   assert.equal(q.netSeatsCleared, null);
   const noSetup = trial(1, "four-day", { noPreparation: true });
   assert.deepEqual(noSetup.demand, row.demand);
+  assert.ok(noSetup.reviewBypasses.noPreparation > 0);
+  assert.equal(row.reviewBypasses, undefined);
   const probe = queueMetrics(noSetup);
   assert.ok(probe.reviewPreparationHours < q.reviewPreparationHours && probe.reviewPreparationHours > 0);
   assert.throws(() => queueMetrics({ ...row, verificationDemand: null }), /Missing native/);

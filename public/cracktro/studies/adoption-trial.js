@@ -61,6 +61,7 @@ function prepare(seed, scenario, treatment, diagnostics = {}) {
         inputs, population, demand: workload.demand, tasks: workload.receipts, revisions, staff, quality, economics,
         effective: { ...effective, movement: movement.policy, agentDomains: config.aiTrust.domains, assumptions },
         attempts, organization, agentRequests,
+        ...((treatment.noPreparation || treatment.noInterruption) && { reviewBypasses: service.exposure }),
         ...(testing && { testingFunnel: testing.observe(world) }),
         ...(service.verificationDemand && { verificationDemand: testing ? {
           ...service.verificationDemand, ...workload.queueObservation(reviewLedger, service.intervals),

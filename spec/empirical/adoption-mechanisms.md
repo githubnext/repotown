@@ -62,3 +62,63 @@ regions but no use of defect truth. It changes selection into checks too;
 it is not a feasible targeting forecast. Keep the three additional edges
 separate from the originally declared rankings. Compare shared and independent
 specifications under broad targeting and each against its `core-1` control.
+
+## Reproduction
+
+Use a fresh Studies store, Node 26.15.1 and the checked-out source build.
+The [machine-readable publication](fixtures/agent-adoption-mechanisms-v1.json)
+contains observations reduced from runs, **not** editable checkpoints.
+These are normal Studies commands, not another execution service.
+
+```sh
+npm ci
+npm run build
+./repotown doctor
+./repotown studies list
+./repotown studies describe agent-adoption-verification --json
+./repotown studies schema agent-adoption-verification --json
+mkdir -p .repotown/reproduction
+./repotown studies adoption-panels --json --out .repotown/reproduction/design.json
+node -e 'for (const [name, spec] of Object.entries(require("./.repotown/reproduction/design.json").specs)) require("node:fs").writeFileSync(`.repotown/reproduction/${name}.study.json`, JSON.stringify(spec))'
+for spec in .repotown/reproduction/*.study.json; do
+  ./repotown studies estimate "$spec" &&
+  ./repotown studies run "$spec" --jobs 1 --budget-seconds 900 --max-inference-calls 0 \
+    --idempotency-key "$(basename "$spec" .study.json)" || break
+done
+./repotown studies runs
+```
+
+Use `./repotown studies status ID`, `./repotown studies resume ID --jobs 1`
+and `./repotown studies verify ID --jobs 1` per point. Resume from the
+existing checkpoints, increasing the cumulative time budget if necessary.
+Use all 54 **distinct completed run IDs** in a comma-separated `IDS`:
+
+```sh
+./repotown studies adoption-panels --runs "$IDS" --json --out .repotown/reproduction/report.json
+```
+
+Compare `runs[point].trialDigest` (SHA-256 of ordered trial digests), not
+timestamps, revision labels or run IDs. The worker digest alone does not
+identify imported modules. Use the recorded source revisions and compare
+trial content; qualification is not a signature. `levels` are complete-seed
+means, including mean within-seed ratios; `observed` counts non-null seeds
+when a mean is withheld. `anchor` and `intervals` use deterministic
+1,000-draw paired pointwise intervals, not simultaneous or model-error
+intervals. `commonTasks` matches only unique targets present in both arms
+of each switch and is descriptive because starting or finishing is selected.
+`sensitivity` reports the absolute value of each within-seed mean contrast
+change averaged over supported edges. A zero is ranked; a missing factor
+has no rank. `availability` separately retains the Morris step units.
+
+Use `./repotown studies diagnose ID --json`, MCP `study_diagnose` with
+`runId`, or server-backed Clover `/studies diagnose ID`. The per-run
+`interventionExposure` counts **cells** with positive, zero or unknown
+stage measurements; not every stage has the same unit or denominator.
+Assignment is the requested intervention, availability the resolved access,
+eligibility a qualifying opportunity, selection an actor or policy decision,
+execution actual service and delivered effect an observed proximal output,
+not a causal effect. In the AI funnel the generation mechanism executes at
+candidate creation; downstream **test asset execution** is a separate stage.
+`parameterLiterature` is contextual; the 15 `parameterEvidenceGaps` remain.
+Read [primary evidence and identification limits](adoption-literature.md#coding-agent-adoption)
+before interpreting a numeric switch. Fitting is deferred to Phase 2G.3.
