@@ -108,3 +108,15 @@ intact original run directory; never edit, relabel or splice records.
 This reads verified trials in design order, not cached summaries. Incomplete
 coverage yields missing point indices, **not** provisional rankings. See
 [sensitivity analysis](adoption-sensitivity.md) for estimands and exclusions.
+
+On a server-backed adoption run, `./repotown studies diagnose RUN_ID --json`,
+MCP `study_diagnose`, Clover `/studies diagnose RUN_ID` and **Inspect
+evidence** share a read-only receipt. `morris.incompletePoints` and
+`morris.operation` distinguish a live point (inspect status) from an
+interrupted one (resume the same index). The remaining-time estimate
+uses completed points in this store only and excludes replay. An empty
+store has no measured rate. Once all points are present, `morris.sensitivity`
+lists supported balanced effects with trajectory counts and rank diagnostics;
+the full analysis command retains unsupported transitions and exploratory
+contrasts. Neither operation automatically verifies replay. Browser-local
+snapshots cannot read a server's run store and are not authenticated.

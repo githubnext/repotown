@@ -161,6 +161,7 @@ export async function adoptionMorris(store, context, { point = undefined, signal
   const inspect = async () => {
     const found = persistedPoints(store, points, amendment);
     const rows = [];
+    const panels = [];
     let next = null, pending = null;
     for (const item of points) {
       const manifest = found.get(item.spec.id);
@@ -173,7 +174,8 @@ export async function adoptionMorris(store, context, { point = undefined, signal
         check(next.index === point, `recover point ${next.index} first.`);
         pending = inspected;
       }
-      rows.push(records ? { ...item, record } : progress(item, record));
+      rows.push(progress(item, record));
+      if (records) panels.push({ ...item, record });
     }
     if (pending) {
       const { options, resolved, record } = pending;
@@ -195,14 +197,40 @@ export async function adoptionMorris(store, context, { point = undefined, signal
       rows[next.index] = progress(next, checked.record);
       if (checked.record.state.status === "completed") next = points[next.index + 1] ?? null;
     }
-    if (records) return rows;
     const completedCells = rows.reduce((n, row) => n + row.completedCells, 0);
     return { ...contract, nodeVersion: process.version, plannedPoints: points.length,
       completedPoints: rows.filter(row => row.status === "completed").length,
       plannedCells: replication.plannedCells, completedCells, remainingCells: replication.plannedCells - completedCells,
-      nextPoint: next?.index ?? null, points: rows };
+      nextPoint: next?.index ?? null, points: rows, ...(records && { panels }) };
   };
   if (point === undefined) return inspect();
   check(Number.isInteger(point) && points[point] && !records, "specify one point index from 0 through 31.");
   return withFileLock(join(store.runsRoot, "_locks", `${amendment.id}.lock`), inspect, { timeoutMs: 100 });
+}
+
+export async function diagnoseMorris(store, context) {
+  const { points, panels, ...summary } = await adoptionMorris(store, context, { records: true });
+  const remaining = points.filter(row => row.status !== "completed");
+  const active = remaining[0];
+  const completed = points.filter(row => row.status === "completed");
+  const elapsed = completed.reduce((ms, p) => ms + p.elapsedMs, 0);
+  const cells = completed.reduce((n, p) => n + p.completedCells, 0);
+  const recovery = {
+    ...summary, next: active ?? null, incompletePoints: remaining.map(p => p.index),
+    estimatedExecutionSeconds: !active ? 0 : !cells ? null : Math.ceil(elapsed * summary.remainingCells / (1000 * cells)),
+    estimateBasis: "Mean completed point seconds per cell, excluding replay, startup and analysis.",
+    operation: !active ? "./repotown studies adoption-morris --analysis --json"
+      : active.status === "running" ? `./repotown studies status ${active.runId} --json`
+        : `./repotown studies adoption-morris --point ${active.index} --json`,
+  };
+  if (active) return recovery;
+  const { adoptionSensitivity } = await import("./adoption-sensitivity.mjs");
+  const analysis = adoptionSensitivity(panels);
+  if (analysis.status !== "exploratory") throw validationStudyError("Incomplete Morris coverage.");
+  const sensitivity = Object.fromEntries(Object.entries(analysis.balanced).map(([metric, { ranking, statistics }]) =>
+    [metric, ranking.map(factor => {
+      const { muStar, n, leaveOneOutRanks } = statistics[factor];
+      return { factor, muStar, validTrajectories: n, leaveOneOutRanks };
+    })]));
+  return { ...recovery, interpretation: analysis.interpretation, sensitivity };
 }

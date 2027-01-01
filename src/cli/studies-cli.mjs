@@ -947,7 +947,7 @@ export const studiesCommand = {
         const report = await withCliErrors(async () => {
           if (!values.analysis) return service.adoptionMorris({ point, signal });
           const { adoptionSensitivity } = await import("../studies/adoption-sensitivity.mjs");
-          return adoptionSensitivity(await service.adoptionMorris({ records: true }));
+          return adoptionSensitivity((await service.adoptionMorris({ records: true })).panels);
         });
         await emitOutput(report, { values, stdout, formatText: r => values.analysis ? JSON.stringify(r, null, 2) :
           `${r.completedPoints}/${r.plannedPoints} points; ${r.completedCells}/${r.plannedCells} cells. ` +

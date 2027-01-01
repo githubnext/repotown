@@ -516,7 +516,9 @@ export function createStudiesBackend({
       ? { ...catalogEntry, measurementVersion: manifest.protocol?.measurementVersion ?? 1 }
       : catalogEntry;
     const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
-    const recordedLimitations = recordedStudyLimitations(entry.id, manifest.studyMetadata);
+    const recordedLimitations = recordedStudyLimitations(templateId, {
+      ...manifest.studyMetadata, measurementVersion: manifest.protocol?.measurementVersion,
+    });
     const study = {
       entry: studyEntryForDesign(entry, manifest.design.arms),
       limitationEntry: recordedLimitations.entry,

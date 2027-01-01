@@ -1980,9 +1980,9 @@ export function createStudiesService(config = {}) {
       .filter(row => row.calibration === "unknown").map(row => row.identity);
     evidenceRefs.push({ source: "spec/agent-adoption-mechanisms.json#parameterEvidence" });
     try {
-      const { adoptionMorris } = await import("./adoption-morris.mjs");
-      const { points, ...morris } = await adoptionMorris(store, baseContext);
-      return { ...diagnosis, parameterEvidenceGaps, morris: { ...morris, next: points[morris.nextPoint] ?? null } };
+      const { diagnoseMorris } = await import("./adoption-morris.mjs");
+      const morris = await diagnoseMorris(store, baseContext);
+      return { ...diagnosis, parameterEvidenceGaps, morris };
     } catch (error) {
       if (!(error instanceof StudyError)) throw error;
       return { ...diagnosis, parameterEvidenceGaps, morris: { status: "unavailable", reason: error.message },

@@ -105,7 +105,9 @@ export function studyDefinitionFingerprint(definition) {
 /** Reconstruct the original fingerprint strictly from recorded evidence, not today's catalog. */
 export function recordedStudyFingerprints({ templateId, studyId, protocol, design, studyMetadata, trialsPlan }) {
   const definitionSha256 = studyDefinitionFingerprint({
-    templateId, studyId, ...protocol, ...design,
+    templateId, studyId, question: protocol.question, measurementVersion: protocol.measurementVersion,
+    workTransitions: protocol.workTransitions, gameplay: protocol.gameplay,
+    model: design.model, steps: design.steps, batchSteps: design.batchSteps, seeds: design.seeds, arms: design.arms,
     interpretation: studyMetadata?.interpretation ?? null,
     metrics: studyMetadata?.metricsMeta ?? [],
     metricDependencyGraphVersion: studyMetadata?.metricDependencyGraphVersion,
@@ -121,9 +123,9 @@ function seedPlanFingerprint(trialsPlan) {
     ({ trialIndex, trialId, arm, seed, steps, configSha256: sha256Hex(config) })));
 }
 
-export function studyImplementationFingerprint(workerFilePath, recipeFilePath, repoRoot) {
-  const workerSha256 = sha256File(workerFilePath);
-  const recipeSha256 = sha256File(recipeFilePath);
+export function studyImplementationFingerprint(workerFilePath, recipeFilePath, repoRoot, design = undefined) {
+  const workerSha256 = sha256File(workerFilePath) ?? (design && sha256Hex(design.model));
+  const recipeSha256 = sha256File(recipeFilePath) ?? (design && sha256Hex(design));
   const simRuntimeSha256 = sha256File(join(repoRoot, "public/cracktro/sim.js"));
   const implementationDigest = sha256Hex({ workerSha256, recipeSha256, simRuntimeSha256 });
   return { workerSha256, recipeSha256, simRuntimeSha256, implementationDigest };
@@ -177,10 +179,8 @@ export function buildProvenanceManifest({
   options = {},
 }) {
   const commit = readGitCommit(repoRoot);
-  const workerSha256 = sha256File(workerFilePath) ?? sha256Hex(design.model);
-  const recipeSha256 = sha256File(recipeFilePath) ?? sha256Hex(design);
+  const implementation = studyImplementationFingerprint(workerFilePath, recipeFilePath, repoRoot, design);
   const oddSha256 = sha256File(oddFilePath);
-  const simRuntimeSha256 = sha256File(join(repoRoot, "public/cracktro/sim.js"));
 
   const definitionSha256 = studyDefinitionFingerprint({
     templateId: studyDef.template,
@@ -204,12 +204,7 @@ export function buildProvenanceManifest({
 
   const seedManifestSha256 = seedPlanFingerprint(trialsPlan);
 
-  const implementationDigest = sha256Hex({
-    workerSha256,
-    recipeSha256,
-    simRuntimeSha256,
-  });
-  const implementationRevision = `RepoTown ${commit ?? "uncommitted"} · ${process.version} · sha256:${implementationDigest}`;
+  const implementationRevision = `RepoTown ${commit ?? "uncommitted"} · ${process.version} · sha256:${implementation.implementationDigest}`;
   const privacy = classifyStudyPrivacy({ spec, options });
 
   return {
@@ -251,11 +246,8 @@ export function buildProvenanceManifest({
     fingerprints: {
       definitionSha256,
       seedManifestSha256,
-      workerSha256,
-      recipeSha256,
+      ...implementation,
       oddSha256,
-      simRuntimeSha256,
-      implementationDigest,
       implementationRevision,
       gitCommit: commit,
     },
@@ -423,7 +415,9 @@ export function createSanitizedBundle({ manifest, state, resultsSummary, trials,
       sha256: a.sha256,
     })),
     reproduction: {
-      cli: `repotown studies run ${manifest.templateId} --seeds ${manifest.design.seeds.join(",")} --steps ${manifest.design.steps} --json`,
+      cli: manifest.executionContract?.amendment === "adoption-morris-v2"
+        ? `./repotown studies adoption-morris --point ${manifest.executionContract.index} --json`
+        : `repotown studies run ${manifest.templateId} --seeds ${manifest.design.seeds.join(",")} --steps ${manifest.design.steps} --json`,
     },
   };
 

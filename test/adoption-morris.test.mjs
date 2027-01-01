@@ -61,7 +61,7 @@ test("a budget cut and dead process resume one run in plan order without replayi
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
   await assert.rejects(service.adoptionMorris({ point: 0 }), /Wall-clock budget/);
   t.mock.timers.reset();
-  const [{ record }] = await service.adoptionMorris({ records: true });
+  const [{ record }] = (await service.adoptionMorris({ records: true })).panels;
   assert.equal(record.state.status, "paused");
   assert.equal(record.checkpoints.size, 1);
   const id = record.manifest.runId;
@@ -77,6 +77,11 @@ test("a budget cut and dead process resume one run in plan order without replayi
   const recovered = await service.adoptionMorris({ point: 0, signal: stop.signal });
   assert.equal(recovered.points[0].runId, id);
   assert.equal(recovered.remainingCells, 1021);
+  const diagnostic = await service.diagnose(id);
+  assert.equal(diagnostic.morris.remainingCells, 1021);
+  assert.equal(diagnostic.morris.incompletePoints.length, 32);
+  assert.equal(diagnostic.morris.operation, "./repotown studies adoption-morris --point 0 --json");
+  assert.equal(diagnostic.morris.sensitivity, undefined);
   assert.deepEqual(attempts.map(a => a.trialIndex), [0, 1, 1, 2]);
   assert.deepEqual(await service.adoptionMorris(), recovered);
 });
@@ -94,7 +99,7 @@ test("failed cells keep their inputs, including after later successes, and merge
   assert.equal(first.completedCells, 1);
   stop = new AbortController();
   await service.adoptionMorris({ point: 0, signal: stop.signal });
-  const [{ record }] = await service.adoptionMorris({ records: true });
+  const [{ record }] = (await service.adoptionMorris({ records: true })).panels;
   assert.deepEqual(attempts[0], attempts[2]);
   assert.deepEqual(record.trials.map(t => t.seed), [950101, 950102]);
   assert.equal(record.manifest.runId, first.points[0].runId);
@@ -104,7 +109,7 @@ test("rejects drift, duplicates, missing cells and mismatched checkpoints even w
   const stop = new AbortController();
   const service = fixture(t, () => stop.abort());
   await service.adoptionMorris({ point: 0, signal: stop.signal });
-  const [{ record }] = await service.adoptionMorris({ records: true });
+  const [{ record }] = (await service.adoptionMorris({ records: true })).panels;
   const file = join(record.runDir, "manifest.json");
   for (const change of [
     m => { m.environment.nodeVersion = "v26.15.2"; },

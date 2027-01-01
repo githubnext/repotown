@@ -78,7 +78,12 @@ export function formatStudyDiagnostics(d) {
     `Failed checks: ${d.failedChecks.join(", ") || "none recorded"}`,
     `Evidence: ${d.evidenceRefs.map(ref => ref.source).join(", ") || "unavailable"}`,
     `Remaining: ${d.remainingWork.trials ?? "unknown"} trials · estimated seconds: ${d.remainingWork.estimatedSeconds ?? "unknown"}`,
-    ...(d.morris ? [`Morris: ${d.morris.status === "unavailable" ? "unavailable" : `${d.morris.completedCells}/${d.morris.plannedCells} cells; ${d.morris.remainingCells} remaining`}`] : []),
+    ...(d.morris ? d.morris.status === "unavailable" ? [`Morris unavailable: ${d.morris.reason}`] : [
+      `Morris: ${d.morris.completedCells}/${d.morris.plannedCells} cells; ${d.morris.remainingCells} remaining (${d.morris.estimatedExecutionSeconds ?? "unknown"} s estimated)`,
+      `Next operation: ${d.morris.operation}`,
+      ...(d.morris.sensitivity ? [d.morris.interpretation, ...Object.entries(d.morris.sensitivity).map(([name, effects]) =>
+        `${name}: ${effects.map(e => `${e.factor} ${e.muStar.toPrecision(3)} (n=${e.validTrajectories})`).join(", ") || "no supported steps"}`)] : []),
+    ] : []),
     ...(d.parameterEvidenceGaps ? [`Parameter evidence gaps: ${d.parameterEvidenceGaps.join(", ")}`] : []),
     `Read-only (0 trials, 0 external inference calls): ${d.safeNextOperations.join(" · ")}`,
   ].join("\n");

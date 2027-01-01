@@ -923,12 +923,8 @@ export function createStudiesMcpServer(options = {}) {
       case "study_diagnose": {
         const diag = await service.diagnose(String(args.runId ?? ""));
         if (!args.audience) return diag;
-        let explanation = null;
-        try {
-          explanation = await service.explain(String(args.runId ?? ""), {
-            audience: args.audience ?? "researcher",
-          });
-        } catch {}
+        const explanation = diag.progress?.completedTrials === 0 ? null :
+          await service.explain(String(args.runId ?? ""), { audience: args.audience });
         return { ...diag, explanation };
       }
 

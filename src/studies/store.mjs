@@ -206,7 +206,7 @@ export async function withAdoptionWorker(template, run) {
  *   trajectory?: boolean
  * }} trial
  * @param {{
- *   slot?: {worker: ReturnType<typeof openTrialWorker>, sim: any, uses: number},
+ *   slot?: {worker: ReturnType<typeof openTrialWorker> | null, sim: ReturnType<typeof import("../../public/cracktro/sim.js").default.create> | null, uses: number},
  *   signal?: AbortSignal,
  *   onProgress?: (step: number, totalSteps: number) => void
  * }} [opts]

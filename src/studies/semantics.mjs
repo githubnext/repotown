@@ -144,11 +144,11 @@ export function inferMetricRole(name, index, direction) {
  * Detect whether a study entry uses a sentinel (-1 or -10) for missing/censored values on `metric`.
  * @param {{ id: string }} entry
  * @param {string} metric
+ * @param {ReturnType<typeof baseMetricDefinition>} [def]
  * @returns {number | null}
  */
-export function detectSentinel(entry, metric) {
+export function detectSentinel(entry, metric, def = baseMetricDefinition(entry, metric)) {
   if (!entry?.id) return null;
-  const def = baseMetricDefinition(entry, metric);
   if (def.missingSentinel !== null) return def.missingSentinel;
   if (studyMetricValue(entry, -10, metric) === null && studyMetricValue(entry, -1, metric) !== null) return -10;
   if (studyMetricValue(entry, -1, metric) === null) return -1;
@@ -172,28 +172,12 @@ export function detectSentinel(entry, metric) {
  * @returns {MetricMetadata[]}
  */
 export function buildMetricsMetadata(entry, stateFields = {}) {
-  const declaredLimitations = Array.isArray(entry.limitations) ? entry.limitations : [];
-  const canonicalMetrics = new Set(entry.metrics ?? []);
   const dependencyGraphStatus = metricDependencyGraphStatus(entry);
-  for (const limitation of declaredLimitations) {
-    if (!Object.hasOwn(limitation ?? {}, "measurements")) continue;
-    if (!Array.isArray(limitation.measurements)) {
-      throw new TypeError(`Limitation "${limitation.id ?? "unknown"}" measurements must be an array.`);
-    }
-    const invalidMetrics = limitation.measurements.filter(
-      name => typeof name !== "string" || !canonicalMetrics.has(name),
-    );
-    if (invalidMetrics.length > 0) {
-      throw new TypeError(
-        `Limitation "${limitation.id ?? "unknown"}" references unknown metric(s): ${invalidMetrics.join(", ")}.`,
-      );
-    }
-  }
 
   const list = (entry.metrics ?? []).map((name, index) => {
     const baseDef = baseMetricDefinition(entry, name);
     const direction = toSemanticDirection(baseDef.direction);
-    const sentinel = detectSentinel(entry, name);
+    const sentinel = detectSentinel(entry, name, baseDef);
     const censoredWhenSentinel = sentinel !== null && CENSORED_TIME_METRICS.has(name);
     const spec = stateFields?.[name];
     const wireType = Array.isArray(spec) ? String(spec[1]) : "double";
@@ -230,8 +214,8 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       ...(baseDef.uncertainty && { uncertainty: baseDef.uncertainty }),
       ...(baseDef.comparisonCompatibility && { comparisonCompatibility: baseDef.comparisonCompatibility }),
       ...(Array.isArray(baseDef.dependsOn) && { dependsOn: baseDef.dependsOn }),
-      ...(baseDef.dependencies && { dependencies: structuredClone(baseDef.dependencies) }),
-      ...(baseDef.ratio && { ratio: structuredClone(baseDef.ratio) }),
+      ...(baseDef.dependencies && { dependencies: baseDef.dependencies }),
+      ...(baseDef.ratio && { ratio: baseDef.ratio }),
       wireType,
       description: baseDef.description ?? `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
       ...(limitations.length ? { limitations } : {}),
