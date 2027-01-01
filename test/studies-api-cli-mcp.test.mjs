@@ -1080,12 +1080,14 @@ test("participant evidence joins matching gameplay checkpoints without changing 
   const { spec } = await service.share(runId);
   assert.deepEqual(spec, { id: "going-viral-run", template: "going-viral", arms: ["Manual", "Early discovery"], steps: 2, seeds: [7] });
   const before = await service.results(runId);
+  assert.ok(before.limitations.some(limitation => limitation.id === "going-viral-synthetic-gameplay"));
   const projected = await service.compare(runId, "Early discovery", { metrics: ["score"] });
   assert.deepEqual(Object.keys(projected.comparisons[0].metrics), ["score"]);
   assert.equal(projected.scientificOutcome.primaryMetric, null);
   assert.deepEqual(projected.scientificOutcome.endpoints.map(e => e.primaryMetric), ["uptime", "featureVelocity"]);
   const explanation = await service.explain(runId, { audience: "player" });
   assert.equal(explanation.primaryMetric, null);
+  assert.ok(explanation.caveats.some(caveat => caveat.includes("human enjoyment")));
   assert.match(explanation.takeaways.join(" "), /uptime: .*percentage points.*velocity: .*features\/week/);
   const joined = await service.workshop({ runId, policy: "human", evidence: { cohort: "pilot" } });
   assert.ok("comparison" in joined);

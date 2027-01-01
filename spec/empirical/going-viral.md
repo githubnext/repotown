@@ -57,13 +57,13 @@ is recorded separately and only when supplied under the protocol below.
 
 The [Studies limitation contract](testing-study-propagation.md) attaches
 measurement caveats only to explicitly named measurements and their declared
-`dependsOn` relationships. The Going Viral Study currently declares no
-structured limitations or such dependencies, and the game contributions do
-not declare a versioned relationship from a Study limitation to a game or
-its outputs. The testing-model validation discrepancies concern a different
-simulation; sharing testing terminology does not establish applicability.
-An absent link means **unknown**, not that a game or measurement has no
-limitations.
+`dependsOn` relationships. The Going Viral Study declares a study-level
+synthetic-gameplay limitation, but no measurement dependencies, and the game
+contributions do not declare a versioned relationship from a Study limitation
+to a game or its outputs. The testing-model validation discrepancies concern a
+different simulation; sharing testing terminology does not establish
+applicability. An absent link means **unknown**, not that a game or measurement
+has no limitations.
 
 Consequently, Workshop reports, Clover summaries and the interactive page do
 not currently inherit structured Studies limitations. A safe migration needs

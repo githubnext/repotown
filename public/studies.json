@@ -843,6 +843,15 @@
       "basis": "spec/empirical/going-viral.md"
     },
     "interpretation": "Synthetic gameplay. Compare Manual vs Tests at the same team size (1, 2 or 4 developers) at week 16 and week 52. Report full-window uptime (zero without deployment) and working features per week separately. Both policies run main integration tests. A failure pauses the whole team's product work, not the deployed service. Inspect pre-launch time, outages, escapes, unfinished work and paid capacity. Missing grader observations are −1; score may be negative.",
+    "limitations": [
+      {
+        "id": "going-viral-synthetic-gameplay",
+        "classification": "assumed",
+        "quantity": "Gameplay outcomes and player enjoyment",
+        "basis": "Scenario rates, costs and scores are modeled assumptions; automated gameplay results do not establish human enjoyment or workplace outcomes.",
+        "applicability": { "population": "synthetic gameplay policies", "operatingRegime": "Going Viral", "intendedUse": "mechanical and educational evaluation" }
+      }
+    ],
     "metrics": ["uptime", "featureVelocity", "week16Uptime", "week16FeatureVelocity", "featureDemand", "productDemand", "features", "unfinishedFeatures", "deployments", "rawFeatures", "featureDeployments", "preDeploymentHours", "availableHours", "outageHours", "deployedUptime", "outages", "recoveries", "openOutages", "escapes", "manualCaught", "testsCaught", "reviewCaught", "manualTestHours", "testRunnerHours", "repairHours", "mainTestHours", "mainFailures", "mainRepairPRs", "mainBlocked", "mainBlockedHours", "mainDeveloperHours", "testCost", "automationCost", "staffHours", "runnerHours", "staffCost", "runnerCost", "vendorCost", "score", "product", "outstanding", "credits", "incidents", "gameAccepted", "firstDecisionWeeks", "decisionDensity", "diversity", "repetitionShare", "administrativeShare", "waitingWeeks", "firstChapterWeeks", "reachability", "peakPressure", "scarceWeeks", "accountingViolations", "warningCoverage", "warningLeadRatio", "recoveryOptions", "recoveryCost", "recoveryWeeks", "unfairFailures", "retainedAssets", "downstreamQueue", "maintenanceHours", "migrations", "sustainability", "cash", "profit", "financialSurvival", "investmentReturn", "savings", "capacityReleased", "paybackWeeks", "opportunityCost", "resourceEfficiency", "tailMargin", "exploitSignals", "responseHours", "withinShift"],
     "metricDefinitions": {
       "uptime": { "direction": "higher", "unit": "fraction", "label": "Deployed service uptime", "denominator": "All observed working hours including pre-deployment" },
