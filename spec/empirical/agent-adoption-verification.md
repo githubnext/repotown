@@ -469,6 +469,17 @@ not independent approval. Comprehension is a subset of supervision; unattended
 session time and queue residence are not occupied person-hours. Spare author
 hours are not transferred to reviewers by default.
 
+The catalog declares metric dependencies only where the reducer directly uses
+another catalog metric: `escapeProbability` divides `escapedDefects` by
+`introducedDefects`, and `costPerCleanMergeUsd` divides modeled cost by
+`cleanMerges`. A zero denominator is unavailable. The modeled-cost numerator
+is not itself a catalog metric. `cleanMerges` subtracts defective merges from
+managed merges; neither operand is a catalog metric. Assigned quotations,
+inspection time, waiting and verdicts are separately reduced from review
+records, not computed from one another. Shared events do not establish another
+metric dependency. This is not a claim that unlisted dependencies or empirical
+limitations are absent, and it does not change retained run metadata.
+
 `quality` separates first discoveries per active hour (including partial
 hours) from escaped defects per accepted change, per delivered issue and
 per introduction. The first two denominators can coincide. Interpret the
