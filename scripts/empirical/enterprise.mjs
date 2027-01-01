@@ -342,6 +342,7 @@ export async function calibrateCLI(args) {
     identity,
     fingerprints: usedProvenanceFingerprints(previous, identity),
     partitionFingerprints: usedWholePartitionFingerprints(previous),
+    integrity: previous.lineageIntegrity,
   } : null;
   const checkpoint = values.checkpoint;
   const saved = values.resume ? read(checkpoint) : null;

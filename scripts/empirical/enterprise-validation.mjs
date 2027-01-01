@@ -35,6 +35,30 @@ function partitionKey(source, rows, log, identity) {
 
 const overlap = (left, right) => [...left].filter(id => right.has(id));
 
+function lineageIntegrity(identity, fingerprints, partitionFingerprints) {
+  return { version: 1, records: fingerprints.length, partitions: partitionFingerprints.length,
+    fingerprint: digest({ identity, fingerprints: [...fingerprints].sort(),
+      partitionFingerprints: [...partitionFingerprints].sort() }) };
+}
+
+function validateLineageHistory(history) {
+  if (history?.identity !== EVENT_IDENTITY_PROTOCOL ||
+      [history.fingerprints, history.partitionFingerprints].some(values =>
+        !Array.isArray(values) || !values.length || values.some(value => !isFingerprint(value)) ||
+        new Set(values).size !== values.length))
+    throw new Error("The --used artifact lacks complete event identity provenance or whole-partition fingerprints");
+  const expected = lineageIntegrity(history.identity, history.fingerprints, history.partitionFingerprints);
+  if (!history.integrity || digest(history.integrity) !== digest(expected))
+    throw new Error("The --used artifact has missing or inconsistent lineage integrity; regenerate the full artifact");
+}
+
+function lineageHistory(plan) {
+  const history = { identity: plan.eventIdentity, fingerprints: plan.provenanceFingerprints,
+    partitionFingerprints: plan.partitionFingerprints, integrity: plan.lineageIntegrity };
+  validateLineageHistory(history);
+  return history;
+}
+
 export function partitions(data, used = [], usedProvenance = null) {
   const { calibration, holdouts = [], intervention } = data;
   if (data.version !== 1 || !calibration.length) throw new Error("Missing calibration observations");
@@ -42,9 +66,7 @@ export function partitions(data, used = [], usedProvenance = null) {
   const ids = new Set(used);
   const identity = data.design?.eventIdentity ?? null;
   if (identity !== null && identity !== EVENT_IDENTITY_PROTOCOL) throw new Error("Unsupported event identity protocol");
-  if (identity && used.length && (usedProvenance?.identity !== identity ||
-      !Array.isArray(usedProvenance.fingerprints) || usedProvenance.fingerprints.some(value => !isFingerprint(value))))
-    throw new Error("Event identity requires a compatible --used artifact with provenance");
+  if (identity && (used.length || usedProvenance !== null)) validateLineageHistory(usedProvenance);
   const previousProvenance = new Set(usedProvenance?.fingerprints ?? []);
   const calibrationProvenance = new Set();
   const allProvenance = new Set(previousProvenance);
@@ -154,7 +176,8 @@ export function partitions(data, used = [], usedProvenance = null) {
   }
   return freeze({ start, end, training, validation, intervention: retainedIntervention,
     ...(identity && { eventIdentity: identity, provenanceFingerprints: [...allProvenance].sort(),
-      partitionFingerprints: [...allPartitionFingerprints].sort() }),
+      partitionFingerprints: [...allPartitionFingerprints].sort(),
+      lineageIntegrity: lineageIntegrity(identity, [...allProvenance], [...allPartitionFingerprints]) }),
     ...(contamination.length ? { contamination } : {}),
     protectedPatterns: Object.keys(patterns).filter(k => patterns[k].role === "validation") });
 }
@@ -168,24 +191,22 @@ export function usedPartitionIds(plan, identity = null) {
   if (plan.eventIdentity && identity === null) return usedWholePartitionFingerprints(plan);
   if (identity && plan.eventIdentity !== identity)
     throw new Error("The --used artifact lacks compatible event identity provenance");
+  if (plan.eventIdentity) lineageHistory(plan);
   return [...new Set([...plan.training, ...plan.validation.map(row => row.id), plan.intervention,
     ...(plan.contamination ?? []).map(row => row.id)].filter(Boolean))];
 }
 
 export function usedWholePartitionFingerprints(plan) {
   if (plan.eventIdentity) {
-    if (!Array.isArray(plan.partitionFingerprints) || plan.partitionFingerprints.some(value => !isFingerprint(value)))
-      throw new Error("The --used artifact lacks whole-partition fingerprints");
-    return [...new Set(plan.partitionFingerprints)];
+    return [...lineageHistory(plan).partitionFingerprints];
   }
   return usedPartitionIds(plan);
 }
 
 export function usedProvenanceFingerprints(plan, identity) {
-  if (plan.eventIdentity !== identity || !Array.isArray(plan.provenanceFingerprints) ||
-      plan.provenanceFingerprints.some(value => !isFingerprint(value)))
+  if (plan.eventIdentity !== identity)
     throw new Error("The --used artifact lacks compatible event identity provenance");
-  return [...new Set(plan.provenanceFingerprints)];
+  return [...lineageHistory(plan).fingerprints];
 }
 
 export function draws(mixture, n, seed) {
