@@ -673,6 +673,7 @@ test("missing recorded metric graph is reported independently of applicable limi
   const ambiguousResults = await executeStudyTool(/** @type {any} */ ({
     getResults: async () => ({ run: {}, summary: [], decision: {}, studyCard: servedCard }),
   }), "study_results", {});
+  assert.ok("limitationNotice" in ambiguousResults.summaryForLlm);
   assert.match(ambiguousResults.summaryForLlm.limitationNotice, /graph provenance is unavailable or unsupported/);
   for (const command of ["results", "compare", "explain"]) {
     const reply = await controller.handleCommand(`/studies ${command} legacy-run`);
