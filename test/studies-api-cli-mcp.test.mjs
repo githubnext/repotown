@@ -32,6 +32,7 @@ import { executeTrialInWorker, isProcessAlive } from "../src/studies/store.mjs";
 import { extractParametersMetadata, introspectWorkerModel, validateAndResolveStudy } from "../src/studies/definitions.mjs";
 import { buildProvenanceManifest, studyDefinitionFingerprint } from "../src/studies/provenance.mjs";
 import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
+import { FIDELITY_SELECTION_SCHEMA } from "../src/studies/planner.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -120,6 +121,14 @@ test("fidelity selection abstains without validated applicability and accuracy",
   await assert.rejects(() => service.plan("campaign-portfolio", {
     fidelitySelection: { ...fidelityRequest, candidates: ["../secret"] },
   }), /candidates/);
+  await assert.rejects(() => service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, candidates: null },
+  }), /candidates/);
+  const candidateSchema = FIDELITY_SELECTION_SCHEMA.properties.candidates;
+  assert.equal(candidateSchema.type, "array");
+  assert.ok(new RegExp(candidateSchema.items.pattern).test("testing-automation-roi"));
+  assert.ok(!new RegExp(candidateSchema.items.pattern).test("../secret"));
+  assert.ok(!new RegExp(FIDELITY_SELECTION_SCHEMA.properties.question.pattern).test("   "));
 
   for (const command of ["plan", "estimate"]) {
     const cli = await invokeCli(["studies", command, "testing-strategy-comparison", "--max-trials", "64",

@@ -8,14 +8,17 @@ export const FIDELITY_SELECTION_SCHEMA = {
   additionalProperties: false,
   required: ["question", "requiredOutcomes", "population", "intervention", "observationHorizon", "resolution", "accuracy"],
   properties: {
-    question: { type: "string", minLength: 1 },
-    requiredOutcomes: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
-    population: { type: "string", minLength: 1 },
-    intervention: { type: "string", minLength: 1 },
-    observationHorizon: { type: "string", minLength: 1 },
-    resolution: { type: "string", minLength: 1, description: 'Requested resolution, or "recommended".' },
-    accuracy: { type: "string", minLength: 1, description: "Required accuracy or tolerance, including units and context." },
-    candidates: { type: "array", maxItems: 16, uniqueItems: true, items: { type: "string", minLength: 1 } },
+    question: { type: "string", minLength: 1, pattern: "\\S" },
+    requiredOutcomes: { type: "array", minItems: 1, items: { type: "string", minLength: 1, pattern: "\\S" } },
+    population: { type: "string", minLength: 1, pattern: "\\S" },
+    intervention: { type: "string", minLength: 1, pattern: "\\S" },
+    observationHorizon: { type: "string", minLength: 1, pattern: "\\S" },
+    resolution: { type: "string", minLength: 1, pattern: "\\S", description: 'Requested resolution, or "recommended".' },
+    accuracy: { type: "string", minLength: 1, pattern: "\\S", description: "Required accuracy or tolerance, including units and context." },
+    candidates: {
+      type: "array", maxItems: 16, uniqueItems: true,
+      items: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,95}$" },
+    },
   },
 };
 
