@@ -77,9 +77,12 @@ Testing Studies A–G, Automation Tax, Coordination Tax, Price of Success,
 Fragile Ecosystem, Centralization Dividend, the Calibrated Enterprise
 illustration and Enterprise Temporal Resolution.
 These profiles are current discovery
-metadata, not historical run provenance. General mechanism-level propagation,
-complete per-measurement coverage and complete per-study fidelity profiles
-remain open. Explicit `metricDefinitions.dependsOn` links propagate scoped
+metadata, not historical run provenance. All 93 current catalog Studies now
+have question-specific profiles covering execution path, granularity, time,
+workload, resources, interventions, limitations and evidence basis. This
+catalog-coverage milestone does not establish empirical accuracy, applicability
+or validated operating ranges. General mechanism-level propagation and
+complete per-measurement coverage remain open. Explicit `metricDefinitions.dependsOn` links propagate scoped
 limitations transitively to dependent measurements, preserving the source in
 `propagatedFrom`; undeclared dependencies are unknown, not absent. Cycles and
 unknown metric references are rejected. Existing protocols remain authoritative. Where a protocol lacks a
@@ -103,7 +106,7 @@ for the candidate adoption conclusions.
 
 | Path and authoritative protocol | Candidate question and intervention | Resolution, required inputs and outcomes | Important boundary |
 | --- | --- | --- | --- |
-| [Native adoption town](empirical/agent-adoption-verification.md) | Agent access and delegation, review quotation and review-only staffing; native supervision, review, repair and Actions | Individual jobs, review seats, actors and Actions over a bounded cutoff; keyed issues, schedules, policy and seed. Reports service and delivery; defect truth is latent. | Four-day and exploratory seven-day results have different exposure and censoring. Neither validates workplace effects. |
+| [Native adoption town](empirical/agent-adoption-verification.md), with [source-linked mechanism parameter evidence](agent-adoption-mechanisms.json) | Agent access and delegation, review quotation and review-only staffing; native supervision, review, repair and Actions | Individual jobs, review seats, actors and Actions over a bounded cutoff; keyed issues, schedules, policy and seed. Reports service and delivery; defect truth is latent. | Four-day and exploratory seven-day results have different exposure and censoring. Neither validates workplace effects. |
 | [Enterprise twin](empirical/enterprise-digital-twin.md) | Aggregate enterprise dispatch and campaign forecasts under specified daily capacity policies; reconstructed queues and sampled worker outcomes | Hourly dispatch and daily summaries; imported or synthetic starting state, demand and capacity. Credits, queues and delivery are distinct; hidden state is inferred or simulated. | Reduced reviewer and outcome models are not individual developer trajectories; its held-out limitations do not validate adoption effects. |
 | [Campaign portfolio](empirical/campaign-portfolio.md) | Campaign allocation, ownership and reserved review capacity; competing credit, reviewer and runner resources | Weekly activity within monthly reporting; campaign demand, credits, review and runner capacity. Reports deliveries, alerts, resource use and exposure. | Aggregate charges lack native per-attempt inspection and waiting; do not compare missing quantities as zero. |
 | [Gameplay simulation](empirical/going-viral.md) | Educational staffing, automation and testing decisions under specified game policies | Scenario decisions and progression over game weeks; a fixed game, market and configuration. Reports gates, product, cash and synthetic incidents. | Simulated playability is not observed human learning; independent participant evaluation is needed. |

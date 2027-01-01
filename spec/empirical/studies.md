@@ -228,19 +228,18 @@ study-specific parameter metadata. These fallbacks are not evidence of
 empirical validity or complete domain constraints.
 There is no authoritative cross-study mechanism/model registry; do not infer
 mechanism coverage from worker names, fidelity labels, or similar parameters.
-The catalog's optional `fidelityProfile` records explicitly evidenced execution
-path, granularity, time and workload assumptions for profiled Studies, with
-ODD references. Profiles include the distinct synthetic automation economics,
-portfolio coordination, user-adoption, package-network and telemetry-projection
-paths, as well as the separate synthetic calibration illustration. Their
-limitations distinguish unknown empirical applicability and validated
-operating ranges from configured synthetic workloads. The profile
-describes the template, not external validity or a
-guarantee that a variant uses the registered horizon. An absent profile means
-unknown, not absent mechanisms. Profiles are current discovery metadata, not
-part of persisted run manifests or definition fingerprints; historical runs
-retain their original metadata and must not be interpreted as having recorded
-the current profile.
+Every current catalog Study has a question-specific `fidelityProfile` with
+explicit execution path, granularity, time, workload, resources, interventions,
+limitations and evidence basis. Profiles cover current, historical and
+test/example entries; this is descriptive catalog coverage, not evidence of
+empirical accuracy, applicability or validated operating ranges. A profile
+describes the template, not external validity or a guarantee that a variant
+uses the registered horizon. Missing applicability, accuracy, cost or
+validated-range evidence remains unknown rather than inferred from resolution
+or synthetic replay. Profiles are current discovery metadata, not part of
+persisted run manifests or definition fingerprints; historical runs retain
+their original metadata and must not be interpreted as having recorded the
+current profile.
 The catalog's demand-source limitation now labels the scenario as a seven-day
 synthetic surge rather than a weekday surge. This correction changes new
 definition fingerprints; stored runs retain their recorded limitation text.
