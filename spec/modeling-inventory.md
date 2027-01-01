@@ -71,8 +71,9 @@ another execution path.
 Study metadata and provenance already reside in the catalog and Studies
 service. Comparisons carry explicitly recorded limitations by run; Enterprise
 Campaign Surge also declares measurement-scoped limitations. Catalog fidelity
-profiles now describe adoption, Campaign Surge, Actions Capacity, AI Trust and developer
-Studies H–J, and Testing Studies A–G. These profiles are current discovery
+profiles now describe adoption, the enterprise twin, campaign portfolio, Going
+Viral, Campaign Surge, Actions Capacity, AI Trust and developer Studies H–J,
+and Testing Studies A–G. These profiles are current discovery
 metadata, not historical run provenance. General mechanism-level propagation,
 complete per-measurement coverage and complete per-study fidelity profiles
 remain open. Explicit `metricDefinitions.dependsOn` links propagate scoped
@@ -159,6 +160,7 @@ are scoped inventories, not estimates of total repository-wide duplication.
 | Machine-readable D1–D5 discrepancy entries | 0 | 5 | `spec/agent-adoption-mechanisms.json`; all five remain unresolved. |
 | Catalog metrics declaring dependencies | 0 | 2 | `public/studies.json`: adoption escape probability and modeled cost per clean merge; three declared edges in total. |
 | Supported audited multi-run adoption cohort operations | 0 | 1 | `src/studies/adoption-cohort.mjs`, exposed through Studies CLI, service and MCP. |
+| Node Studies bootstrap forwarding wrappers | 1 | 0 | `src/studies/semantics.mjs` now calls the existing `public/study-metrics.js` implementation directly for arm and paired intervals. |
 | Deleted tracked files | 0 | 0 | Net `git diff --name-status main...HEAD`; this does not prove that no redundant functions remain. |
 
 Repository-wide duplicate implementation counts, runtime and memory overhead,

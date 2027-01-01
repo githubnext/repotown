@@ -26,7 +26,7 @@ import {
   validationStudyError,
 } from "./definitions.mjs";
 import { STUDY_EVENT_TYPES } from "./events.mjs";
-import { buildStudyExecutionPlan } from "./planner.mjs";
+import { assessFidelitySelection, buildStudyExecutionPlan, FIDELITY_SELECTION_SCHEMA } from "./planner.mjs";
 import {
   createSanitizedBundle,
   sha256File,
@@ -996,8 +996,10 @@ export function createStudiesService(config = {}) {
    *   steps?: number,
    *   arms?: string[] | Record<string, Record<string, any>>,
    *   parameters?: Record<string, any>,
-   *   budget?: Record<string, any>
+   *   budget?: Record<string, any>,
+   *   fidelitySelection?: Record<string, any>
    * }} [options]
+   * @returns {Promise<ReturnType<typeof buildStudyExecutionPlan> & { fidelitySelection?: ReturnType<typeof assessFidelitySelection> }>}
    */
   async function plan(idOrSpec, options = {}) {
     validateRuntimeBudgetOptions(options.budget);
@@ -1016,11 +1018,47 @@ export function createStudiesService(config = {}) {
       throw validationStudyError(check.errors.map(e => `${e.path}: ${e.message}`).join("; "), check.errors);
     }
     const historicalRuns = store.listRuns({ limit: 200 }).runs;
-    return buildStudyExecutionPlan(check.resolved, {
+    const result = buildStudyExecutionPlan(check.resolved, {
       jobs: options.jobs,
       budget: options.budget,
       historicalRuns,
     });
+    if (options.fidelitySelection !== undefined) {
+      const request = options.fidelitySelection;
+      if (!request || typeof request !== "object" || Array.isArray(request)) {
+        throw validationStudyError("fidelitySelection must be an object.");
+      }
+      const allowed = Object.keys(FIDELITY_SELECTION_SCHEMA.properties);
+      if (Object.keys(request).some(key => !allowed.includes(key))) {
+        throw validationStudyError("fidelitySelection contains an unknown field.");
+      }
+      for (const key of ["question", "population", "intervention", "observationHorizon", "resolution", "accuracy"]) {
+        if (typeof request[key] !== "string" || !request[key].trim()) {
+          throw validationStudyError(`fidelitySelection.${key} must be a non-empty string.`);
+        }
+      }
+      if (!Array.isArray(request.requiredOutcomes) || !request.requiredOutcomes.length ||
+          request.requiredOutcomes.some(value => typeof value !== "string" || !value.trim())) {
+        throw validationStudyError("fidelitySelection.requiredOutcomes must be a non-empty array of non-empty strings.");
+      }
+      const candidates = request.candidates === undefined ? [] : request.candidates;
+      if (!Array.isArray(candidates) || candidates.length > 16 ||
+          candidates.some(id => typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,95}$/i.test(id)) ||
+          new Set(candidates).size !== candidates.length) {
+        throw validationStudyError("fidelitySelection.candidates must contain at most 16 distinct study IDs.");
+      }
+      const definitions = [check.resolved.definition];
+      for (const id of candidates) {
+        if (id === check.resolved.definition.id) continue;
+        const candidate = await validateAndResolveStudy(id, baseContext);
+        if (!candidate.valid || !candidate.resolved) {
+          throw validationStudyError(candidate.errors.map(e => `${e.path}: ${e.message}`).join("; "), candidate.errors);
+        }
+        definitions.push(candidate.resolved.definition);
+      }
+      return { ...result, fidelitySelection: assessFidelitySelection(request, definitions) };
+    }
+    return result;
   }
 
   /**
@@ -1034,6 +1072,7 @@ export function createStudiesService(config = {}) {
       studyId: fullPlan.studyId,
       templateId: fullPlan.templateId,
       ...(fullPlan.fidelityProfile ? { fidelityProfile: fullPlan.fidelityProfile } : {}),
+      ...(fullPlan.fidelitySelection ? { fidelitySelection: fullPlan.fidelitySelection } : {}),
       ...(fullPlan.limitations?.length ? { limitations: fullPlan.limitations } : {}),
       totalTrials: fullPlan.trials.totalTrials,
       cachedMeasurements: fullPlan.trials.cachedMeasurements,

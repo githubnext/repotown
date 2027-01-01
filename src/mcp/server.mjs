@@ -15,6 +15,7 @@ import {
   validationStudyError,
 } from "../studies/api.mjs";
 import { createSanitizedBundle } from "../studies/provenance.mjs";
+import { FIDELITY_SELECTION_SCHEMA } from "../studies/planner.mjs";
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 export const MAX_MCP_PAGE_LIMIT = 100;
@@ -304,6 +305,7 @@ export function buildMcpToolDefinitions() {
           arms: { oneOf: [{ type: "array", items: { type: "string" } }, { type: "object" }] },
           parameters: { type: "object" },
           budget: BUDGET_SCHEMA,
+          fidelitySelection: FIDELITY_SELECTION_SCHEMA,
         },
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -323,6 +325,7 @@ export function buildMcpToolDefinitions() {
           arms: { oneOf: [{ type: "array", items: { type: "string" } }, { type: "object" }] },
           parameters: { type: "object" },
           budget: BUDGET_SCHEMA,
+          fidelitySelection: FIDELITY_SELECTION_SCHEMA,
         },
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -783,6 +786,7 @@ export function createStudiesMcpServer(options = {}) {
           arms: args.arms,
           parameters: args.parameters,
           budget: args.budget,
+          fidelitySelection: args.fidelitySelection,
         });
 
       case "study_estimate":
@@ -793,6 +797,7 @@ export function createStudiesMcpServer(options = {}) {
           arms: args.arms,
           parameters: args.parameters,
           budget: args.budget,
+          fidelitySelection: args.fidelitySelection,
         });
 
       case "study_run": {

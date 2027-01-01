@@ -253,18 +253,6 @@ export function metricSemanticMismatches(a, b) {
 }
 
 /**
- * Compute deterministic percentile bootstrap CI of the mean via the shared canonical helper.
- * @param {readonly number[]} values
- * @param {string} seedKey
- * @param {number} [draws]
- * @param {number} [alpha]
- * @returns {[number, number] | null}
- */
-export function bootstrapMeanCi(values, seedKey, draws = 1000, alpha = 0.05) {
-  return bootstrapMeanCi95(values, seedKey, draws, alpha);
-}
-
-/**
  * Normalize raw state observations for a metric, accounting for sentinels, missingness, and censoring.
  * @param {{ id: string }} entry
  * @param {Array<{ seed: number | string, state: Record<string, any> }>} samples
@@ -339,7 +327,7 @@ export function summarizeArmMetric(entry, arm, samples, meta, plannedSeeds) {
     const variance = series.observed.reduce((acc, x) => acc + (x - meanVal) ** 2, 0) / (n - 1);
     sd = Math.sqrt(variance);
   }
-  const ci95 = n >= 2 ? bootstrapMeanCi(series.observed, `arm:${entry.id}:${arm}:${meta.name}`) : null;
+  const ci95 = n >= 2 ? bootstrapMeanCi95(series.observed, `arm:${entry.id}:${arm}:${meta.name}`) : null;
 
   return {
     metric: meta.name,
@@ -416,7 +404,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
     }
     const pair = options.adoption;
     const ci95 = pair ? adoptionEffect(pair.report, meta.name, pair.candidate, pair.reference)?.ci95 ?? null :
-      (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi(diffs, seedKey, draws) : null;
+      (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi95(diffs, seedKey, draws) : null;
     const relativeDelta = delta !== null && refMean !== null && Math.abs(refMean) > 1e-12
       ? delta / Math.abs(refMean)
       : null;

@@ -10,6 +10,7 @@ import { DAY, simulate, WEEK } from "./enterprise-model.mjs";
 import { compareEffects } from "./interventions.mjs";
 
 export const digest = data => createHash("sha256").update(canonical(data)).digest("hex");
+export const partitionId = log => digest(log.events ? log.events.map(digest).sort() : log.fingerprint);
 const record = (keys, f) => Object.fromEntries(keys.map(k => [k, f(k)]));
 const splitFields = { team: "team", repository: "repo", enterprise: "enterprise", regime: "regime" };
 const count = (log, from, to, type = "complete") => log.events.filter(e => e.type === type && e.at >= from && e.at < to).length;
@@ -19,8 +20,9 @@ export function partitions(data, used = []) {
   if (data.version !== 1 || !calibration.length) throw new Error("Missing calibration observations");
   const { start, end } = calibration[0];
   const ids = new Set(used);
+  const contamination = [];
   function register(log) {
-    const id = digest(log.events ? log.events.map(digest).sort() : log.fingerprint);
+    const id = partitionId(log);
     if (ids.has(id)) throw new Error("Repeated calibration or confirmation data");
     ids.add(id);
     return id;
@@ -32,7 +34,19 @@ export function partitions(data, used = []) {
       throw new Error("Training contains protected rows");
     return register(log);
   });
-  const validation = holdouts.map(({ role, log, population }) => {
+  const candidates = holdouts.map(row => ({ ...row, id: partitionId(row.log) }));
+  const counts = group(candidates, row => row.id, rows => rows.length);
+  const interventionId = intervention ? partitionId({ events: intervention.units }) : null;
+  const validation = [];
+  for (const { role, log, population, id } of candidates) {
+    if (role !== "future" && !Object.hasOwn(splitFields, role)) throw new Error("Unknown holdout role");
+    const copies = counts[id];
+    if (ids.has(id) || copies > 1 || id === interventionId) {
+      contamination.push({ role, id, reason: ids.has(id) ? "Previously registered calibration or confirmation data" :
+        copies > 1 ? "Duplicate holdout fingerprints" : "Fingerprint also assigned to the intervention",
+      copies });
+      continue;
+    }
     if (log.events?.some(e => e.at < log.start || e.at >= log.end)) throw new Error("Unbounded holdout");
     if (!["team", "repository"].includes(role) && population != null) throw new Error("Unmapped transfer population");
     if (role === "future") {
@@ -48,12 +62,33 @@ export function partitions(data, used = []) {
           log.events.some(e => e[field] !== population)))
         throw new Error("Unmapped transfer population");
     }
-    return { role, id: register(log), start: log.start, end: log.end, population: population ?? null };
-  });
+    ids.add(id);
+    validation.push({ role, id, start: log.start, end: log.end, population: population ?? null });
+  }
   if (intervention && intervention.units.some(u => u.exposure !== null &&
       intervention.origin + intervention.period * u.exposure < end)) throw new Error("Post-treatment calibration");
-  return freeze({ start, end, training, validation, intervention: intervention ? register({ events: intervention.units }) : null,
+  let retainedIntervention = null;
+  if (intervention) {
+    if (ids.has(interventionId)) contamination.push({ role: "intervention", id: interventionId,
+      reason: "Previously registered calibration or confirmation data", copies: 1 });
+    else {
+      ids.add(interventionId);
+      retainedIntervention = interventionId;
+    }
+  }
+  return freeze({ start, end, training, validation, intervention: retainedIntervention,
+    ...(contamination.length ? { contamination } : {}),
     protectedPatterns: Object.keys(patterns).filter(k => patterns[k].role === "validation") });
+}
+
+export function holdoutsForPlan(data, plan) {
+  const allowed = new Set(plan.validation.map(row => row.id));
+  return (data.holdouts ?? []).filter(row => allowed.has(partitionId(row.log)));
+}
+
+export function usedPartitionIds(plan) {
+  return [...new Set([...plan.training, ...plan.validation.map(row => row.id), plan.intervention,
+    ...(plan.contamination ?? []).map(row => row.id)].filter(Boolean))];
 }
 
 export function draws(mixture, n, seed) {

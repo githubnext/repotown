@@ -60,6 +60,7 @@
       "evidenceRequired": ["Prespecified independent replication cohort, primary contrasts, margins and stopping rules", "Paired-seed precision and computational cost", "Supported population and horizon sensitivity with censoring"],
       "investigations": [
         { "command": "./repotown studies run agent-adoption-verification --seeds 3701,3702,3703,3704,3705,3706,3707,3708,3709,3710,3711,3712,3713,3714,3715,3716 --jobs 2 --budget-seconds 300", "scope": "Historical exploratory replication cohort, not fresh confirmatory evidence." },
+        { "command": "./repotown studies adoption-cohort run-20261231231555-agent-adoption-verificat-6d867a04,run-20261231231711-agent-adoption-verificat-0498ec1f,run-20261231232122-agent-adoption-verificat-21df927e,run-20261231232453-agent-adoption-verificat-ffe90f5f,run-20261231232913-agent-adoption-verificat-21dd99d8 --json", "scope": "Audits and analyzes the preregistered 80-seed synthetic cohort; persisted runs are required. Independent re-execution and workplace validation are separate." },
         { "command": "./repotown studies run agent-adoption-verification --seeds 920001,920002 --param horizon=seven-day-exploratory --jobs 2", "scope": "Two-seed descriptive sensitivity, with extra weekday exposure, an unstaffed weekend and right censoring." }
       ],
       "resolutionCriteria": "Complete a separately declared replication with sufficient achieved precision and evaluate supported populations and horizons; preserve unresolved longer-horizon gaps and do not count common-prefix branches as independent seeds."

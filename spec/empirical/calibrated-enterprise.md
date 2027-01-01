@@ -254,9 +254,15 @@ the built-in validation panel supports up to four days beyond it. `team` and
 and a predeclared `design.excludeTeam`, e.g. `team-mobile`. For `enterprise`
 and `regime`, supply disjoint labels on every row and map the workload
 to the same simulated portfolio scale. Use `--used previous-fit.json` to
-reject exact reuse of prior confirmation data, even in another row order.
-This cannot detect a relabeled, partially copied or externally normalized
-dataset. Freeze those choices and log independent access before fitting.
+protect exact calibration and confirmation fingerprints across fits. Reused
+or duplicate holdout fingerprints are recorded in the partition plan; all
+collided holdout copies are excluded from scoring. Colliding intervention
+evidence is also invalidated. Reusing previously used data as calibration
+still aborts.
+This detects exact event-set reuse, not a relabeled, partially copied or
+externally normalized dataset, nor exploratory scenario access outside this
+calibration path. Freeze those choices and log independent access before
+fitting.
 
 ## TRACE: estimation and interpretation
 

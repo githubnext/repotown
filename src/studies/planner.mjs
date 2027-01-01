@@ -3,6 +3,50 @@
 import { availableParallelism } from "node:os";
 import { studyDefinitionFingerprint } from "./provenance.mjs";
 
+export const FIDELITY_SELECTION_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["question", "requiredOutcomes", "population", "intervention", "observationHorizon", "resolution", "accuracy"],
+  properties: {
+    question: { type: "string", minLength: 1, pattern: "\\S" },
+    requiredOutcomes: { type: "array", minItems: 1, items: { type: "string", minLength: 1, pattern: "\\S" } },
+    population: { type: "string", minLength: 1, pattern: "\\S" },
+    intervention: { type: "string", minLength: 1, pattern: "\\S" },
+    observationHorizon: { type: "string", minLength: 1, pattern: "\\S" },
+    resolution: { type: "string", minLength: 1, pattern: "\\S", description: 'Requested resolution, or "recommended".' },
+    accuracy: { type: "string", minLength: 1, pattern: "\\S", description: "Required accuracy or tolerance, including units and context." },
+    candidates: {
+      type: "array", maxItems: 16, uniqueItems: true,
+      items: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,95}$" },
+    },
+  },
+};
+
+/**
+ * Current catalog profiles are descriptive, not validated applicability or accuracy claims.
+ * @param {Record<string, any>} request
+ * @param {Array<Record<string, any>>} definitions
+ */
+export function assessFidelitySelection(request, definitions) {
+  return {
+    status: "abstain",
+    selected: null,
+    request,
+    costRanking: { status: "not-performed", reason: "No candidate has established scientific applicability." },
+    rejected: definitions.map(definition => ({
+      studyId: definition.id,
+      templateId: definition.template,
+      profileBasis: definition.fidelityProfile?.basis ?? null,
+      reasons: [
+        { code: "applicability-unknown", message: "This planner has not established applicability to the requested question, outcomes, population and intervention." },
+        { code: "validated-range-unknown", message: "This planner has not established a validated range for the requested intervention and observation horizon." },
+        { code: "resolution-unknown", message: "This planner has not established the requested or recommended resolution." },
+        { code: "accuracy-unknown", message: "This planner has not established that the requested accuracy or tolerance is met." },
+      ],
+    })),
+  };
+}
+
 /**
  * Build a comprehensive pre-execution plan & resource estimate for a resolved study.
  * Never fabricates duration numbers when no historical calibration runs exist (`estimatedMs: "unknown"`).

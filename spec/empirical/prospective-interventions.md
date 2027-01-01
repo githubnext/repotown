@@ -57,6 +57,7 @@ node scripts/study.mjs pilot validate --out private/truth.json
 node scripts/study.mjs pilot example cluster --out private/spec.json
 node scripts/study.mjs pilot plan private/spec.json --out private/review.json
 node scripts/study.mjs pilot freeze private/spec.json --out private/frozen.json
+./repotown studies pilot evidence private/frozen.json --out private/forecast-evidence.json
 node scripts/study.mjs pilot replay private/frozen.json --out private/replay.json
 node scripts/study.mjs pilot simulate private/frozen.json maintenance --out private/outcomes.json
 node scripts/study.mjs pilot monitor private/frozen.json private/outcomes.json --out private/safety.json
@@ -65,6 +66,18 @@ node scripts/study.mjs pilot record private/frozen.json private/outcomes.json --
 node scripts/study.mjs pilot lab private/frozen.json --out private/laboratory.json
 node --test test/empirical-pilot.test.mjs
 ```
+
+The optional `pilot evidence` view reads the registration without changing it
+or rerunning the forecast. It retains the archive's per-stratum assessments
+and, when the claimed calibration fingerprint matches, shows the current
+Phase 4 source's general limitations. That match and the self-reported digest
+do not authenticate the archive or establish its calibration linkage. The
+assessments and declared evidence are unverified, the claim scope is
+unestablished, and every outcome remains inconclusive, even if an archive
+claims support. Source limitations are not inferred metric-specific causal
+dependencies. `rankingInputs` identifies primary and safety outcomes without
+changing the original ranking. The view does not replace the original
+forecast or its decision gates.
 
 Open **Studies → The Policy Laboratory** or import `report.json` into the
 calibration dashboard. Diagnose the constraint, choose routing and a forecast,
