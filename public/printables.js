@@ -1,7 +1,7 @@
 import RepoTown from "./engine/city.js";
 import citySim from "./examples/index.js";
 import { gamePdf } from "./engine/modules/ui/game-pdf.js";
-import { gameModels, modelPieces, pieceJob, pieceMesh, piecePreview, reelInventory } from "./engine/modules/ui/game-models.js";
+import { catalogModels, gameModels, modelPieces, pieceJob, pieceMesh, piecePreview, reelInventory } from "./engine/modules/ui/game-models.js";
 import { bambuReels, printJson } from "./engine/modules/ui/print-3mf.js";
 import { offers, productUrl } from "./filaments.js";
 import { createPieceViewer, meshFrom3mf } from "./piece-viewer.js";
@@ -91,15 +91,18 @@ const group = chips("#pieces [data-group]", "group");
 const query = state(search.value);
 const message = state("Building the Creative town…");
 const pieces = state([]);
+const catalog = state([]);
 search.addEventListener("input", () => query.set(search.value), { signal });
 const visible = derived(() => {
   const selected = group.get(), text = query.get().trim().toLowerCase();
-  return new Set(pieces.get().filter(entry =>
-    (selected === "all" || entry.group === selected) && entry.search.includes(text)));
+  const number = /^#(\d+)$/.exec(text);
+  return new Set(catalog.get().filter(entry =>
+    (selected === "all" || entry.group === selected) && entry.copies.some(copy =>
+      number ? copy.number === Number(number[1]) : copy.search.includes(text))));
 }, { signal });
 render(document.querySelector("#pieces-status"), () => {
   const shown = visible.get().size;
-  return message.get() || `${shown} ${shown === 1 ? "piece" : "pieces"}`;
+  return message.get() || `${shown} ${shown === 1 ? "model" : "models"}`;
 }, { signal });
 
 async function downloadPiece(entry) {
@@ -119,24 +122,28 @@ async function downloadPiece(entry) {
 }
 
 function pieceCard(h, entry) {
-  const { piece, group, kind, number, label, name } = entry;
+  const { piece, group, kind, number, label, name, copies } = entry;
+  const shared = copies.length > 1;
+  const heading = shared ? kind : label;
   const w = piece.width ?? 1, d = piece.depth ?? 1;
   const size = w * d === 1 ? "1 cell" : `${w} × ${d} cells`;
   const roundMm = v => Number(v.toFixed(2));
   const mm = `${roundMm(w * CELL_MM)} × ${roundMm(d * CELL_MM)}`;
-  return h("li", { class: "card", "data-key": name, "data-group": group, "data-search": entry.search },
+  return h("li", { class: "card", "data-key": name, "data-group": group },
     h("div", { class: "preview" }, h("span", { class: "badge" }, GROUPS[group]),
-      number ? h("span", { class: "badge number" }, `#${number}`) : null,
-      h("canvas", { width: 400, height: 300, role: "img", "aria-label": `3D preview of ${label}. Drag or use arrow keys to rotate.` }),
+      shared || number ? h("span", { class: "badge number" }, shared ? `${copies.length} copies` : `#${number}`) : null,
+      h("canvas", { width: 400, height: 300, role: "img", "aria-label": `3D preview of ${heading}. Drag or use arrow keys to rotate.` }),
       h("span", { class: "orbit-hint", "aria-hidden": "true" }, "Drag to rotate")),
-    h("div", { class: "body" }, h("h3", { title: label }, title(label)),
-      h("span", { class: "meta" }, `${title(kind)} · ${size} · ${mm} mm`),
+    h("div", { class: "body" }, h("h3", { title: heading }, title(heading)),
+      h("span", { class: "meta" }, `${shared ? "" : `${title(kind)} · `}${size} · ${mm} mm`),
+      shared ? h("details", { class: "meta" }, h("summary", {}, "Board pieces"),
+        h("ul", {}, copies.map(copy => h("li", {}, `#${copy.number} ${copy.label}`)))) : null,
       h("div", { class: "actions" }, h("span", { class: "price" }, "Free"),
-        h("button", { type: "button", "data-piece": name, "aria-label": `Download ${label} 3MF`,
+        h("button", { type: "button", "data-piece": name, "aria-label": `Download ${heading} 3MF`,
           onclick: () => downloadPiece(entry) }, "3MF"))));
 }
 
-render(piecesGrid, h => pieces.get().map(entry => pieceCard(h, entry)), { signal });
+render(piecesGrid, h => catalog.get().map(entry => pieceCard(h, entry)), { signal });
 
 const part = /** @type {HTMLSelectElement} */ (document.querySelector("#print-part"));
 const selected = state("mark");
@@ -260,18 +267,19 @@ function bindPreviews(entries) {
 
 creativeTown().then(viewer => {
   if (signal.aborted) return;
-  const entries = modelPieces(viewer.physicalGame()).map(entry => ({ ...entry, busy: state(false),
-    search: `${entry.label} ${entry.kind} ${GROUPS[entry.group]} ${entry.number ?? ""}`.toLowerCase() }));
+  const entries = modelPieces(viewer.physicalGame()).map(entry => ({ ...entry,
+    search: `${entry.label} ${entry.kind} ${GROUPS[entry.group]} ${entry.number ? `#${entry.number}` : ""}`.toLowerCase() }));
+  const cards = catalogModels(entries).map(entry => ({ ...entry, busy: state(false) }));
   for (const chip of all("#pieces [data-group]")) {
-    const count = entries.filter(e => chip.dataset.group === "all" || e.group === chip.dataset.group).length;
+    const count = cards.filter(e => chip.dataset.group === "all" || e.group === chip.dataset.group).length;
     chip.querySelector("small").textContent = String(count);
   }
-  batch(() => { pieces.set(entries); message.set(""); });
-  bindPreviews(entries);
+  batch(() => { pieces.set(entries); catalog.set(cards); message.set(""); });
+  bindPreviews(cards);
   const clearNotice = () => message.set("");
   signal.addEventListener("abort", group.subscribe(clearNotice), { once: true });
   signal.addEventListener("abort", query.subscribe(clearNotice), { once: true });
-}, error => {
+}).catch(error => {
   town = null;
   message.set(`Could not build the Creative town. ${error.message}`);
 });

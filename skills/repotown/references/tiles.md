@@ -15,6 +15,11 @@ a 0.4 mm nozzle can print them; scale the model up for a larger nozzle. Each col
 to share the waste. The file is a solid relief of the installed tile's surfaces, so
 lines and hidden undersides aren't included, and walls take the roof's color.
 
+The Printables catalog groups interchangeable buildings and lists the copy
+count and matching board numbers. The 3MF pieces are unnumbered; the full
+game ZIP still has a file per numbered piece. Mona and Ducky use distinct
+pawn silhouettes and theme colors on the same 8 mm grid.
+
 ## Print from the command line
 
 The mark, tiles and game pieces all contain `Metadata/project_settings.config`

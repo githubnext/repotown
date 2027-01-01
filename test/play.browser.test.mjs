@@ -189,10 +189,25 @@ cityTest("The title screen links to printable stickers and board game downloads"
     document.querySelector('[data-filter="3d"]').click();
     if (document.querySelectorAll("#shop .card:not([hidden])").length !== 2 ||
         !document.querySelector('[data-filter="3d"][aria-pressed=true]')) throw new Error("Expected the 3D mark and bundle");
+    const search = document.querySelector("#pieces input");
+    const filter = value => {
+      search.value = value;
+      search.dispatchEvent(new Event("input"));
+      return document.querySelector("#pieces-status").textContent;
+    };
+    document.querySelector("#pieces [data-group=building]").click();
+    if (filter("#3") !== "1 model") throw new Error("Expected grouped issue to be searchable by board number");
+    const issue = document.querySelector("#pieces .card:not([hidden])");
+    if (!issue.querySelector("details li") || !issue.querySelector("details").textContent.includes("#3 Handle empty settings") ||
+        filter("#4") !== "1 model" || document.querySelector("#pieces .card:not([hidden])") !== issue)
+      throw new Error("Expected identical issue plots to share a model and list both board pieces");
+    filter("Check the build cache");
+    if (issue.hidden) throw new Error("Expected grouped issue to be searchable by title");
+    filter("");
     document.querySelector("#pieces [data-group=npc]").click();
     const npcs = [...document.querySelectorAll("#pieces .card")].filter(card => !card.hidden);
     if (!npcs.length || npcs.some(card => card.dataset.group !== "npc")) throw new Error("Expected only NPC pieces");
-    const preview = npcs[0].querySelector("canvas"), search = document.querySelector("#pieces input");
+    const preview = npcs[0].querySelector("canvas");
     preview.scrollIntoView();
     await new Promise((resolve, reject) => {
       const deadline = Date.now() + 5000;
@@ -205,13 +220,8 @@ cityTest("The title screen links to printable stickers and board game downloads"
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const afterOrbit = preview.toDataURL();
     if (beforeOrbit === afterOrbit) throw new Error("Expected 3D WebGL piece viewer to rotate on orbit input");
-    const filter = value => {
-      search.value = value;
-      search.dispatchEvent(new Event("input"));
-      return document.querySelector("#pieces-status").textContent;
-    };
-    if (filter("no matching piece") !== "0 pieces" || filter(" MoNa ") !== "1 piece" ||
-        filter("") !== `${npcs.length} pieces` || document.querySelector("#pieces .card:not([hidden]) canvas") !== preview)
+    if (filter("no matching piece") !== "0 models" || filter(" MoNa ") !== "1 model" ||
+        filter("") !== `${npcs.length} models` || document.querySelector("#pieces .card:not([hidden]) canvas") !== preview)
       throw new Error("Searching must retain the group, count and preview canvas");
     for (const button of document.querySelectorAll("[data-download]")) {
       button.click();

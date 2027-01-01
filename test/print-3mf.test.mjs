@@ -140,6 +140,17 @@ test("printable tiles and pawns use compact 8 mm grid footprints and heights", a
   assert.deepEqual(npc.max.slice(0, 2), [7.8, 7.8]);
   assert.ok(Math.abs(npc.max[2] - 12.8) < 0.15, `pawn height ${npc.max[2]} mm should be ~12.8 mm`);
 
+  const mona = { person: { avatar: "mona" } }, ducky = { person: { avatar: "ducky" } };
+  const monaModel = await inspect(mona), duckyModel = await inspect(ducky);
+  for (const resident of [monaModel, duckyModel]) {
+    assert.ok(resident.closed);
+    assert.deepEqual(resident.max.slice(0, 2), [7.8, 7.8]);
+  }
+  assert.notDeepEqual(monaModel.points, duckyModel.points);
+  const palette = piece => pieceJob({ town, piece }).settings.filament_colour;
+  assert.ok(palette(mona).includes("#4594F7"), "Mona uses the info blue");
+  assert.ok(palette(ducky).includes("#D19921") && palette(ducky).includes("#DB6E29"), "Ducky uses gold and orange");
+
   // Numbered pieces must produce the exact same geometry as unnumbered ones (no embossed numerals).
   const numbered = await inspect({ lot: { kind: "issue" }, items: [{ kind: "issue", h: 0.5 }], width: 1, depth: 1, number: 71 });
   const unnumbered = await inspect({ lot: { kind: "issue" }, items: [{ kind: "issue", h: 0.5 }], width: 1, depth: 1 });
