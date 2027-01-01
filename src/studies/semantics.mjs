@@ -1442,6 +1442,12 @@ export function reduceStudyResults(input) {
     metricDependencyGraphVersion: input.metricDependencyGraphVersion,
   }, { executionStatus, decision: statisticalDecision, adoption, context: input.context, evidence: input.evidence }) : null;
   const decisionMetrics = new Set(metricsMeta.filter(m => m.role === "guardrail" || m.role === "primary").map(m => m.name));
+  if (!preserveLegacyOutcomeSemantics && qualification && qualification.dependencyGraph.status !== "complete" &&
+      (qualification.dependencyGraph.coverage === "invalid" || limitations.some(item => Array.isArray(item.measurements))) &&
+      outcome.decision !== "abstain") {
+    outcome = { ...outcome, decision: "abstain", bestCandidateArm: null,
+      reason: "The metric dependency graph is unknown or incomplete; recorded coverage cannot support this claim." };
+  }
   if (!preserveLegacyOutcomeSemantics && qualification?.lostLimitations.some(({ metric }) =>
     decisionMetrics.has(metric) || metric === outcome.primaryMetric)) {
     outcome = { ...outcome, decision: "abstain", bestCandidateArm: null,

@@ -49,8 +49,14 @@ export async function browserStudyDiagnostics(study, run) {
   const snapshot = run.measurementMetadataSnapshot;
   const rows = run.rows ?? [];
   const entry = snapshot ?? { metricsMeta: [], limitationDeclarationsKnown: false };
-  const current = snapshot?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION;
-  const report = current && rows.length ? compareStudyArms({ ...study, limitationEntry: snapshot }, rows,
+  const current = snapshot?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+    snapshot.source?.studyId === study.spec.id && snapshot.source.templateId === (study.entry.template ?? study.entry.id) &&
+    snapshot.metrics?.every(name => snapshot.metricDefinitions?.[name]?.direction);
+  // Unversioned workers have a v1 measurement snapshot but no per-row version field.
+  const recorded = current && { ...snapshot, id: snapshot.source.studyId, template: snapshot.source.templateId,
+    measurementVersion: snapshot.measurementVersion === 1 && rows.every(row => row.state?.measurementVersion === undefined)
+      ? undefined : snapshot.measurementVersion };
+  const report = recorded && rows.length ? compareStudyArms({ ...study, entry: recorded, limitationEntry: snapshot }, rows,
     { allowPartial: true, incomplete: run.status === "completed" ? undefined : run }) : null;
   return studyDiagnostics(entry, {
     source: "browser", studyId: study.spec.id, runId: run.runId ?? null,

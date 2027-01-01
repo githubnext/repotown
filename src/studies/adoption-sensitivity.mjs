@@ -17,10 +17,17 @@ function auditPoint({ index, point, screenStreamSeed, record }) {
   const report = adoptionReport(trials, seeds, arms, outcomes);
   if (!("inactive" in report)) throw new Error(`Incomplete Morris point ${index}`);
   const unexposed = [], missing = [];
+  const staffingService = [];
   let censoredDefects = 0;
   const rows = trials.map(({ arm, seed, state }) => {
     // Read nullable ratios from the audited receipt, not the numeric transport sentinel.
-    const { values } = JSON.parse(state.evidence);
+    const { values, resolved } = JSON.parse(state.evidence);
+    if (resolved.staffing === "cross-trained" || (resolved.staffing === "shared" && resolved.reviewers === 4)) {
+      const measurement = resolved.staffing === "cross-trained" ? "authorInspectionHours" : "extraPeerRepairHours";
+      const hours = values[measurement];
+      staffingService.push({ arm, seed, measurement, hours,
+        status: !Number.isFinite(hours) ? "missing" : hours > 0 ? "exercised" : "inactive" });
+    }
     const absent = outcomes.filter(k => values[k] === null);
     if (absent.length) missing.push({ arm, seed, outcomes: absent });
     const required = ["implementationClaims", "initialDefectExposures"];
@@ -31,7 +38,7 @@ function auditPoint({ index, point, screenStreamSeed, record }) {
     return { arm, seed, values: byKey(outcomes, k => values[k]) };
   });
   return { index, point, screenStreamSeed, runId: manifest.runId, rows,
-    inactive: report.inactive, unexposed, missing, censoredDefects };
+    inactive: report.inactive, unexposed, staffingService, missing, censoredDefects };
 }
 
 function responses({ rows, inactive, unexposed }) {
@@ -87,7 +94,7 @@ export function screenAdoptionPanels(panels) {
   };
 }
 
-/** Accept only the verified, ordered output of adoptionMorrisRecords. */
+/** Accept only the verified, ordered records of the Studies service. */
 export function adoptionSensitivity(records) {
   const missingPoints = design.points.flatMap(({ index }) =>
     records[index]?.record?.state.status === "completed" ? [] : [index]);
@@ -96,7 +103,8 @@ export function adoptionSensitivity(records) {
   const panels = records.map(auditPoint);
   return { status: "exploratory", ...coverage, seeds, arms, trajectories: generator.trajectories,
     factorOrder: factors, step: generator.step, scale: "prior quantile",
-    points: panels.map(({ index, runId, inactive, unexposed, missing, censoredDefects }) =>
-      ({ index, runId, inactive, unexposed, missing, censoredDefects })),
+    interpretation: "Synthetic policy assignment sensitivity only; not service effects, causal attribution or empirical validation.",
+    points: panels.map(({ index, runId, inactive, unexposed, staffingService, missing, censoredDefects }) =>
+      ({ index, runId, inactive, unexposed, staffingService, missing, censoredDefects })),
     ...screenAdoptionPanels(panels) };
 }

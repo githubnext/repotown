@@ -20,8 +20,10 @@ export function phase2gOutcomeQualification(metadata = {}) {
     metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
     (limitationDeclarationsPresent &&
       metadata.limitations.some(limitation => Array.isArray(limitation.measurements)));
-  const graph = validateMetricDependencyGraph({ ...metadata, templateId: "agent-adoption-verification" });
-  const graphComplete = graph.coverage === "semantically-audited";
+  const evidence = studyQualification({ ...metadata, templateId: "agent-adoption-verification" });
+  const graph = evidence.dependencyGraph;
+  const graphComplete = metadata.measurementVersion === 1 &&
+    evidence.dimensions.dependencyCompleteness.status === "supported";
   const graphIncomplete = metrics.some(metric =>
     metric.dependencyGraphStatus === "incomplete" ||
     (metric.dependencyGraphStatus === "complete" && !Array.isArray(metric.dependsOn)));
@@ -33,12 +35,14 @@ export function phase2gOutcomeQualification(metadata = {}) {
     status,
     graphStatus,
     graphVersion: metadata.metricDependencyGraphVersion ?? null,
+    reasonCodes: [...evidence.dimensions.dependencyCompleteness.reasonCodes,
+      ...(metadata.measurementVersion !== 1 ? ["MEASUREMENT_VERSION_MISSING_OR_INCOMPATIBLE"] : [])],
     limitationDeclarationsPresent,
     scopedLimitationsPresent: limitationDeclarationsPresent ? scopedLimitations : null,
     message: !limitationDeclarationsPresent
       ? "The Phase 2G family scorecard is preserved as computed, but limitation declarations are missing; their absence cannot be inferred. Treat family decisions as descriptive and not qualified."
       : status === "not-qualified"
-        ? `The Phase 2G family scorecard is preserved as computed, but its decision labels are not graph-completeness-qualified: the dependency graph is ${graphStatus}. Treat family decisions as descriptive; downstream affected metrics cannot be ruled out.`
+        ? `The Phase 2G family scorecard is preserved as computed, but its decision labels are not graph-completeness-qualified: the dependency graph is ${graphStatus}. Check measurement version and limitation receipts. Treat family decisions as descriptive; downstream affected metrics cannot be ruled out.`
       : "The Phase 2G family scorecard is preserved as computed; the dependency-graph gate does not block its interpretation.",
   };
 }
@@ -112,17 +116,32 @@ export async function requalifyAdoptionCohort(records, report, current, verify) 
   const failedChecks = [];
   const graph = validateMetricDependencyGraph(entry);
   if (graph.coverage !== "semantically-audited") failedChecks.push("GRAPH_NOT_AUDITED");
+  const baseline = saved?.metricDependencyGraphVersion === 2 &&
+    report.provenance.gitCommit === "1943b193d922b0a2c7ed0e9691a5e8844f78fa96";
   if (![2, METRIC_DEPENDENCY_GRAPH_VERSION].includes(saved?.metricDependencyGraphVersion) ||
+      (saved.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+        phase2gOutcomeQualification({ ...saved, measurementVersion: protocol.measurementVersion }).status !== "eligible") ||
       saved.limitationDeclarationsKnown !== true || !isDeepStrictEqual(saved.limitations, entry.limitations))
     failedChecks.push("INCOMPATIBLE_DECLARATIONS");
+  // #634 named the ledger rather than its unchanged reviewExposure reducer.
+  const correctedSources = baseline ? {
+    reviewInspectionHours: "playbooks/review-ledger", verdicts: "playbooks/review-ledger/review-attempts",
+  } : {};
   const fields = ["name", "version", "unit", "aggregation", "observationInterval", "population",
-    "sentinel", "epistemicStatus", "denominator", "sourceMechanism", "missingData"];
+    "sentinel", "epistemicStatus", "denominator", "direction", "role", "missingData", "censoredWhenSentinel"];
   if (protocol.measurementVersion !== measurementVersion || saved?.metricsMeta?.length !== metricsMeta.length ||
-      metricsMeta.some((metric, i) => fields.some(key => metric[key] !== saved.metricsMeta[i]?.[key])))
+      metricsMeta.some((metric, i) => {
+        const recorded = saved.metricsMeta[i];
+        const expected = baseline ? metric.limitations?.map(({ dependencyPaths, ...rest }) => rest) : metric.limitations;
+        return fields.some(key => metric[key] !== recorded?.[key]) ||
+          recorded.sourceMechanism !== (correctedSources[metric.name] ?? metric.sourceMechanism) ||
+          !isDeepStrictEqual(recorded.limitations, expected);
+      }))
     failedChecks.push("MEASUREMENT_MISMATCH");
   if (Object.entries(fingerprints).some(([key, digest]) => !digest || report.provenance[key] !== digest) ||
       environment.nodeVersion !== process.version || environment.arch !== process.arch ||
       environment.platform !== process.platform || design.model !== current.model ||
+      design.steps !== current.steps || design.batchSteps !== current.batchSteps ||
       !isDeepStrictEqual(design.arms, current.arms) || protocol.oddSha256 !== current.oddSha256)
     failedChecks.push("IMPLEMENTATION_OR_PROTOCOL_MISMATCH");
   const replay = [];
@@ -138,7 +157,7 @@ export async function requalifyAdoptionCohort(records, report, current, verify) 
   const reusable = !failedChecks.length;
   const qualification = studyQualification(entry, {
     metrics: ["cleanMerges"], executionStatus: "completed", adoption: report.audit,
-    evidence: { reproducibility: replay.length ? replay.every(batch => batch.mismatches === 0) : undefined,
+    evidence: { reproducibility: replay.length ? replay.every(batch => batch.verified) : undefined,
       internalValidity: reusable },
     decision: reusable ? { status: Object.values(report.phase2g.family).some(effect =>
       effect.decision === "inconclusive") ? "inconclusive" : "supported" } : undefined,
@@ -151,6 +170,7 @@ export async function requalifyAdoptionCohort(records, report, current, verify) 
     nodeVersion: process.version, runtimeSha256, implementationDigest: fingerprints.implementationDigest,
     graphVersion: METRIC_DEPENDENCY_GRAPH_VERSION, graphFingerprint: await graphFingerprint(METRIC_DEPENDENCY_GRAPH_VERSION, metricsMeta),
     recordedGraphVersion: saved?.metricDependencyGraphVersion ?? null, recordedStatus: report.phase2g.qualification.status,
+    correctedSources,
     failedChecks, replay, ...qualification, contrasts,
     limitations: entry.limitations.filter(item => qualification.limitationIds.includes(item.id)),
     remainingWork: reusable ? ["Independent workplace observations", "Held-out intervention validation",

@@ -27,6 +27,14 @@ planned cell, inconsistent receipt or incompatible run is an error. An
 inactive cell, no implementation claim or first-production assessment,
 or no candidate generation in an AI-generated cell makes that **point**
 unsupported. Configuration alone is not evidence that the mechanism ran.
+
+The staffing factor compares **policy assignments**, not the effect of
+performing an extra repair or inspection. `staffingService` separately
+reports author inspection in cross-trained cells and additional-peer
+repair in four-reviewer shared cells, by seed and arm. A zero is inactive
+service, not evidence of a successful repair or a structural zero effect.
+These post-assignment events do not select observations into the policy
+comparison. Missing hours cannot establish service exposure.
 The output records the cells responsible, missing outcomes and the count
 of defects still censored at cutoff. It does not treat censored work as
 eventual success or infer eventual escapes.

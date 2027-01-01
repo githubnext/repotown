@@ -134,7 +134,13 @@ function auditAdoptionGraph(entry, definitions, names, errors) {
         errors.push(`Missing, stale or conflicting ${kind} dependencies for ${name}`);
     }
   }
-  const caveats = new Map(entry.limitations?.map(item => [item.id, item.measurements]));
+  const caveats = new Map();
+  for (const item of entry.limitations ?? []) {
+    const scope = limitationScope(item, { measurementVersion: 1 });
+    if (item.id?.startsWith("adoption-") && (!scope.applies || scope.missing.length))
+      errors.push(`Conflicting applicability for ${item.id}`);
+    caveats.set(item.id, item.measurements);
+  }
   return caveats.has("adoption-empirical-validation-gap") && caveats.get("adoption-empirical-validation-gap") === undefined &&
     sameIds(caveats.get("adoption-assigned-quotes-only"), ["requestedInspectionHours"]) &&
     (reviewOnly || sameIds(caveats.get("adoption-cutoff-quality"), ["cleanMerges", "introducedDefects", "escapedDefects"]) &&
@@ -217,8 +223,10 @@ export function validateMetricDependencyGraph(entry = {}) {
   } else for (const { id, measurements } of limitations) {
     if (measurements === undefined) continue;
     if (!Array.isArray(measurements)) errors.push(`Limitation "${id}" measurements must be an array.`);
-    else if (!measurements.length || !validIds(measurements) || measurements.some(name => !known.has(name)))
-      errors.push(`Limitation "${id}" references unknown metric(s), duplicates or no measurements: ${measurements.join(", ")}.`);
+    else if (!measurements.length || !validIds(measurements))
+      errors.push(`Limitation "${id}" has invalid, duplicate or empty measurements.`);
+    else if (measurements.some(name => !known.has(name)))
+      errors.push(`Limitation "${id}" references unknown metric(s): ${measurements.filter(name => !known.has(name)).join(", ")}.`);
   }
   const audited = adoption && !errors.length && auditAdoptionGraph(entry, definitions, names, errors);
   if (errors.length) return { status: "incomplete", coverage: "invalid", errors };

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { adoptionObservation } from "../public/cracktro/studies/adoption-trial.js";
 import { resolveStudy } from "../public/studies.js";
+import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../public/study-metrics.js";
 import { adoptionReport } from "../src/engine/adoption-report.js";
 import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
 import { compareStudyArms, studyLimitations } from "../src/engine/study-semantics.js";
@@ -78,8 +79,9 @@ test("Clover and the host use the same audited pilot contrasts, including revers
   const clover = compareStudyArms(study, trials, { metrics: ["cleanMerges"] });
   const clean = clover.comparisons.find(c => c.candidateArm === "C").metrics[0];
   assert.deepEqual(clean.pairedCi95, effect.ci95);
-  assert.equal(clean.decision.status, "abstain");
-  assert.match(clean.decision.rationale, /dependency graph/i);
+  assert.equal(clean.decision.status, "inconclusive");
+  assert.match(clean.decision.rationale, /Descriptive contrast/);
+  assert.equal(clover.decision.status, "abstain");
   const reverse = await service.compare(runId, "A", { referenceArm: "C", metrics: ["cleanMerges"] });
   assert.deepEqual(reverse.comparisons[0].metrics.cleanMerges.ci95, [-effect.ci95[1], -effect.ci95[0]]);
   assert.ok("adoption" in reverse);
@@ -305,12 +307,14 @@ test("legacy run reads preserve recorded outcome parity while v2 interpretation 
   assert.equal(interpretedV2.scientificOutcome.decision, "abstain");
   assert.equal(interpretedV2.scientificOutcome.observedPairedSeeds, 4);
   const unsupportedGraph = structuredClone(v2Record);
-  unsupportedGraph.manifest.studyMetadata.metricDependencyGraphVersion = 3;
+  unsupportedGraph.manifest.studyMetadata.metricDependencyGraphVersion = METRIC_DEPENDENCY_GRAPH_VERSION + 1;
   unsupportedGraph.manifest.studyMetadata.metricsMeta = metricsMeta.map(metric =>
     ({ ...metric, dependencyGraphStatus: "complete", dependsOn: [] }));
   const interpretedUnsupported = recomputeResultsFromRecord(unsupportedGraph);
   assert.equal(interpretedUnsupported.scientificOutcome.decision, "abstain");
   assert.match(interpretedUnsupported.scientificOutcome.reason, /dependency graph is unknown or incomplete/);
+  unsupportedGraph.manifest.studyMetadata.metricDependencyGraphVersion = METRIC_DEPENDENCY_GRAPH_VERSION;
+  assert.equal(recomputeResultsFromRecord(unsupportedGraph).scientificOutcome.decision, "abstain");
 });
 
 test("adoption dependency declarations follow actual metric reducers without inferring shared-event edges", async () => {

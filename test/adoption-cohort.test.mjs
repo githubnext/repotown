@@ -72,12 +72,22 @@ test("MCP adoption cohort routes the complete report without truncation", async 
 test("Phase 2G family interpretation discloses an unqualified dependency graph", async () => {
   const { entry } = await resolveStudy("agent-adoption-verification");
   const currentAdoptionMetadata = {
+    measurementVersion: 1,
     metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
     limitations: entry.limitations,
     limitationDeclarationsKnown: true,
     metricsMeta: buildMetricsMetadata(entry),
   };
   assert.equal(phase2gOutcomeQualification(currentAdoptionMetadata).status, "eligible");
+  for (const change of [
+    metadata => delete metadata.measurementVersion,
+    metadata => delete metadata.metricsMeta.find(metric => metric.name === "cleanMerges").limitations,
+    metadata => { metadata.limitations[2].applicability.measurementVersion = 999; },
+  ]) {
+    const corrupted = structuredClone(currentAdoptionMetadata);
+    change(corrupted);
+    assert.equal(phase2gOutcomeQualification(corrupted).status, "not-qualified");
+  }
   const qualification = phase2gOutcomeQualification({
     metricDependencyGraphVersion: 2,
     limitations: entry.limitations,

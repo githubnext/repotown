@@ -548,6 +548,18 @@ test("read-only browser and host diagnostics identify the same graph without pro
   assert.equal(historical.scientificDecision, "abstain");
 });
 
+test("browser diagnostics bind polarity to the recorded snapshot, not the live catalog", async () => {
+  const entry = { id: "polarity", metrics: ["value"], metricDefinitions: { value: { direction: "higher" } }, limitations: [] };
+  const seeds = [1, 2, 3, 4];
+  const rows = seeds.flatMap(seed => ["A", "B"].map(arm => ({ arm, seed, state: { value: Number(arm === "B") } })));
+  const study = { entry, spec: { id: entry.id }, design: { seeds, steps: 1, arms: { A: {}, B: {} } }, runs: rows };
+  const run = { rows, status: "completed", measurementMetadataSnapshot: studyMeasurementMetadataSnapshot(entry) };
+  const recorded = await browserStudyDiagnostics(study, run);
+  assert.equal(recorded.scientificDecision, "supported");
+  entry.metricDefinitions.value.direction = "lower";
+  assert.deepEqual(await browserStudyDiagnostics(study, run), recorded);
+});
+
 test("server Study Cards distinguish saved outcomes from current qualification", () => {
   const entry = { id: "legacy-card", title: "Fixture", question: "Q?", metrics: ["value"] };
   const study = { entry, spec: { id: entry.id }, design: { arms: { A: {} }, seeds: [1], steps: 1 }, runs: [] };

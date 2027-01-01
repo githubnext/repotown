@@ -140,12 +140,24 @@ function progress(item, record) {
     ...(record && remaining.length && { remaining }) };
 }
 
+function recoveryDesign(repoRoot) {
+  const { amendment, replication, points } = adoptionMorrisDesign(repoRoot);
+  const contract = { amendment: amendment.id, amendmentSha256: sha256File(join(repoRoot, amendmentPath)),
+    designSha256: amendment.designSha256, runtimeSha256: adoptionRuntimeSha256(repoRoot) };
+  return { amendment, replication, points, contract };
+}
+
+export async function validateMorrisReplay(store, context, manifest) {
+  const { points, contract } = recoveryDesign(context.repoRoot);
+  const item = points[manifest.executionContract.index];
+  check(item?.spec.id === manifest.studyId, "incompatible point identity.");
+  await inspectPoint(store, context, item, manifest, contract);
+}
+
 /** One invocation can dispatch only the first incomplete point; all work stays in the Studies store. */
 export async function adoptionMorris(store, context, { point = undefined, signal = undefined,
   onEvent = undefined, records = false } = {}) {
-  const { amendment, replication, points } = adoptionMorrisDesign(context.repoRoot);
-  const contract = { amendment: amendment.id, amendmentSha256: sha256File(join(context.repoRoot, amendmentPath)),
-    designSha256: amendment.designSha256, runtimeSha256: adoptionRuntimeSha256(context.repoRoot) };
+  const { amendment, replication, points, contract } = recoveryDesign(context.repoRoot);
   const inspect = async () => {
     const found = persistedPoints(store, points, amendment);
     const rows = [];
@@ -177,7 +189,11 @@ export async function adoptionMorris(store, context, { point = undefined, signal
       } else {
         await store.startRun(resolved, { ...options, budget, signal, onEvent });
       }
-      return adoptionMorris(store, context);
+      const completed = persistedPoints(store, points, amendment).get(next.spec.id);
+      check(completed, "dispatched point is missing its manifest.");
+      const checked = await inspectPoint(store, context, next, completed, contract);
+      rows[next.index] = progress(next, checked.record);
+      if (checked.record.state.status === "completed") next = points[next.index + 1] ?? null;
     }
     if (records) return rows;
     const completedCells = rows.reduce((n, row) => n + row.completedCells, 0);
@@ -189,8 +205,4 @@ export async function adoptionMorris(store, context, { point = undefined, signal
   if (point === undefined) return inspect();
   check(Number.isInteger(point) && points[point] && !records, "specify one point index from 0 through 31.");
   return withFileLock(join(store.runsRoot, "_locks", `${amendment.id}.lock`), inspect, { timeoutMs: 100 });
-}
-
-export async function adoptionMorrisRecords(service) {
-  return service.adoptionMorris({ records: true });
 }

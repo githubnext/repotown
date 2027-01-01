@@ -1440,7 +1440,8 @@ export function createStudiesService(config = {}) {
     const { adoptionRuntimeSha256 } = await import("./adoption-morris.mjs");
     const { entry, metricsMeta, design, workerFilePath, recipeFilePath, oddFilePath } = resolved;
     const requalification = await requalifyAdoptionCohort(records, report, {
-      entry, metricsMeta, model: design.model, arms: design.arms, oddSha256: sha256File(oddFilePath),
+      entry, metricsMeta, model: design.model, arms: design.arms, steps: design.steps, batchSteps: design.batchSteps,
+      oddSha256: sha256File(oddFilePath),
       fingerprints: studyImplementationFingerprint(workerFilePath, recipeFilePath, repoRoot),
       revision: readGitCommit(repoRoot), runtimeSha256: adoptionRuntimeSha256(repoRoot),
     }, runId => verify(runId, options));
@@ -2193,6 +2194,10 @@ export function createStudiesService(config = {}) {
       throw err;
     }
     const { manifest, checkpoints } = rec;
+    if (manifest.executionContract?.amendment) {
+      const { validateMorrisReplay } = await import("./adoption-morris.mjs");
+      await validateMorrisReplay(store, baseContext, manifest);
+    }
     /** @type {Array<Record<string, any>>} */
     const planItems = options.trialIndex !== undefined
       ? manifest.trialsPlan.filter((/** @type {any} */ t) => t.trialIndex === Number(options.trialIndex))
