@@ -29,7 +29,7 @@ test("labor diagnostics preserve human capacity buckets and separate overlapping
   assert.equal(result.components.review.hours, .75);
   assert.equal(result.components.outputComprehension.hours, .25);
   assert.equal(result.components.outputComprehension.overlaps, "supervision");
-  assert.equal(result.otherClocks.authorAgentExecutionSessionHours, 9);
+  assert.equal(result.otherClocks.authorSelectedAgentCodingPhaseSessionHours, 9);
   assert.equal(result.otherClocks.reviewWaitingRequestHours, 12);
   for (const name of ["taskUnderstanding", "integration", "rework", "remediation"]) {
     assert.deepEqual(result.components[name], { hours: null, status: "unobserved" });
@@ -54,6 +54,6 @@ test("native delegated work exposes comprehension as a supervision subset", () =
   assert.ok(labor.components.delegation.hours > 0);
   assert.ok(labor.components.outputComprehension.hours > 0);
   assert.ok(labor.components.outputComprehension.hours <= labor.components.supervision.hours);
-  assert.equal(labor.otherClocks.authorAgentExecutionSessionHours, values.agentHours);
+  assert.equal(labor.otherClocks.authorSelectedAgentCodingPhaseSessionHours, values.agentHours);
   assert.equal(labor.otherClocks.reviewWaitingRequestHours, values.reviewWaitingHours);
 });

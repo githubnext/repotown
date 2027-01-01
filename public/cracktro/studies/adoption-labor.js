@@ -46,14 +46,14 @@ export function adoptionLabor(human, service, values, cutoffSeconds) {
       remediation: { hours: null, status: "unobserved" },
     },
     otherClocks: {
-      authorAgentExecutionSessionHours: values.agentHours,
+      authorSelectedAgentCodingPhaseSessionHours: values.agentHours,
       reviewWaitingRequestHours: values.reviewWaitingHours,
     },
     interpretation: {
       human: "Activity buckets partition occupied scheduled human capacity, including nonproductive occupied time.",
       boundaries: "Specification also includes actions such as commitPush; implementation is a catch-all. Inspection can include security review. Repair is not exclusively incident remediation or all rework.",
       overlap: "Output comprehension is a subset of supervision; the other component views overlap activity buckets and must not be added to them.",
-      clocks: "Agent execution is summed author session time; review waiting is summed request time. Neither is human labor or necessarily wall-clock time.",
+      clocks: "The author agent counter sums selected active jobs in coding phases, excluding CI and unattended sessions; it can include travel, coordination and cognitive delay, so it is not productive agent time. Review waiting is summed request time. Neither is human labor or necessarily wall-clock time.",
       missing: "No aggregate receipts separately identify task understanding, integration, total rework, or incident remediation labor. Absence of a receipt is not evidence of zero labor.",
     },
   };
