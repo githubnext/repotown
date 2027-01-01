@@ -46,16 +46,22 @@ export const DECISION_META = Object.freeze({
  * @param {any} entry
  * @param {readonly string[]} metrics
  * @param {string} [source]
+ * @param {readonly string[]} [guardrails]
  */
-export function studyLimitations(entry, metrics, source = "study catalog") {
+export function studyLimitations(entry, metrics, source = "study catalog", guardrails = []) {
   const declarations = Array.isArray(entry?.limitations) ? entry.limitations : [];
   return declarations.flatMap(declaration => {
     if (!Array.isArray(declaration.measurements)) {
       return [{ source, scope: "study", declaration, appliesTo: [] }];
     }
-    const appliesTo = [...new Set(metrics)].flatMap(metric => {
+    const appliesTo = [...new Set([...metrics, ...guardrails])].flatMap(metric => {
+      if (entry.restrictToKnownMetrics && !entry.metrics.includes(metric)) return [];
       const match = metricLimitations({ ...entry, limitations: [declaration] }, metric)[0];
-      return match ? [{ metric, ...(match.propagatedFrom && { propagatedFrom: match.propagatedFrom }) }] : [];
+      return match ? [{
+        metric,
+        ...(guardrails.includes(metric) && { role: "guardrail" }),
+        ...(match.propagatedFrom && { propagatedFrom: match.propagatedFrom }),
+      }] : [];
     });
     return appliesTo.length ? [{ source, scope: "measurement", declaration, appliesTo }] : [];
   });
@@ -64,8 +70,8 @@ export function studyLimitations(entry, metrics, source = "study catalog") {
 /** @param {any[]} limitations @param {string} studyId */
 export function formatStudyLimitations(limitations, studyId) {
   return limitations.map(({ source, scope, declaration, appliesTo }) => {
-    const target = scope === "study" ? "study-wide" : appliesTo.map(({ metric, propagatedFrom }) =>
-      propagatedFrom?.length ? `${metric} (via ${propagatedFrom.join(", ")})` : metric).join(", ");
+    const target = scope === "study" ? "study-wide" : appliesTo.map(({ metric, propagatedFrom, role }) =>
+      `${metric}${propagatedFrom?.length ? ` (via ${propagatedFrom.join(", ")})` : ""}${role === "guardrail" ? " [guardrail]" : ""}`).join(", ");
     const details = [
       `source: ${studyId}/${declaration.id} (${source})`,
       `scope: ${target}`,
@@ -523,6 +529,8 @@ export function compareStudyArms(study, rows, options = {}) {
       primaryMetric: separateEndpoints ? null : primary.metric,
       decision: overallDecision,
       guardrailViolations,
+      evaluatedGuardrails: adoption || templateId === "cross-model-convergence" || separateEndpoints
+        ? [] : allMetricResults.filter(m => isGuardrailMetric(m.metric, m === primary)).map(m => m.metric),
       metrics: requestedResults,
     };
   });
@@ -598,6 +606,7 @@ export function compareStudyArms(study, rows, options = {}) {
     referenceArm,
     bestCandidateArm,
     selectedMetrics: requestedMetrics,
+    evaluatedGuardrails: [...new Set(comparisons.flatMap(c => c.evaluatedGuardrails))],
     arms: armSummaries,
     comparisons,
     guardrailViolations: comparisons.flatMap(c => c.guardrailViolations ?? []),
@@ -636,7 +645,7 @@ export function explainStudyResult(study, rows, options = {}) {
       lines.push(`- ${comp.candidateArm} vs ${comp.referenceArm}: ${top.join(" · ")}`);
     }
     if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
-    lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource), study.entry.id));
+    lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails), study.entry.id));
     lines.push(report.scopeNote);
     return {
       report: { ...report, decision: abstainDecision },
@@ -659,7 +668,7 @@ export function explainStudyResult(study, rows, options = {}) {
   }
   for (const caveat of decision.caveats) lines.push(`Note: ${caveat}`);
   if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
-  lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource), study.entry.id));
+  lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails), study.entry.id));
   lines.push(report.scopeNote);
   return { report, text: lines.join("\n") };
 }

@@ -101,6 +101,28 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
 }
 
 /**
+ * Use only the metric graph retained with a run. Older manifests without a
+ * graph can still report direct declarations, but cannot propagate them.
+ * @param {string} id
+ * @param {any} metadata
+ */
+export function recordedStudyLimitations(id, metadata) {
+  const recordedMetrics = metadata?.metricsMeta;
+  const hasRecordedMetrics = Array.isArray(recordedMetrics);
+  return {
+    entry: {
+      id,
+      metrics: hasRecordedMetrics ? recordedMetrics.map((/** @type {any} */ metric) => metric.name) : [],
+      restrictToKnownMetrics: hasRecordedMetrics,
+      metricDefinitions: Object.fromEntries((hasRecordedMetrics ? recordedMetrics : []).map((/** @type {any} */ metric) =>
+        [metric.name, metric.dependsOn ? { dependsOn: metric.dependsOn } : {}])),
+      limitations: metadata?.limitations ?? [],
+    },
+    source: hasRecordedMetrics ? "run manifest" : "run manifest; metric dependency metadata unavailable",
+  };
+}
+
+/**
  * Build a compact, LLM-safe and UI-ready Study Card payload from a study + live/partial run
  * OR completed canonical `results` (`arms`, `comparisons`, `scientificOutcome`).
  * Never includes raw trial arrays or large histories.
@@ -316,7 +338,10 @@ export function buildStudyCardPayload(study, {
     arms: Object.keys(design.arms),
     referenceArm: comp?.referenceArm ?? effectiveResults?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
     selectedMetrics: metrics,
-    limitations: studyLimitations(study.limitationEntry ?? entry, selectedMetrics?.length ? selectedMetrics : entry.metrics, study.limitationSource),
+    limitations: studyLimitations(study.limitationEntry ?? entry,
+      selectedMetrics?.length ? selectedMetrics
+        : study.limitationEntry?.restrictToKnownMetrics ? study.limitationEntry.metrics : entry.metrics,
+      study.limitationSource, comp?.evaluatedGuardrails),
     armSummaries: formattedArmSummaries,
     comparisons: formattedComparisons,
     decision: {
@@ -457,17 +482,11 @@ export function createStudiesBackend({
       ? { ...catalogEntry, measurementVersion: manifest.protocol?.measurementVersion ?? 1 }
       : catalogEntry;
     const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
-    const recordedMetrics = manifest.studyMetadata?.metricsMeta ?? [];
+    const recordedLimitations = recordedStudyLimitations(entry.id, manifest.studyMetadata);
     const study = {
       entry: studyEntryForDesign(entry, manifest.design.arms),
-      limitationEntry: {
-        id: entry.id,
-        metrics: entry.metrics,
-        metricDefinitions: Object.fromEntries(recordedMetrics.map((/** @type {any} */ metric) =>
-          [metric.name, metric.dependsOn ? { dependsOn: metric.dependsOn } : {}])),
-        limitations: manifest.studyMetadata?.limitations ?? [],
-      },
-      limitationSource: "run manifest",
+      limitationEntry: recordedLimitations.entry,
+      limitationSource: recordedLimitations.source,
       spec: portableSpec,
       design: manifest.design,
       runs: manifest.trialsPlan ?? [],
