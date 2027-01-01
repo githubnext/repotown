@@ -42,6 +42,7 @@ export { QUALITY_METRIC_DEFINITIONS, seededPrng, sortedQuantile };
  *   denominator: string,
  *   version: number,
  *   sourceMechanism: string,
+ *   dependencyGraphStatus: "unknown" | "incomplete" | "complete",
  *   fidelity?: string,
  *   uncertainty?: string,
  *   comparisonCompatibility?: string,
@@ -156,6 +157,7 @@ export function detectSentinel(entry, metric) {
  *   primary?: string,
  *   metrics: string[],
  *   metricDefinitions?: Record<string, any>,
+ *   metricDependencyGraphStatus?: "unknown" | "incomplete" | "complete",
  *   interpretation?: string,
  *   limitations?: Array<Record<string, any>>
  * }} entry
@@ -165,6 +167,15 @@ export function detectSentinel(entry, metric) {
 export function buildMetricsMetadata(entry, stateFields = {}) {
   const declaredLimitations = Array.isArray(entry.limitations) ? entry.limitations : [];
   const canonicalMetrics = new Set(entry.metrics ?? []);
+  const definitions = entry.metricDefinitions ?? entry.metricDefs ?? entry.semantics?.metrics ?? {};
+  const declaredGraphStatus = entry.metricDependencyGraphStatus;
+  const hasDeclaredEdges = Object.values(definitions).some(definition =>
+    Object.hasOwn(definition ?? {}, "dependsOn"));
+  const dependencyGraphStatus = declaredGraphStatus ??
+    (hasDeclaredEdges ? "incomplete" : "unknown");
+  if (!["unknown", "incomplete", "complete"].includes(dependencyGraphStatus)) {
+    throw new TypeError(`Invalid metric dependency graph status: ${dependencyGraphStatus}`);
+  }
   for (const limitation of declaredLimitations) {
     if (!Object.hasOwn(limitation ?? {}, "measurements")) continue;
     if (!Array.isArray(limitation.measurements)) {
@@ -215,10 +226,11 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       denominator: baseDef.denominator,
       version: baseDef.version,
       sourceMechanism: baseDef.sourceMechanism,
+      dependencyGraphStatus,
       ...(baseDef.fidelity && { fidelity: baseDef.fidelity }),
       ...(baseDef.uncertainty && { uncertainty: baseDef.uncertainty }),
       ...(baseDef.comparisonCompatibility && { comparisonCompatibility: baseDef.comparisonCompatibility }),
-      ...(baseDef.dependsOn && { dependsOn: baseDef.dependsOn }),
+      ...(Array.isArray(baseDef.dependsOn) && { dependsOn: baseDef.dependsOn }),
       wireType,
       description: baseDef.description ?? `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
       ...(limitations.length ? { limitations } : {}),
@@ -242,8 +254,8 @@ export function metricSemanticMismatches(a, b) {
   /** @type {(keyof MetricMetadata)[]} */
   const fields = ["id", "unit", "direction", "population", "denominator", "observationInterval",
     "aggregation", "version", "epistemicStatus", "sentinel", "censoredWhenSentinel", "missingData", "sourceMechanism",
-    "fidelity", "uncertainty", "comparisonCompatibility", "dependsOn"];
-  return fields.flatMap(field => {
+    "fidelity", "uncertainty", "comparisonCompatibility"];
+  const mismatches = fields.flatMap(field => {
     const left = a[field], right = b[field];
     if (["fidelity", "uncertainty", "comparisonCompatibility"].includes(field) &&
         left === undefined && right === undefined) return [];
@@ -258,6 +270,16 @@ export function metricSemanticMismatches(a, b) {
         JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())) return [];
     return [`${a.name ?? a.id ?? "metric"} ${field} "${String(left)}" vs "${String(right)}"`];
   });
+  const graphA = a.dependencyGraphStatus ?? "unknown";
+  const graphB = b.dependencyGraphStatus ?? "unknown";
+  if (graphA !== "complete" || graphB !== "complete") {
+    mismatches.push(`metric dependency graph is not known complete (first: ${graphA}; second: ${graphB})`);
+  } else if (!Array.isArray(a.dependsOn) || !Array.isArray(b.dependsOn)) {
+    mismatches.push("metric dependency graph is marked complete but a metric's dependencies are undeclared");
+  } else if (JSON.stringify([...a.dependsOn].sort()) !== JSON.stringify([...b.dependsOn].sort())) {
+    mismatches.push(`metric dependency graph edges differ (${JSON.stringify(a.dependsOn)} vs ${JSON.stringify(b.dependsOn)})`);
+  }
+  return mismatches;
 }
 
 /**
@@ -524,11 +546,29 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
  *   metricsMeta: MetricMetadata[],
  *   armSummaries: Record<string, Record<string, ReturnType<typeof summarizeArmMetric>>>,
  *   comparisons: Array<{ candidateArm: string, referenceArm: string, metrics: Record<string, ReturnType<typeof compareMetricSeries>> }>,
+ *   limitations?: Array<Record<string, any>>,
  *   separateEndpoints?: boolean,
  *   minPairedSeeds?: number
  * }} params
  */
 export function evaluateScientificOutcome(params) {
+  const hasScopedLimitations = params.metricsMeta.some(metric =>
+    metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
+    params.limitations?.some(limitation => Array.isArray(limitation.measurements));
+  if (hasScopedLimitations && params.metricsMeta.some(metric =>
+    metric.dependencyGraphStatus !== "complete")) {
+    return {
+      decision: /** @type {ScientificDecision} */ ("abstain"),
+      reason: "A measurement-scoped limitation is present, but the metric dependency graph is unknown or incomplete; downstream affected metrics cannot be ruled out.",
+      confidenceLevel: 0.95,
+      primaryMetric: params.metricsMeta.find(metric => metric.role === "primary")?.name ?? params.metricsMeta[0]?.name ?? null,
+      referenceArm: params.referenceArm,
+      bestCandidateArm: null,
+      minPairedSeedsRequired: params.minPairedSeeds ?? 4,
+      observedPairedSeeds: 0,
+      guardrailViolations: [],
+    };
+  }
   if (!params.separateEndpoints) return evaluateEndpoint(params);
   const guardrails = params.metricsMeta.filter(m => m.role === "guardrail");
   const endpoints = params.metricsMeta.filter(m => m.role === "primary").map(metric =>
@@ -1321,6 +1361,7 @@ export function reduceStudyResults(input) {
       metricsMeta,
       armSummaries,
       comparisons,
+      limitations,
     });
 
   const factorialEffects = factorial

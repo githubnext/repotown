@@ -1833,7 +1833,8 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
     jobs: 2,
   });
   const crossRunLimitations = await apiService.compare(limitedRun.runId, secondLimitedRun.runId);
-  assert.equal(crossRunLimitations.comparability.comparable, true);
+  assert.equal(crossRunLimitations.comparability.comparable, false);
+  assert.match(crossRunLimitations.scientificOutcome.reason, /dependency graph/);
   assert.deepEqual(crossRunLimitations.studyLimitations, {
     [limitedRun.runId]: reportedLimitations,
     [secondLimitedRun.runId]: reportedLimitations,
@@ -1954,6 +1955,8 @@ test("runtime budget pause, cross-run horizon/multi-arm compare, tamper detectio
   }, { jobs: 2 });
   const multiCross = await service.compare(multiBase.runId, multiImprovedSecond.runId);
   assert.equal(multiCross.comparability.comparable, true);
+  assert.ok(multiCross.comparability.warnings.some((/** @type {string} */ warning) =>
+    /metric dependency graph is not known complete/.test(warning)));
   assert.equal(multiCross.scientificOutcome.decision, "supported");
   assert.equal(multiCross.scientificOutcome.bestCandidateArm, `${multiImprovedSecond.runId}:Two reviews per day`);
   assert.equal(multiCross.scientificOutcome.referenceArm, `${multiBase.runId}:Two reviews per day`);

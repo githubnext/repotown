@@ -9,7 +9,7 @@ import { validationStudyError } from "./definitions.mjs";
 /** @type {Map<string, string | null>} */
 const gitCommitCache = new Map();
 
-export const METRIC_DEPENDENCY_GRAPH_VERSION = 1;
+export const METRIC_DEPENDENCY_GRAPH_VERSION = 2;
 
 /**
  * Deterministic canonical JSON string with lexicographically sorted object keys.

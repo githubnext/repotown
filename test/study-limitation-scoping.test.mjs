@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildMetricsMetadata, metricSemanticMismatches } from "../src/studies/semantics.mjs";
+import {
+  buildMetricsMetadata,
+  evaluateScientificOutcome,
+  metricSemanticMismatches,
+} from "../src/studies/semantics.mjs";
 import { metricDefinition } from "../public/study-metrics.js";
 
 test("measurement caveats apply only to explicitly named Study metrics", () => {
@@ -21,6 +25,7 @@ test("measurement caveats apply only to explicitly named Study metrics", () => {
 
   assert.deepEqual(metrics[0].limitations, [scoped]);
   assert.equal(Object.hasOwn(metrics[1], "limitations"), false);
+  assert.ok(metrics.every(metric => metric.dependencyGraphStatus === "unknown"));
   for (const m of metrics) {
     assert.equal(m.id, m.name);
     assert.equal(typeof m.unit, "string");
@@ -39,7 +44,7 @@ test("comparison semantics distinguish effort, waiting, verdicts and clean deliv
     direction: /** @type {const} */ ("neutral"), observationInterval: "study-horizon",
     epistemicStatus: /** @type {const} */ ("observed"),
     sentinel: null, censoredWhenSentinel: false, missingData: "complete-finite-required",
-    sourceMechanism: "review-ledger" };
+    sourceMechanism: "review-ledger", dependencyGraphStatus: "complete", dependsOn: [] };
   assert.deepEqual(metricSemanticMismatches(waiting, { ...waiting }), []);
   assert.match(metricSemanticMismatches(waiting, { ...waiting, unit: "person-hours" }).join(), /unit/);
   assert.match(metricSemanticMismatches(waiting, { ...waiting, denominator: "completed requests" }).join(), /denominator/);
@@ -48,7 +53,11 @@ test("comparison semantics distinguish effort, waiting, verdicts and clean deliv
   assert.deepEqual(metricSemanticMismatches({ ...waiting, dependsOn: ["a", "b"] },
     { ...waiting, dependsOn: ["b", "a"] }), []);
   assert.match(metricSemanticMismatches({ ...waiting, dependsOn: ["a"] },
-    { ...waiting, dependsOn: ["b"] }).join(), /dependsOn/);
+    { ...waiting, dependsOn: ["b"] }).join(), /dependency graph edges differ/);
+  assert.match(metricSemanticMismatches({ ...waiting, dependencyGraphStatus: "incomplete" },
+    { ...waiting, dependencyGraphStatus: "incomplete" }).join(), /not known complete/);
+  assert.match(metricSemanticMismatches({ ...waiting, dependencyGraphStatus: "complete" },
+    { ...waiting, dependencyGraphStatus: "unknown" }).join(), /not known complete/);
   const { unit, ...missingUnit } = waiting;
   assert.match(metricSemanticMismatches(waiting, missingUnit).join(), /unit is not declared/);
   assert.match(metricSemanticMismatches(missingUnit, missingUnit).join(), /unit is not declared/);
@@ -65,12 +74,22 @@ test("declared measurement descriptions survive metadata projection", () => {
 });
 
 test("declared metric dependencies propagate only relevant limitations transitively", () => {
+  const partial = buildMetricsMetadata({
+    id: "partial-dependency-contract",
+    metrics: ["base", "result"],
+    metricDefinitions: { result: { dependsOn: ["base"] } },
+  });
+  assert.ok(partial.every(metric => metric.dependencyGraphStatus === "incomplete"));
+
   const entry = {
     id: "dependency-contract",
     metrics: ["defects", "rate", "cost", "waiting"],
+    metricDependencyGraphStatus: "complete",
     metricDefinitions: {
+      defects: { dependsOn: [] },
       rate: { dependsOn: ["defects"] },
       cost: { dependsOn: ["rate"] },
+      waiting: { dependsOn: [] },
     },
     limitations: [{ id: "censored", measurements: ["defects"] }],
   };
@@ -82,9 +101,61 @@ test("declared metric dependencies propagate only relevant limitations transitiv
   }
   assert.equal(metadata.find(item => item.name === "waiting").limitations, undefined);
   assert.throws(() => buildMetricsMetadata({
-    ...entry, metricDefinitions: { rate: { dependsOn: ["missing"] } },
+    ...entry, metricDependencyGraphStatus: "incomplete",
+    metricDefinitions: { rate: { dependsOn: ["missing"] } },
   }), /Invalid metric dependencies/);
   assert.throws(() => buildMetricsMetadata({
-    ...entry, metricDefinitions: { rate: { dependsOn: ["cost"] }, cost: { dependsOn: ["rate"] } },
+    ...entry, metricDependencyGraphStatus: "incomplete",
+    metricDefinitions: { rate: { dependsOn: ["cost"] }, cost: { dependsOn: ["rate"] } },
   }), /Cyclic metric dependency/);
+  assert.throws(() => buildMetricsMetadata({
+    ...entry, metricDefinitions: { defects: { dependsOn: [] } },
+  }), /complete metric dependency graph must declare dependsOn/);
+});
+
+test("unknown and incomplete dependency graphs cannot promote outcomes with scoped limitations", () => {
+  const scoped = { id: "latent-base", measurements: ["base"] };
+  const summaries = {
+    A: { value: { count: 4, unavailableRate: 0 } },
+    B: { value: { count: 4, unavailableRate: 0 } },
+  };
+  const comparisons = [{
+    candidateArm: "B",
+    referenceArm: "A",
+    metrics: { value: { nPairs: 4, missingPairs: 0, delta: 1, directionallySupported: true, ci95: [0.2, 1.8] } },
+  }];
+  for (const dependencyGraphStatus of ["unknown", "incomplete"]) {
+    const uncertain = evaluateScientificOutcome({
+      executionStatus: "completed",
+      armNames: ["A", "B"],
+      referenceArm: "A",
+      metricsMeta: [{
+        name: "value",
+        role: "primary",
+        direction: "higher-is-better",
+        dependencyGraphStatus,
+      }],
+      armSummaries: summaries,
+      comparisons,
+      limitations: [scoped],
+    });
+    assert.equal(uncertain.decision, "abstain");
+    assert.match(uncertain.reason, /dependency graph is unknown or incomplete/);
+  }
+
+  const complete = evaluateScientificOutcome({
+    executionStatus: "completed",
+    armNames: ["A", "B"],
+    referenceArm: "A",
+    metricsMeta: [{
+      name: "value",
+      role: "primary",
+      direction: "higher-is-better",
+      dependencyGraphStatus: "complete",
+      dependsOn: [],
+    }],
+    armSummaries: summaries,
+    comparisons,
+  });
+  assert.equal(complete.decision, "supported");
 });
