@@ -90,3 +90,25 @@ test("Phase 2G family interpretation discloses an unqualified dependency graph",
   assert.equal(complete.status, "eligible");
   assert.equal(complete.graphStatus, "complete");
 });
+
+test("Phase 2G qualification distinguishes missing, explicitly empty, and legacy limitation metadata", () => {
+  const missing = phase2gOutcomeQualification({});
+  assert.equal(missing.status, "not-qualified");
+  assert.equal(missing.limitationDeclarationsPresent, false);
+  assert.equal(missing.scopedLimitationsPresent, null);
+  assert.match(missing.message, /limitation declarations are missing/);
+
+  const empty = phase2gOutcomeQualification({ limitations: [] });
+  assert.equal(empty.status, "eligible");
+  assert.equal(empty.limitationDeclarationsPresent, true);
+  assert.equal(empty.scopedLimitationsPresent, false);
+
+  const legacy = phase2gOutcomeQualification({
+    metricDependencyGraphVersion: 1,
+    limitations: [{ id: "legacy-gap", measurements: ["cleanMerges"] }],
+    metricsMeta: [{ name: "cleanMerges" }],
+  });
+  assert.equal(legacy.status, "not-qualified");
+  assert.equal(legacy.graphStatus, "unknown");
+  assert.equal(legacy.graphVersion, 1);
+});
