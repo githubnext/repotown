@@ -140,6 +140,23 @@ the fixed seeds and stopping rule were unchanged. All five batches replayed
 all 640 cells without mismatch at that revision, with fingerprints and
 checkpoints verified independently of the exposure audit.
 
+The same fixed seeds and arms were re-executed at
+`6cc78c7fdcb6b978c875487c0ead3715b1736d13`, with Node 26.15.1 and two
+workers. All 640 cells completed, passed the exposure and matched-input
+audit, and replayed without mismatch at that revision. The nine-effect
+family exactly matches the table below. This is implementation reproduction
+on reused seeds, not a second independent replication. Execution wall times
+for the five batches were 100.558, 107.103, 96.194, 100.863 and 66.685
+seconds; replay times were approximately 68, 71, 70, 70 and 77 seconds.
+No external inference was used. The runs are, in seed order:
+`run-20270101010923-agent-adoption-verificat-20400106`,
+`run-20270101011118-agent-adoption-verificat-45ee4bf8`,
+`run-20270101011305-agent-adoption-verificat-89000cc7`,
+`run-20270101011443-agent-adoption-verificat-723ac5a8`, and
+`run-20270101011624-agent-adoption-verificat-47bb10fc`.
+The original cohort does not pass the later implementation fingerprint
+check; the new runs retain their own execution provenance.
+
 The table gives paired mean differences in clean merges at cutoff, rounded
 to three decimals, and the nine adjusted percentile-bootstrap intervals.
 The existing `adoptionFactorial` Phase 2G option resamples complete seed
