@@ -15,6 +15,10 @@ export function observationProtocol(treatment) {
   return treatment.panel === "matched" && treatment.horizonDays === 7 ? horizonProtocol : protocol;
 }
 export const arms = "ABCDEFGH";
+// Move Wednesday's batch to Tuesday without redrawing task IDs, regions or owners.
+export function compressIntake([first, second, third, fourth]) {
+  return [first, second.concat(third), [], fourth];
+}
 export const delegationPolicies = ["manual", "delegator", "supervisor", "parallel-delegation", "hybrid"];
 export const options = {
   panel: ["matched", "endogenous", "review-ready"],
@@ -51,6 +55,9 @@ export function resolveTreatment(config) {
   if (horizon !== "four-day" && panel !== "matched")
     throw new Error("Exploratory horizon supports only matched intake");
   const { testingMode, agentHazard } = config;
+  if (config.compressedIntake !== undefined && (typeof config.compressedIntake !== "boolean" ||
+      panel !== "matched" || horizon !== "four-day" || testingMode !== "natural"))
+    throw new Error("compressedIntake requires four-day matched natural intake");
   if (agentHazard !== undefined && (panel !== "matched" || defects !== "native" ||
       !Number.isFinite(agentHazard) || agentHazard < 0.5 || agentHazard > 2.5))
     throw new Error("agentHazard requires matched intake, native defects and a ratio in [0.5, 2.5]");
@@ -59,15 +66,24 @@ export function resolveTreatment(config) {
     if (panel !== "matched" || strategy !== "ai-generated" && testingMode !== "natural")
       throw new Error("Testing interventions require matched intake and AI generation");
   }
-  for (const key of ["independentSpecifications", "noPreparation", "noInterruption", "specialist", "extraSession"]) {
+  const controls = {
+    independentSpecifications: ["matched", "matched-regions", "change-targeted"],
+    structuralDetection: ["change-targeted"],
+    sessionTrace: ["natural"],
+    noPreparation: ["natural"], noInterruption: ["natural"], specialist: ["natural"], extraSession: ["natural"],
+  };
+  for (const [key, modes] of Object.entries(controls)) {
     if (config[key] !== undefined && (typeof config[key] !== "boolean" ||
-        !(key === "independentSpecifications" ? ["matched", "matched-regions"] : ["natural"]).includes(testingMode)))
+        !modes.includes(testingMode)))
       throw new Error(`Invalid mechanism control: ${key}`);
   }
   return {
+    ...(config.compressedIntake && { compressedIntake: true }),
     ...(agentHazard !== undefined && { agentHazard }),
     ...(config.specialist && { specialist: true }),
     ...(config.extraSession && { extraSession: true }),
+    ...(config.sessionTrace && { sessionTrace: true }),
+    ...(config.structuralDetection && { structuralDetection: true }),
     ...(config.independentSpecifications && { independentSpecifications: true }),
     ...(config.noPreparation && { noPreparation: true }),
     ...(config.noInterruption && { noInterruption: true }),

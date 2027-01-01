@@ -568,6 +568,7 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
     priorExploratoryKnowledge: priorKnowledge,
     independence: cfg.agentIndependence,
     executionOrdinal: run?.attempt ?? 0,
+    traceDetection: study?.traceDetection,
   });
   const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
   const defectsById = new Map(defects.map(d => [d.id, d]));
@@ -590,6 +591,12 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
   const evidenceDefectIds = [];
   const confirmedEvidenceDefectIds = [];
   // Capture prior discovery before publishing any hits, so suite order cannot break ties.
+  const evaluations = study?.traceDetection && (checkExec.latent.evaluations ?? []).map(({ defectId, ...result }) => {
+    const defect = defectsById.get(defectId);
+    return { ...result, defect: defectKey(defect.identity), known: Boolean(defect.firstDiscoverySource),
+      affectedComponents: defect.discoverability.affectedComponents, category: defect.discoverability.category,
+      agentAuthored: Boolean(defect.authorBom) };
+  });
   const studyEvidence = study && (checkExec.latent.evidence ?? []).map(({ assetId, detected, defectId }) => {
     const defect = defectsById.get(defectId);
     return { assetId, detected, defect: defectKey(defect.identity), known: Boolean(defect.firstDiscoverySource) };
@@ -650,6 +657,7 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
     if (failure) study.pendingFailure = true;
     study.check({
       failed: Boolean(failure), executed, assets: suiteAssets.map(a => a.id),
+      ...(study.traceDetection && { checkId, revision, evaluations, cause: checkExec.latent.underlyingCause }),
       evidence: studyEvidence, regions: p.regions ?? [], firstCheck, participant,
     });
   }

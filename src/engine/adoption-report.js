@@ -82,8 +82,8 @@ function audit({ arm, seed, config, state }) {
   const readiness = reviewReadiness(row.revisions);
   const scheduledPerPerson = (availableSeconds(WORK_START + DAY * t.horizonDays, null) -
     availableSeconds(WORK_START, null)) / HOUR;
-  if (inputs.seed !== seed || !same(row.demand.map(day => day.slice(0, 4)), inputs.demand) ||
-      t.panel === "matched" && !same(row.demand, inputs.demand) ||
+  const exogenous = t.panel === "matched" ? row.demand : row.demand.map(day => day.slice(0, 4));
+  if (inputs.seed !== seed || !same(exogenous, inputs.demand) ||
       v.arrivals !== row.demand.flat().length || v.arrivals !== v.unfinishedDemand + v.deliveredUnits ||
       e.adopters !== t.adopters || e.interactionStrategy !== t.interactionStrategy ||
       !same(e.authors, authors) || !same(e.delegateIds, authors.slice(0, t.adopters)) ||

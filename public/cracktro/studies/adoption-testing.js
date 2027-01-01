@@ -1,13 +1,17 @@
 import { detectorAssessments } from "../../engine/modules/testing-provenance.js";
+import { defectKey } from "../../engine/modules/defect-identity.js";
 
-function generatedConfirmations(testing, accepted, distinctDetections) {
+function generatedConfirmations(testing, accepted, distinctDetections, confirmations) {
   const counts = { independentDetections: 0, correlatedDetections: 0, unknownDetections: 0 };
   const records = [...testing.defects.flatMap(([, defects]) => defects), ...testing.resolvedDefects, ...testing.retiredDefects];
   let confirmed = 0;
   for (const defect of records) {
     const hits = detectorAssessments(defect).filter(row => accepted.has(row.assetId));
     if (hits.length) confirmed++;
-    for (const { classification } of hits) counts[`${classification}Detections`]++;
+    for (const { classification, sharedDimensions, unknownDimensions, assetId } of hits) {
+      counts[`${classification}Detections`]++;
+      confirmations?.push({ defect: defectKey(defect.identity), assetId, classification, sharedDimensions, unknownDimensions });
+    }
   }
   if (confirmed !== distinctDetections) throw new Error("Incomplete generated detector provenance");
   return counts;
@@ -15,7 +19,7 @@ function generatedConfirmations(testing, accepted, distinctDetections) {
 
 // Record at the pipeline and execution boundaries. A seeded AI suite is not a
 // generated candidate, and a check may fail before its selected assets run.
-export function prepareTesting(seed, scenario, { testingMode, horizonDays }, demand = []) {
+export function prepareTesting(seed, scenario, { testingMode, horizonDays, structuralDetection }, demand = []) {
   const targeted = testingMode === "matched-regions";
   const mode = targeted ? "matched" : testingMode;
   const componentIds = targeted ? [...new Set(demand.flat().flatMap(task => task.slice(4)))] : undefined;
@@ -24,6 +28,8 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
     throw new Error("Invalid adoption testing treatment");
   const accepted = new Map(), executed = new Set(), detecting = new Set();
   const opportunities = [], targets = [];
+  const detectionTrace = structuralDetection ? [] : null;
+  const confirmations = structuralDetection ? [] : null;
   const detectedDefects = new Set(), exclusiveFirst = new Set();
   const investment = { checks: 0, checkedChanges: 0, overlapExecutions: 0, usefulExecutions: 0 };
   const counts = {
@@ -35,6 +41,7 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
   function attach(world) {
     policy = world.playbooks.observeTestingStudy({
       mode,
+      ...(structuralDetection && { traceDetection: true }),
       ...(targeted && { componentIds }),
       day({ actors, trigger, participant }) {
         counts.days++;
@@ -50,7 +57,7 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
         targets.push(target);
         if (assetId) accepted.set(assetId, target);
       },
-      check({ failed, executed: ran, assets, evidence, firstCheck, regions, participant }) {
+      check({ failed, executed: ran, assets, evidence, firstCheck, regions, participant, checkId, revision, evaluations, cause }) {
         investment.checks++;
         if (firstCheck) {
           investment.checkedChanges++;
@@ -60,8 +67,14 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
           }
         }
         if (failed) counts.failedChecks++;
+        const otherHits = new Set(evidence.filter(e => e.detected && !accepted.has(e.assetId)).map(e => e.defect));
         for (const asset of assets) {
           const target = accepted.get(asset);
+          if (target && detectionTrace) {
+            detectionTrace.push({ checkId, revision, assetId: asset, regions: [...regions], ran, cause,
+              evaluations: evaluations.filter(e => e.assetId === asset).map(({ assetId, ...e }) =>
+                ({ ...e, otherHit: otherHits.has(e.defect) })) });
+          }
           if (!target) {
             if (ran && asset.startsWith("suite:")) counts.seededExecutions++;
           } else if (ran) {
@@ -73,7 +86,6 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
             }
           } else counts.blockedExecutions++;
         }
-        const otherHits = new Set(evidence.filter(e => e.detected && !accepted.has(e.assetId)).map(e => e.defect));
         for (const { assetId, detected, defect, known } of evidence) {
           if (accepted.has(assetId)) {
             counts.observations++;
@@ -123,11 +135,12 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
       eligible, suppressed: eligible - selected, selected, generated, ...rejection,
       sharedAssumptionErrors: agenticLog.filter(c => c.sharedAssumptionError).length,
       accepted: accepted.size, unexecuted: accepted.size - executed.size, executed: executed.size,
+      ...(detectionTrace && { detectionTrace, confirmations }),
       detecting: detecting.size, withoutDetection: executed.size - detecting.size,
       ...(mode !== "matched" && policy.firstAutomated === "ai-generated" && { investment: {
         ...investment, targets, decisionCounts,
         distinctDetections: detectedDefects.size, exclusiveFirstDetections: exclusiveFirst.size,
-        ...generatedConfirmations(testing, accepted, detectedDefects.size),
+        ...generatedConfirmations(testing, accepted, detectedDefects.size, confirmations),
         maintenanceHours: stats.maintenanceHours, maintenanceSpendUsd: ledger.categories.maintenance,
         maintenanceBacklogUsd: assets.reduce((n, a) => n + (a.status === "retired" ? 0 : a.maintenanceDebt), 0),
         candidateReviewHours: stats.automationHours, inferenceUsd: ledger.categories.inference,

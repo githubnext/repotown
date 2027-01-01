@@ -1739,6 +1739,7 @@ export function evaluateCheckExecution({
   independence = {},
   hypotheses = {},
   executionOrdinal = 0,
+  traceDetection = false,
 }) {
   const activeAssets = assets.filter(a => a.status === "active");
   const rng = random(JSON.stringify([seed, "check-exec", runKey, executionOrdinal]));
@@ -1779,6 +1780,7 @@ export function evaluateCheckExecution({
   const failingAssetIds = new Set();
 
   const evidence = [];
+  const evaluations = traceDetection ? [] : null;
   const liveDefects = defects.filter(d => d.status !== "fixed" && d.status !== "escaped" && d.status !== "retired");
   for (const asset of activeAssets) {
     const assetKey = `${seed}|asset-exec|${runKey}|${asset.id}|${executionOrdinal}`;
@@ -1804,6 +1806,7 @@ export function evaluateCheckExecution({
         executionOrdinal,
         availableTimeHours: Math.max(0.2, (asset.executionCost * 0.6) / Math.max(1, asset.cohortSize ?? 1)),
       });
+      evaluations?.push({ assetId: asset.id, defectId: defect.id, ...res });
       if (res.triggered) triggeredDefects.add(defect.id);
       if (res.observed) {
         observedDefects.add(defect.id);
@@ -1854,6 +1857,7 @@ export function evaluateCheckExecution({
       triggeredDefects: [...triggeredDefects],
       observedDefects: [...observedDefects],
       detectedDefects: [...detectedDefects],
+      ...(evaluations && { evaluations }),
       flakyAssetIds,
       brokenAssetIds,
     },

@@ -502,6 +502,20 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     const choice = { id, todo: [], pick: null, reasons: [], rejectedCount: 0, reason: null, deferred: null };
     const agents = sessions(ctx, id), busy = assigned(ctx, id), count = agents.length;
     const blocked = canAct(person) || (agents.some(job => !suspended(job)) ? "Steering an agent" : null);
+    const trace = recordLifecycle && !ctx.preview && count === 1 && ctx.implementationStudy?.sessionDecision;
+    const rejected = trace && new Map();
+    function observeSession(pick = null) {
+      if (!trace) return;
+      const tasks = [];
+      for (const e of ctx.model.entities) {
+        if (e.kind !== "issue" || e.state !== "open" || e.work?.assigneeId !== id ||
+            ctx.linked.has(e.id) || occupied.has(seat("delegate", e.id))) continue;
+        tasks.push({ target: e.id, reason: blocked || rejected.get(e.id) ||
+          (candidates.some(c => c.target === e.id && c.action === "delegate") ? null : "No matching offer") });
+      }
+      trace({ at: ctx.now, owner: id, active: agents[0].target, phase: agents[0].phase,
+        limit: person.sessionLimit, tasks, pick: pick && { action: pick.action, target: pick.target } });
+    }
     reviewCut?.availability(id, blocked);
     const parked = [...ctx.jobs.values()].some(j => j.owner === id && j.parked);
     const transitioning = busy && (busy.returning || busy.coordinationLeft || busy.waitingLeft);
@@ -510,8 +524,10 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     const actionable = offer => !busy || agentJob(offer) || offer.request;
     // Only diagnostics need the losing offers of a resident who cannot claim anything.
     const canSwitch = busy && coding(busy.action) && inCoding(busy) && !parked && !transitioning && ctx.minds.get(id)?.task === busy.task;
-    if (claimsOnly && (blocked || busy && !canSwitch && !interruptible && (!ctx.canDelegate || count >= person.sessionLimit)))
+    if (claimsOnly && (blocked || busy && !canSwitch && !interruptible && (!ctx.canDelegate || count >= person.sessionLimit))) {
+      observeSession();
       return { ...choice, reason: blocked || "Busy" };
+    }
     const deferred = new Map();
     const ci = awaitingCI(ctx, id) ?? null;
     const load = count + Number(!!busy) + Number(!!ci) + Number(parked);
@@ -522,6 +538,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     let waitPriority = -1;
     const observations = new Map();
     function reject(rule, reason, target = null, priority = 0) {
+      if (rejected && target && (rule.action?.id ?? rule.action) === "delegate") rejected.set(target, reason);
       if (reviewCut && target != null && (rule.action?.id ?? rule.action) === "review")
         reviewCut.rejected(id, target, reason);
       // Keep the most actionable blocker even when the diagnostic sample fills up.
@@ -696,6 +713,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     if (reviewCut && !blocked) for (const offer of todo) if (actionable(offer)) reviewCut.eligible(id, offer);
     const requests = !blocked && (!busy || canSwitch) ? [...deferred.values()].sort((a, b) => a.created - b.created) : null;
     const pick = forced ?? (!blocked && policy === "board" ? todo.find(actionable) : null);
+    observeSession(pick);
     Object.assign(choice, { todo, pick, deferred: requests,
       reason: pick ? null : blocked || (busy && todo.length ? "Busy" : choice.reason ?? "No matching work") });
     if (pick) {

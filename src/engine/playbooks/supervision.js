@@ -43,6 +43,8 @@ export function observeSupervisionIntervals(ctx, active, dt) {
 
 export function accountSupervision(ctx, active, dt) {
   for (const { id, sessions, supervisionLoad, loadSeconds, overloadSeconds } of observeSupervisionIntervals(ctx, active, dt)) {
+    ctx.implementationStudy?.sessionInterval?.(id, dt, sessions.length,
+      sessions.filter(s => s.agentExecution).length, overloadSeconds);
     const state = ctx.org.actors.get(id).developerProfile.supervision;
     state.loadSeconds += loadSeconds;
     state.peakLoad = Math.max(state.peakLoad, supervisionLoad);
