@@ -191,6 +191,32 @@ export function modelPieces(towns) {
 
 export const pieceJob = ({ town, piece }) => model(town, piece);
 
+/** Group interchangeable buildings for browsing without changing the numbered game exports. */
+export function catalogModels(entries) {
+  const buildings = new Map();
+  const catalog = [];
+  for (const entry of entries) {
+    if (entry.group !== "building") {
+      catalog.push({ ...entry, copies: [entry] });
+      continue;
+    }
+    const base = entry.town.theme.ground;
+    const grid = pieceGrid(entry.town, entry.piece, base);
+    const { palette, indices } = printPalette(grid.colors, [base]);
+    // Compare the sampled solid at the 3MF's coordinate precision and its reduced paint palette.
+    const heights = Array.from(grid.heights, h => Math.round(h * 10000)).join(",");
+    const key = `${entry.kind}|${grid.width}|${grid.depth}|${heights}|${palette}|${indices.join("")}`;
+    const existing = buildings.get(key);
+    if (existing) existing.copies.push(entry);
+    else {
+      const model = { ...entry, copies: [entry] };
+      buildings.set(key, model);
+      catalog.push(model);
+    }
+  }
+  return catalog;
+}
+
 /** Build an outward-wound, centered Y-up triangle mesh matching the exported 3MF solid. */
 export function pieceMesh({ town, piece }) {
   const T = town.theme, base = piece.lot?.kind === "road" ? T.road : T.ground;
