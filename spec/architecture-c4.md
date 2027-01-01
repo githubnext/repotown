@@ -163,6 +163,19 @@ C4Component
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```
 
+The [modeling inventory](modeling-inventory.md) owns question-specific
+fidelity and credibility descriptions; catalog profiles are discovery
+metadata, not independently validated operating ranges. The shared metric
+resolver supplies declared semantics and propagates recorded dependency
+limitations. The planner can abstain when applicability or accuracy is
+unestablished, while the Studies service rejects incompatible declared
+comparison contracts. The [adoption cohort](../src/studies/adoption-cohort.mjs)
+aggregates the fixed, audited seed blocks through the existing CLI and MCP
+surfaces. It does not turn synthetic replication into workplace validation.
+Server-backed Clover uses recorded run metadata; browser-local historical
+provenance and undeclared dependencies have separate limitations. See the
+[Studies protocol](empirical/studies.md) for the current boundaries.
+
 ### 3.2 City Simulation Engine & In-Game Clover (`src/engine/`)
 
 `src/engine/` is pure, dependency-free browser/Node/worker ES module code. `scripts/build.mjs` bundles `src/engine/index.js` into `public/engine/city.js` and `public/engine/modules/*` for static hosting while tests and Node tools can also import source modules directly.
