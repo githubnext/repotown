@@ -77,11 +77,18 @@ preserves a pending organizational vote and decision gate, records the same
 explicit decision after restore, and compares the subsequent evaluated
 decision and full checkpoint.
 
-These are implementation checks, not empirical validation. Blocked steering
-requests and other interruption or governance protocols remain unverified at
-explicit live cuts. Other checkpoint boundaries remain limited to the cases
-and steps in the table above. Branches with a shared prefix are paired
-descendants, not independent replications; fresh seeds supply the replication
+A blocked-steering fixture cuts a native Study J town while a verification
+request is waiting for its busy supervisor. After restoration, both
+trajectories service the request, record the same positive steering delay and
+clear the blocked count; their full checkpoints match at the next frame and
+after 80 frames. This covers one verification request, not blocked brief or
+clarification requests, other schedules or cross-host transport.
+
+These are implementation checks, not empirical validation. Other interruption
+and governance protocols remain unverified at explicit live cuts. Other
+checkpoint boundaries remain limited to the cases and steps in the table above.
+Branches with a shared prefix are paired descendants, not independent
+replications; fresh seeds supply the replication
 units.
 
 ## Reproduction
