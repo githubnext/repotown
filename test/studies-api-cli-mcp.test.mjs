@@ -141,6 +141,36 @@ test("fidelity selection abstains without validated applicability and accuracy",
   assert.match(text.stdout, /Fidelity selection:\s+abstain; no model selected/);
 });
 
+test("fidelity profiles and synthetic panels do not establish validated selection ranges", async () => {
+  const service = createStudiesService({ cwd: join(REPO_ROOT, ".fidelity-selection-no-runs"), repoRoot: REPO_ROOT });
+  const request = {
+    question: "How do capacity partitions affect surge queues and recovery?",
+    requiredOutcomes: ["queue", "recovery"],
+    population: "synthetic four-team, twenty-repository towns",
+    intervention: "pooled versus partitioned capacity",
+    observationHorizon: "42 days",
+    resolution: "hourly",
+    accuracy: "within one simulated day",
+    candidates: ["actions-capacity"],
+  };
+  for (const target of [
+    "enterprise-campaign-surge",
+    { id: "surge-one-day", template: "enterprise-campaign-surge", seeds: [7], steps: 1, arms: ["000000"] },
+  ]) {
+    const plan = await service.plan(target, { fidelitySelection: request, budget: { budgetSeconds: 1 } });
+    assert.equal(plan.fidelitySelection.status, "abstain");
+    assert.equal(plan.fidelitySelection.selected, null);
+    assert.equal(plan.fidelitySelection.costRanking.status, "not-performed");
+    assert.deepEqual(plan.fidelitySelection.rejected.map(candidate => candidate.templateId),
+      ["enterprise-campaign-surge", "actions-capacity"]);
+    for (const candidate of plan.fidelitySelection.rejected) {
+      assert.ok(candidate.reasons.some(reason => reason.code === "validated-range-unknown"));
+      assert.ok(candidate.reasons.some(reason => reason.code === "accuracy-unknown"));
+    }
+    if (typeof target !== "string") assert.equal(plan.horizon.steps, 1);
+  }
+});
+
 test("fidelity profile is catalog-backed discovery metadata across Studies transports", async () => {
   const cwd = join(REPO_ROOT, ".fidelity-profile-no-runs");
   const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });

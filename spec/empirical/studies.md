@@ -153,6 +153,18 @@ ranking is performed. A finer resolution or a descriptive profile does not
 establish greater accuracy. Existing plans, estimates, and historical protocols
 are unchanged when the option is absent.
 
+The evidence reviewed for selection does not justify a positive case:
+[testing scenario checks](testing-study-propagation.md#what-the-authoritative-sources-establish)
+are not matched independent observations; the
+[predictive confirmation](predictive-calibration.md#independent-confirmation-abstain)
+failed its criteria without scoring a real enterprise; and the
+[policy audit](prospective-interventions.md#trace--readiness-and-confirmation)
+reports zero supported cells. The first public benchmark's fitted ranges are
+search results, not validated operating ranges, and its held-out results do not
+establish predictive or causal validity ([benchmark](README.md)).
+These findings do not establish that every model is invalid; they do not
+establish a selection meeting a specified accuracy requirement either.
+
 For cross-study inspection, `studies list --details` adds a `definition` object
 to each existing catalog row; `study_list` accepts the same `details: true`
 option. Catalog rows support top-level projection of `id`, `template`, `title`,
