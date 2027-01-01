@@ -1,17 +1,42 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createGameplay, replayWorkshop, restoreGameplay } from "../src/engine/gameplay.js";
+import { createGameplay, replayWorkshop, restoreGameplay, workshopLimitations } from "../src/engine/gameplay.js";
 import { defineGames } from "../src/engine/gameplay-definition.js";
 import { delivery, productChecks } from "../src/engine/gameplay-delivery.js";
 import { gradeStrategies } from "../src/engine/gameplay-graders.js";
 import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 import catalog from "../src/engine/gameplay.contributes.json" with { type: "json" };
 import { createStudiesService } from "../src/studies/api.mjs";
-import { gameplayFamilies, resolveStudy, studyValue } from "../public/studies.js";
+import { catalog as studiesCatalog, gameplayFamilies, resolveStudy, studyValue } from "../public/studies.js";
 import { run } from "../scripts/study.mjs";
 
 const propose = { week: 2, task: "notes", action: "actions", draft: { rollout: "shadow" } };
 const automate = { week: 2, task: "tests", action: "prTests" };
+
+test("Workshop reports link only the declared Going Viral caveat without changing checkpoints or participant evidence", async () => {
+  const service = createStudiesService();
+  const input = { policy: "human", week: 2, evidence: { cohort: "pilot", voluntaryReplay: false } };
+  const original = replayWorkshop(input).report;
+  const report = await service.workshop(input);
+  const study = studiesCatalog.get("going-viral");
+  assert.deepEqual(report.checkpoint, original.checkpoint);
+  assert.deepEqual(report.participant, original.participant);
+  assert.equal(report.scientificContext.source, "current-study-catalog");
+  assert.equal(report.scientificContext.status, "linked");
+  assert.equal(report.scientificContext.studyId, study.id);
+  assert.equal(report.scientificContext.links[0].linkVersion, 1);
+  assert.deepEqual(report.scientificContext.links[0].limitation, study.limitations[0]);
+  const unknown = { source: "current-study-catalog", status: "unknown", studyId: null, links: [] };
+  assert.deepEqual(workshopLimitations(report.game, { ...study, limitations: [] }), unknown);
+  assert.deepEqual(workshopLimitations(report.game, null), unknown);
+  const variant = structuredClone(catalog.contributes[0]);
+  variant.game.scenario.quality.testDetection--;
+  for (const options of [{ gameId: "from-zero" }, { gameId: "automation-overload" },
+    { definition: JSON.stringify(variant) }]) {
+    const unrelated = await service.workshop({ ...options, week: 2 });
+    assert.deepEqual(unrelated.scientificContext, unknown);
+  }
+});
 
 test("a reusable Workshop cut replays pending proposals, rejects conflicting retries and branches only forward", async () => {
   const service = createStudiesService();

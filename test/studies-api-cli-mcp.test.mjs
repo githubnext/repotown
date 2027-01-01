@@ -750,6 +750,7 @@ test("persisted pre-annotation manifests verify without acquiring newly scoped l
     caveat.includes("[measurements: recoveryDays, postSurgeRecoveryHours]")));
 
   // Recreate the persisted metadata shape from before metric-scoped annotations existed.
+  delete manifest.studyMetadata.metricDependencyGraphVersion;
   manifest.studyMetadata.metricsMeta = manifest.studyMetadata.metricsMeta.map(
     (/** @type {any} */ metric) => {
       const { limitations, ...legacyMetric } = metric;
@@ -1998,6 +1999,11 @@ test("runtime budget pause, cross-run horizon/multi-arm compare, tamper detectio
   const definitionCheck = verifyTamperedMetadata.checks.find((/** @type {any} */ c) => c.id === "definition-fingerprint");
   assert.ok(definitionCheck);
   assert.equal(definitionCheck.ok, false);
+  const graphTamperedManifest = JSON.parse(originalManifestText);
+  delete graphTamperedManifest.studyMetadata.metricDependencyGraphVersion;
+  await writeFile(manifestJsonPath, `${JSON.stringify(graphTamperedManifest, null, 2)}\n`, "utf8");
+  const verifyTamperedGraph = await service.verify(twoSeedRun.runId, { jobs: 2 });
+  assert.equal(verifyTamperedGraph.checks.find((/** @type {any} */ c) => c.id === "definition-fingerprint").ok, false);
   await writeFile(manifestJsonPath, originalManifestText, "utf8");
 
   // 4. Historical Format v1 (`2026-12-26-rollout-policy` multi-baseline `references` + `2026-12-14-flow` verify & drift replay)

@@ -42,6 +42,7 @@ export function phase2gCohort(records) {
       model: d.model, steps: d.steps, batchSteps: d.batchSteps, seeds: d.seeds, arms: d.arms,
       question: m.protocol.question, interpretation: m.studyMetadata?.interpretation ?? null,
       metrics: m.studyMetadata?.metricsMeta ?? [], factorial: m.studyMetadata?.factorial ?? null,
+      metricDependencyGraphVersion: m.studyMetadata?.metricDependencyGraphVersion,
       limitations: m.studyMetadata?.limitations ?? [],
     });
     const plan = m.trialsPlan.map(t => ({ trialIndex: t.trialIndex, trialId: t.trialId,
