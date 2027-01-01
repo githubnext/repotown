@@ -117,6 +117,38 @@ for the candidate adoption conclusions.
 | Empirical validation | Frozen model predictions reproduce independent observations for a defined population and range. | No such workplace range is established for the adoption case. |
 | Intervention validation | Frozen predictions survive independent evaluation of organizational changes. | Neither in-sample fit nor synthetic interventions establish this. |
 
+### Claim-level credibility at the Phase 2G checkpoint
+
+These statuses concern the cited model, measurement and operating range, not
+the general truth of a claim about software organizations. **Partially
+supported** means the cited synthetic checks exercise only part of the
+claim. **Inconclusive** means the evidence does not establish it.
+**Unobserved** means the cited protocol does not contain an independent
+evaluation of that claim; it does not mean relevant literature is absent.
+The empirical and intervention columns do not inherit synthetic test results.
+
+| Claim and evidence | Implementation | Internal | Empirical | Intervention |
+| --- | --- | --- | --- | --- |
+| Implementation acceleration: [adoption cohort](empirical/agent-adoption-verification.md#phase-2g-fixed-cohort-scorecard), D1 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Submission amplification: [adoption cohort](empirical/agent-adoption-verification.md#phase-2g-fixed-cohort-scorecard), D1 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Review congestion: [finite queue controls](empirical/review-queue-benchmarks.md) and adoption D3 | Partially supported | Partially supported | Unobserved | Unobserved |
+| Inspection dilution: [adoption cohort](empirical/agent-adoption-verification.md#phase-2g-fixed-cohort-scorecard), D3 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Defect amplification: [generation controls](empirical/agent-adoption-verification.md#exploratory-generation-controls), D2 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Reviewer capacity benefits: [adoption cohort](empirical/agent-adoption-verification.md#phase-2g-fixed-cohort-scorecard) and [cross-model replay](empirical/cross-model-convergence.md), D4–D5 | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Economic return from adoption: [adoption protocol](empirical/agent-adoption-verification.md), D1–D5 | Inconclusive | Inconclusive | Unobserved | Unobserved |
+| Enterprise campaign effectiveness: [portfolio protocol](empirical/campaign-portfolio.md) | Partially supported | Inconclusive | Unobserved | Unobserved |
+| Automation investment effectiveness: [gameplay protocol](empirical/automation-gameplay.md) | Partially supported | Inconclusive | Unobserved | Unobserved |
+
+Adoption results are through a four-day synthetic cutoff, except the
+separately identified exploratory controls. In particular, inspection per
+ready seat is not measured verification effectiveness; defect lineage has
+unresolved attribution and censoring; and clean merges are not realized
+economic value. The queue controls evaluate finite service and an
+aggregate-only stationary reference, not workplace queue behavior.
+Portfolio and gameplay outcomes use synthetic rates and valuations. No
+independently validated workplace operating range, organizational
+intervention, or causal economic return is established by these rows.
+
 ### Measurement and assumption boundaries
 
 The [developer evidence catalog](empirical/developer-behavior-evidence.json)
