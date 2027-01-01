@@ -160,6 +160,7 @@ are scoped inventories, not estimates of total repository-wide duplication.
 | Machine-readable D1–D5 discrepancy entries | 0 | 5 | `spec/agent-adoption-mechanisms.json`; all five remain unresolved. |
 | Catalog metrics declaring dependencies | 0 | 2 | `public/studies.json`: adoption escape probability and modeled cost per clean merge; three declared edges in total. |
 | Supported audited multi-run adoption cohort operations | 0 | 1 | `src/studies/adoption-cohort.mjs`, exposed through Studies CLI, service and MCP. |
+| Node Studies bootstrap forwarding wrappers | 1 | 0 | `src/studies/semantics.mjs` now calls the existing `public/study-metrics.js` implementation directly for arm and paired intervals. |
 | Deleted tracked files | 0 | 0 | Net `git diff --name-status main...HEAD`; this does not prove that no redundant functions remain. |
 
 Repository-wide duplicate implementation counts, runtime and memory overhead,
