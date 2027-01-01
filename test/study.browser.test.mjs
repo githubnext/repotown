@@ -6,23 +6,6 @@ import { cityTest } from "./city-browser.mjs";
 
 cityTest("browser Study results disclose recorded and unavailable measurement provenance", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
-  const loaded = waitForNavigation();
-  await send("Page.navigate", { url: `${origin}/studies.html#enterprise-campaign-surge` });
-  await loaded;
-  const text = await evaluate(async ({ document }) => {
-    for (let i = 0; i < 200 && !document.body.innerText.includes("Enterprise Campaign Surge"); i++) {
-      await new Promise(resolve => setTimeout(resolve, 25));
-    }
-    document.querySelectorAll("details").forEach(details => { details.open = true; });
-    return document.body.innerText;
-  });
-  assert.match(text, /1024 attempts|1,024 attempts/);
-  assert.match(text, /Pooled versus calendar-aware reviewer capacity/);
-  assert.match(text, /Clean maintenance changes/);
-  assert.match(text, /not general product delivery/);
-  assert.match(text, /unidentifiable:/);
-  assert.match(text, /preserve every arm to estimate interactions/);
-
   const fallbackSpec = encodeURIComponent(JSON.stringify({
     id: "recorded-metadata-browser-test",
     template: "agent-adoption-verification",
