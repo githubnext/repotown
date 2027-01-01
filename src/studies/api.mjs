@@ -2493,13 +2493,15 @@ export function createStudiesService(config = {}) {
     async workshop(trace = {}) {
       if (!isObject(trace)) throw validationStudyError("Workshop trace must be an object.");
       const { runId, ...input } = trace;
-      const { replayWorkshop } = await import("../engine/gameplay.js");
+      const { replayWorkshop, workshopLimitations } = await import("../engine/gameplay.js");
       let report;
       try {
         report = replayWorkshop(input).report;
       } catch (error) {
         throw validationStudyError(error.message);
       }
+      const scientificContext = workshopLimitations(report.game, catalog.get("going-viral"));
+      if (scientificContext) report.scientificContext = scientificContext;
       if (runId == null) return report;
       const record = store.loadRunRecord(runId);
       if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 3)
