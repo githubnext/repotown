@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { adoptionLabor } from "../public/cracktro/studies/adoption-labor.js";
+import { adoptionObservation } from "../public/cracktro/studies/adoption-trial.js";
 import { HUMAN_ACTIVITIES } from "../src/engine/playbooks/human-accounting.js";
 
 function inputs() {
@@ -46,4 +47,13 @@ test("labor diagnostics reject missing and inconsistent source accounting", () =
   assert.throws(() => adoptionLabor(human, { comprehensionSeconds: 3601 }, values, 86400), /Unreconciled/);
   human.occupiedSeconds++;
   assert.throws(() => adoptionLabor(human, service, values, 86400), /Unreconciled/);
+});
+
+test("native delegated work exposes comprehension as a supervision subset", () => {
+  const { labor, values } = adoptionObservation(223, { mask: 1, laborAccounting: true });
+  assert.ok(labor.components.delegation.hours > 0);
+  assert.ok(labor.components.outputComprehension.hours > 0);
+  assert.ok(labor.components.outputComprehension.hours <= labor.components.supervision.hours);
+  assert.equal(labor.otherClocks.authorAgentExecutionSessionHours, values.agentHours);
+  assert.equal(labor.otherClocks.reviewWaitingRequestHours, values.reviewWaitingHours);
 });
