@@ -9,7 +9,7 @@ import { classifier, joint, survival, temporal } from "../scripts/empirical/disc
 import { aggregate, calibrateCLI, calibrateEnterprise, forecastInput, historicalBenchmark, reference } from "../scripts/empirical/enterprise.mjs";
 import { simulate, simulator } from "../scripts/empirical/enterprise-model.mjs";
 import { averageOwnership, recoveryPanel, recoverySummary } from "../scripts/empirical/enterprise-recovery.mjs";
-import { partitions } from "../scripts/empirical/enterprise-validation.mjs";
+import { holdoutsForPlan, partitions, usedPartitionIds } from "../scripts/empirical/enterprise-validation.mjs";
 import { abc, historyMatch, objectives, parameterSpace, propose, shard, simulationCalibration } from "../scripts/empirical/inference.mjs";
 import { compareEffects, estimate } from "../scripts/empirical/interventions.mjs";
 import { freezePolicy, interveneCLI, policyPair, scorePolicy } from "../scripts/empirical/policy-rollout.mjs";
@@ -229,10 +229,59 @@ test("immutable partitions fail closed on reused data, pre-period overlap and pr
   const input = { version: 1, calibration: [raw] };
   const plan = partitions(input);
   assert.ok(Object.isFrozen(plan.training));
+  assert.ok(!Object.hasOwn(plan, "contamination"));
   assert.throws(() => partitions(input, plan.training), /Repeated/);
   assert.throws(() => partitions({ ...input, calibration: [{ ...raw, events: raw.events.toReversed() }] }, plan.training), /Repeated/);
-  for (const role of ["team", "future", "repository", "regime", "enterprise"])
-    assert.throws(() => partitions({ ...input, holdouts: [{ role, log: raw }] }), /Overlapping/);
+  for (const role of ["team", "repository", "regime", "enterprise"])
+    assert.throws(() => partitions({ ...input, holdouts: [{ role, log: { ...raw,
+      events: [event(`holdout-${role}`, 4, "arrive", "three")] } }] }), /Overlapping/);
+  const duplicated = partitions({ ...input, holdouts: [{ role: "future", log: raw }] });
+  assert.deepEqual(duplicated.validation, []);
+  assert.equal(duplicated.contamination[0].reason, "Previously registered calibration or confirmation data");
+  const temporalOverlap = { ...raw, events: [event("other", 4, "arrive", "three")] };
+  assert.throws(() => partitions({ ...input, holdouts: [{ role: "future", log: temporalOverlap }] }), /Overlapping/);
+});
+
+test("reused and duplicate confirmation partitions are recorded and excluded from scoring inputs", () => {
+  const futureEvent = { ...event("future", 30, "arrive", "three"), exposure: null };
+  const future = { ...raw, start: 24, end: 48, events: [futureEvent] };
+  const input = { version: 1, calibration: [raw], holdouts: [{ role: "future", log: future }] };
+  const clean = partitions(input);
+  assert.deepEqual(holdoutsForPlan(input, clean), input.holdouts);
+
+  const reused = partitions(input, [clean.validation[0].id]);
+  assert.deepEqual(reused.validation, []);
+  assert.deepEqual(reused.contamination, [{ role: "future", id: clean.validation[0].id,
+    reason: "Previously registered calibration or confirmation data", copies: 1 }]);
+  assert.deepEqual(holdoutsForPlan(input, reused), []);
+  const used = usedPartitionIds(reused);
+  assert.deepEqual(used, [clean.validation[0].id]);
+  assert.throws(() => partitions({ version: 1, calibration: [future] }, used), /Repeated/);
+  const report = result => aggregate({ version: 1, study: "fixture", status: "unsupported", source: "synthetic",
+    dataset: "fixture", revision: "fixture", limitations: [], sensitivity: null, predictive: null, evidence: null,
+    recovery: null, partitions: result, design: { boundary: { mode: "generative" } } });
+  assert.deepEqual(report(reused).contamination, reused.contamination);
+  assert.ok(!Object.hasOwn(report(clean), "contamination"));
+
+  const duplicateInput = { ...input, holdouts: [...input.holdouts, structuredClone(input.holdouts[0])] };
+  const duplicate = partitions(duplicateInput);
+  assert.deepEqual(duplicate.validation, []);
+  assert.equal(duplicate.contamination.length, 2);
+  assert.ok(duplicate.contamination.every(row => row.reason === "Duplicate holdout fingerprints"));
+  assert.deepEqual(holdoutsForPlan(duplicateInput, duplicate), []);
+
+  const interventionInput = { ...input, intervention: { origin: 0, period: 1, units: future.events } };
+  const interventionPlan = partitions(interventionInput);
+  assert.deepEqual(interventionPlan.validation, []);
+  assert.ok(interventionPlan.contamination.some(row =>
+    row.reason === "Fingerprint also assigned to the intervention"));
+  assert.ok(interventionPlan.intervention);
+
+  const previouslyUsedIntervention = partitions({ ...input, intervention: interventionInput.intervention },
+    [interventionPlan.intervention]);
+  assert.equal(previouslyUsedIntervention.intervention, null);
+  assert.ok(previouslyUsedIntervention.contamination.some(row =>
+    row.role === "intervention" && row.reason === "Previously registered calibration or confirmation data"));
 });
 
 test("aggregate-only studies distinguish empty support, rejected designs and budget exhaustion", async () => {
