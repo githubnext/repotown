@@ -16,6 +16,10 @@ measured in RepoTown. **Inferred** means estimated under a model or
 classification rule. **Assumed** means a proposed mechanism or setting
 that still needs evidence. No study below supplies a default town rate.
 
+For **developers delegating work to coding agents**, see the
+[separate parameter review](#coding-agent-adoption). Its unit is a work
+attempt, not a new user of the software.
+
 ## Discovery and first adoption
 
 **Everett M. Rogers (2003), [Diffusion of Innovations, 5th ed.](https://www.simonandschuster.com/books/Diffusion-of-Innovations-5th-Edition/Everett-M-Rogers/9780743222099)**,
@@ -218,3 +222,99 @@ aggregate usage and survey data for those outcomes or mark them unknown.
 Matching synthetic curves to a published example checks model behavior,
 not empirical validity. Follow the [study protocol](studies.md) for paired
 simulation comparisons.
+
+## Coding agent adoption
+
+The [native mechanism audit](../agent-adoption-mechanisms.json) separates
+two questions. `parameterEvidence` records where the **numbers in the
+model** came from: nine hypothetical and six convenience assumptions.
+Eight entries already linked contextual catalogs. `parameterLiterature`
+is a separate review. Join its `parameters` by `identity`, then resolve
+`sourceIds` against its `sources`. Twelve inputs have context only; three
+have explicit gaps. **None of the 15 has an applicable empirical estimate
+here.** No model input, support bound, prior, historical receipt or
+validation status changed.
+
+This targeted review checked indexed excerpts of primary papers, authors'
+abstracts and a research update, plus one provider billing reference. Direct
+full-text downloads were unavailable. The map identifies the text checked,
+sample, observation and uncertainty for each source. It does not certify
+other claims in the older catalogs. A gap means this review found no
+applicable source, not that no study exists.
+
+### What to measure first
+
+The [recovered four-day screen](adoption-qualification.md) motivates the
+order below. For balanced clean merges the largest supported mean absolute
+effects per unit of prior quantile were initial defects (1.000),
+implementation (0.875) and verification minutes (0.719). Each had only
+two of four valid transitions, on different backgrounds. **Only verification
+minutes directly varies one of the 15 inputs.** The first two comparisons
+switch modes, not individual coefficients. These are measurement priorities,
+not a stable ranking of real-world effects.
+
+**Initial defects: producer health and defect density.**
+In [SWE-bench Verified](https://arxiv.org/html/2503.15223), running the
+full developer suites exposed failures in 7.2–8.4% of patches that had
+passed the benchmark checks, depending on the tool. This is a between-tool
+range among selected patches, not a confidence interval or a count of
+distinct introduced faults. In [1,210 merged agent bug fixes across 206
+Python repositories](https://arxiv.org/html/2601.20109v1), most newly
+reported static-analysis issues were code smells. Neither source sees all
+first attempts. Retain rejected and unfinished attempts, adjudicate faults
+blind to origin, and link introductions to revision, changed size and later
+repairs. Without an independent health scale, a higher generation coefficient
+and worse producer health can explain the same defect counts.
+
+**Implementation: manual work, delegated work and speed.**
+[Peng et al.](https://arxiv.org/pdf/2302.06590v1) recruited 95 programmers
+for a JavaScript HTTP server task. Among completers, mean time with Copilot
+access was 55.8% lower (reported 95% CI for reduction 21–89%).
+[METR](https://arxiv.org/pdf/2507.09089v2) randomized AI permission across
+246 tasks from 16 experienced open-source contributors on familiar projects.
+Time was 19% higher (confidence interval 2–39% higher per the
+[authors' update](https://metr.org/blog/2026-02-24-uplift-update/)).
+The estimates concern different tasks, tools and selection rules. Neither
+is a machine-speed multiplier. Even [timed agent sessions](https://arxiv.org/html/2610.09944v2)
+across 222 mixed benchmark tasks include harness behavior. Measure active
+human work, machine service, waits and CI separately, including concurrent
+attempts; anchor demand before estimating a speed ratio.
+
+**Verification: perceived minutes, quoted minutes and baseline review.**
+In a [survey of 203 developers](https://arxiv.org/pdf/2611.10058), 38%
+cited excessive guidance and correction effort as a reason to avoid
+delegation. That is neither a percentage of tasks nor expected review
+minutes. METR participants forecast a speedup despite the observed slowdown.
+Elicit expected review cost **before** each decision, including refusals.
+Independently time inspection per reviewer and revision by size and route.
+In [72 experimental reviews](https://arxiv.org/pdf/2411.11401), median total
+sessions were 37 minutes manually and 42 with an automated starting review.
+Reviewer assistance is not agent authorship; session totals include comments.
+At [Google](https://storage.googleapis.com/gweb-research2023-media/pubtools/4476.pdf),
+median delay to initial feedback rose from under an hour for small changes
+to about five hours for very large ones. Delay is not active service. Neither
+result identifies the baseline work distribution or an override per size unit.
+
+### Other inputs and gaps
+
+* **Session limit, supervision capacity and steering.** In a
+  [16-person crossover study](https://arxiv.org/abs/2609.33113), participants
+  supervised about one more concurrent agent at peak with coordination
+  support. Peak use is not entitlement or a saturation threshold. Obtain
+  configured caps and blocked claims, then vary active load at fixed tooling.
+  In [about 15 hours of shadowing 11 developers](https://arxiv.org/abs/2610.33588v1),
+  prompting and checking occupied 33.4% of time on average. Measure stage
+  frequency and duration separately by proficiency; neither can be recovered
+  from that combined share.
+* **Oracle quality.** [EvoSuite experiments](https://www.evosuite.org/wp-content/papercite-data/pdf/tosem_userstudy.pdf)
+  found coverage gains without consistent fault-detection gains. Check that
+  the generic asset fallback was actually used, then observe trigger,
+  visibility and recognition on known faults. No testing-strategy transition
+  qualified in the historical balanced screen; missing support is not zero.
+* **Four valuations.** [GitHub Actions rates](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+  vary by runner class and round usage per job. Match billable units to
+  invoices rather than multiplying queue time by a list price. The remaining
+  gaps are loaded engineering cost (needs payroll and scheduled hours),
+  token-equivalent cost (needs conversion to metered usage) and clean-merge
+  value (needs downstream outcomes and a counterfactual). Specify these for
+  the scenario, not by fitting to simulated delivery.
