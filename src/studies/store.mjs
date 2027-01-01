@@ -30,7 +30,7 @@ import {
 } from "./definitions.mjs";
 import { createRunObserver, readRunEvents, readRunLogs } from "./events.mjs";
 import { createStudyOtelExporter } from "./otel.mjs";
-import { buildProvenanceManifest, sha256File, sha256Hex } from "./provenance.mjs";
+import { buildProvenanceManifest, METRIC_DEPENDENCY_GRAPH_VERSION, sha256File, sha256Hex } from "./provenance.mjs";
 import { reduceStudyResults } from "./semantics.mjs";
 
 export const RUN_LIFECYCLE_STATES = Object.freeze([
@@ -1219,6 +1219,7 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
       interpretation: resolved.definition.interpretation,
       oddFile: resolved.entry.odd,
       metricsMeta: resolved.metricsMeta,
+      metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
       limitations: resolved.definition.limitations ?? [],
       factorial: resolved.definition.factorial ?? null,
     };

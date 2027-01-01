@@ -156,6 +156,13 @@ No external inference was used. The runs are, in seed order:
 `run-20270101011624-agent-adoption-verificat-47bb10fc`.
 The original cohort does not pass the later implementation fingerprint
 check; the new runs retain their own execution provenance.
+Their shared SHA-256 fingerprints were worker
+`510e1c7731f250dab6d08f111d26091d07be31bb21e80021e589552f567c7d9f`,
+recipe `aba4d16fb43ee8a6282a88df544bed92945c33b5dad7fea359e693f1ac82ce2d`,
+execution-time ODD `bb7803c2281ce0f4af9e0f63ce9ab741c4b8da50bbc5a2d313cc88afad1537a2`,
+runtime `f5631ee21700918e8741f8c1d3e53eb671ec22f2499860a0f7bfd8c4768139ed`
+and implementation `a1f7925656d2429ad9fec93f6d6d0667e89f599bf0f4d6f815d8e32d40ef9936`.
+The ODD has subsequently changed to record this reproduction.
 
 The table gives paired mean differences in clean merges at cutoff, rounded
 to three decimals, and the nine adjusted percentile-bootstrap intervals.
@@ -260,7 +267,12 @@ repair, detection or regression.
 All 128 cells completed at revision
 `8d4ea70aa6bc44d25a9740cdb917768286998c28` with zero inactive treatments.
 Input tapes and non-treatment population attributes matched within each
-seed across settings; no replay verification is claimed for this panel.
+seed across settings. A later one-worker replay of each of the four runs
+passed all seven verification checks, with 32 checkpoints per run and no
+mismatches. The checkout advanced from `6aeb5cd` through `160a6bd` during
+these replays, so they are not a single fixed-revision verification. An
+initial two-worker attempt timed out while initializing a simulator; the
+one-worker retry succeeded. Replay checks do not establish empirical validity.
 Each cell below is the four-seed mean of
 `implementation hours / introduced defects / clean merges / unfinished issues / censored defects`.
 These are descriptive cutoff measurements, not estimated causal effects.
@@ -468,6 +480,17 @@ effective effort, findings, confirmation and verdict. Agent verification is
 not independent approval. Comprehension is a subset of supervision; unattended
 session time and queue residence are not occupied person-hours. Spare author
 hours are not transferred to reviewers by default.
+
+The catalog declares metric dependencies only where the reducer directly uses
+another catalog metric: `escapeProbability` divides `escapedDefects` by
+`introducedDefects`, and `costPerCleanMergeUsd` divides modeled cost by
+`cleanMerges`. A zero denominator is unavailable. The modeled-cost numerator
+is not itself a catalog metric. `cleanMerges` subtracts defective merges from
+managed merges; neither operand is a catalog metric. Assigned quotations,
+inspection time, waiting and verdicts are separately reduced from review
+records, not computed from one another. Shared events do not establish another
+metric dependency. This is not a claim that unlisted dependencies or empirical
+limitations are absent, and it does not change retained run metadata.
 
 `quality` separates first discoveries per active hour (including partial
 hours) from escaped defects per accepted change, per delivered issue and

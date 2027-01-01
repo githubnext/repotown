@@ -9,6 +9,8 @@ import { validationStudyError } from "./definitions.mjs";
 /** @type {Map<string, string | null>} */
 const gitCommitCache = new Map();
 
+export const METRIC_DEPENDENCY_GRAPH_VERSION = 1;
+
 /**
  * Deterministic canonical JSON string with lexicographically sorted object keys.
  * @param {unknown} value
@@ -88,6 +90,9 @@ export function studyDefinitionFingerprint(definition) {
     question: definition.question,
     interpretation: definition.interpretation,
     metrics: definition.metrics,
+    ...(definition.metricDependencyGraphVersion !== undefined && {
+      metricDependencyGraphVersion: definition.metricDependencyGraphVersion,
+    }),
     factorial: definition.factorial,
     limitations: definition.limitations,
   });
@@ -160,6 +165,7 @@ export function buildProvenanceManifest({
     question: studyDef.question,
     interpretation: studyDef.interpretation ?? null,
     metrics: studyDef.metrics?.items ?? [],
+    metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
     factorial: studyDef.factorial ?? null,
     limitations: studyDef.limitations ?? [],
   });
