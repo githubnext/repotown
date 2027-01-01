@@ -7,7 +7,8 @@ import test from "node:test";
 import { runRepotownCli } from "../src/cli/repotown.mjs";
 import { createStudiesMcpServer } from "../src/mcp/server.mjs";
 import { resolveStudy } from "../public/studies.js";
-import { phase2gCohort, phase2gOutcomeQualification } from "../src/studies/adoption-cohort.mjs";
+import { phase2gCohort, phase2gOutcomeQualification, requalifyAdoptionCohort } from "../src/studies/adoption-cohort.mjs";
+import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../public/study-metrics.js";
 import { createStudiesService } from "../src/studies/api.mjs";
 import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
 
@@ -17,6 +18,9 @@ test("cohort analysis rejects partial, corrupt, duplicated and incompatible batc
   const service = createStudiesService({ cwd });
   const { runId } = await service.run("agent-adoption-verification", { seeds: [810001], jobs: 2 });
   const record = service.inspectRun(runId);
+  const replay = await service.replay(runId, { jobs: 1 });
+  assert.equal(replay.matchesOriginal, true);
+  assert.equal(replay.implementationMatches, true);
   assert.throws(() => phase2gCohort([record]), /each seed/);
   assert.throws(() => phase2gCohort([record, record]), /each seed/);
   await assert.rejects(() => service.adoptionCohort([runId, runId]), /unique/);
@@ -68,11 +72,17 @@ test("MCP adoption cohort routes the complete report without truncation", async 
 test("Phase 2G family interpretation discloses an unqualified dependency graph", async () => {
   const { entry } = await resolveStudy("agent-adoption-verification");
   const currentAdoptionMetadata = {
-    metricDependencyGraphVersion: 2,
+    metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
     limitations: entry.limitations,
+    limitationDeclarationsKnown: true,
     metricsMeta: buildMetricsMetadata(entry),
   };
-  const qualification = phase2gOutcomeQualification(currentAdoptionMetadata);
+  assert.equal(phase2gOutcomeQualification(currentAdoptionMetadata).status, "eligible");
+  const qualification = phase2gOutcomeQualification({
+    metricDependencyGraphVersion: 2,
+    limitations: entry.limitations,
+    metricsMeta: currentAdoptionMetadata.metricsMeta.map(metric => ({ ...metric, dependencyGraphStatus: "incomplete" })),
+  });
   assert.equal(qualification.status, "not-qualified");
   assert.equal(qualification.graphStatus, "incomplete");
   assert.equal(qualification.scopedLimitationsPresent, true);
@@ -87,8 +97,8 @@ test("Phase 2G family interpretation discloses an unqualified dependency graph",
       { name: "cleanMerges", dependencyGraphStatus: "complete", dependsOn: [] },
     ],
   });
-  assert.equal(complete.status, "eligible");
-  assert.equal(complete.graphStatus, "complete");
+  assert.equal(complete.status, "not-qualified");
+  assert.equal(complete.graphStatus, "unknown");
 });
 
 test("Phase 2G qualification distinguishes missing, explicitly empty, and legacy limitation metadata", () => {
@@ -100,7 +110,7 @@ test("Phase 2G qualification distinguishes missing, explicitly empty, and legacy
 
   assert.equal(phase2gOutcomeQualification({ limitations: [] }).status, "not-qualified");
   const empty = phase2gOutcomeQualification({ limitations: [], limitationDeclarationsKnown: true });
-  assert.equal(empty.status, "eligible");
+  assert.equal(empty.status, "not-qualified");
   assert.equal(empty.limitationDeclarationsPresent, true);
   assert.equal(empty.scopedLimitationsPresent, false);
 
@@ -109,7 +119,26 @@ test("Phase 2G qualification distinguishes missing, explicitly empty, and legacy
     limitations: [{ id: "legacy-gap", measurements: ["cleanMerges"] }],
     metricsMeta: [{ name: "cleanMerges" }],
   });
+
   assert.equal(legacy.status, "not-qualified");
   assert.equal(legacy.graphStatus, "unknown");
   assert.equal(legacy.graphVersion, 1);
+});
+
+test("current graph coverage cannot rescue an incompatible implementation or measurement", async () => {
+    const { entry } = await resolveStudy("agent-adoption-verification");
+    const metricsMeta = buildMetricsMetadata(entry);
+    const saved = { metricDependencyGraphVersion: 2, limitations: entry.limitations, metricsMeta, limitationDeclarationsKnown: true };
+    const manifest = { protocol: { measurementVersion: 2 }, studyMetadata: saved,
+      environment: { nodeVersion: process.version, platform: process.platform, arch: process.arch }, design: {} };
+    const report = { provenance: { implementationDigest: "old" }, phase2g: {
+      qualification: { status: "not-qualified" }, family: { "D-B": { decision: "increase" } },
+    } };
+    const assessment = await requalifyAdoptionCohort([{ manifest }], report, {
+      entry, metricsMeta, fingerprints: { implementationDigest: "changed" },
+    }, () => assert.fail("incompatible evidence must not be replayed as current"));
+    assert.deepEqual(assessment.failedChecks, ["MEASUREMENT_MISMATCH", "IMPLEMENTATION_OR_PROTOCOL_MISMATCH"]);
+    assert.equal(assessment.contrasts["D-B"].status, "unqualified");
+    assert.equal(assessment.dimensions.empiricalValidity.status, "unqualified");
+    assert.equal(assessment.supplemental, undefined);
 });

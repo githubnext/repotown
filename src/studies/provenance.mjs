@@ -102,6 +102,33 @@ export function studyDefinitionFingerprint(definition) {
   });
 }
 
+/** Reconstruct the original fingerprint strictly from recorded evidence, not today's catalog. */
+export function recordedStudyFingerprints({ templateId, studyId, protocol, design, studyMetadata, trialsPlan }) {
+  const definitionSha256 = studyDefinitionFingerprint({
+    templateId, studyId, ...protocol, ...design,
+    interpretation: studyMetadata?.interpretation ?? null,
+    metrics: studyMetadata?.metricsMeta ?? [],
+    metricDependencyGraphVersion: studyMetadata?.metricDependencyGraphVersion,
+    limitationDeclarationsKnown: studyMetadata?.limitationDeclarationsKnown,
+    factorial: studyMetadata?.factorial ?? null,
+    limitations: studyMetadata?.limitations ?? [],
+  });
+  return { definitionSha256, seedManifestSha256: seedPlanFingerprint(trialsPlan) };
+}
+
+function seedPlanFingerprint(trialsPlan) {
+  return sha256Hex(trialsPlan.map(({ trialIndex, trialId, arm, seed, steps, config }) =>
+    ({ trialIndex, trialId, arm, seed, steps, configSha256: sha256Hex(config) })));
+}
+
+export function studyImplementationFingerprint(workerFilePath, recipeFilePath, repoRoot) {
+  const workerSha256 = sha256File(workerFilePath);
+  const recipeSha256 = sha256File(recipeFilePath);
+  const simRuntimeSha256 = sha256File(join(repoRoot, "public/cracktro/sim.js"));
+  const implementationDigest = sha256Hex({ workerSha256, recipeSha256, simRuntimeSha256 });
+  return { workerSha256, recipeSha256, simRuntimeSha256, implementationDigest };
+}
+
 /**
  * Classify whether a study spec/run contains private local enterprise evidence vs public synthetic data.
  * @param {{ spec?: Record<string, any>, options?: Record<string, any> }} params
@@ -175,15 +202,7 @@ export function buildProvenanceManifest({
     limitations: studyDef.limitations ?? [],
   });
 
-  const seedManifest = trialsPlan.map(t => ({
-    trialIndex: t.trialIndex,
-    trialId: t.trialId,
-    arm: t.arm,
-    seed: t.seed,
-    steps: t.steps,
-    configSha256: sha256Hex(t.config),
-  }));
-  const seedManifestSha256 = sha256Hex(seedManifest);
+  const seedManifestSha256 = seedPlanFingerprint(trialsPlan);
 
   const implementationDigest = sha256Hex({
     workerSha256,
@@ -371,9 +390,15 @@ export function createSanitizedBundle({ manifest, state, resultsSummary, trials,
       workerSha256: manifest.fingerprints.workerSha256,
       recipeSha256: manifest.fingerprints.recipeSha256,
       oddSha256: manifest.fingerprints.oddSha256,
+      simRuntimeSha256: manifest.fingerprints.simRuntimeSha256,
+      implementationDigest: manifest.fingerprints.implementationDigest,
       implementationRevision: manifest.fingerprints.implementationRevision,
       gitCommit: manifest.fingerprints.gitCommit,
     },
+    metricDependencyGraphVersion: manifest.studyMetadata?.metricDependencyGraphVersion,
+    limitationDeclarationsKnown: manifest.studyMetadata?.limitationDeclarationsKnown,
+    limitations: redactStringPaths(manifest.studyMetadata?.limitations),
+    ...(manifest.executionContract && { executionContract: redactStringPaths(manifest.executionContract) }),
     environment: {
       nodeVersion: manifest.environment?.nodeVersion ?? process.version,
       platform: manifest.environment?.platform ?? process.platform,

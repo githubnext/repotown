@@ -11,6 +11,7 @@
   "reason": "The 180 s attempt stopped after 20/32 cells on unsupported Node v26.13.1. Retain those cells historically; reuse none.",
   "minimumNode": "26.15.1",
   "workerLimit": 1,
+  "workerLifecycle": "At most 32 trials per worker; initialize each trial with its full configuration and seed. Confirm fresh-worker equivalence against the separate pilot.",
   "budgetSecondsPerPoint": 900,
   "maxTrials": 32,
   "maxIterations": 32,

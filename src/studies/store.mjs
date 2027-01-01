@@ -167,6 +167,32 @@ export function generateRunId(studyId) {
   return `run-${stamp}-${slug}-${randomUUID().slice(0, 8)}`;
 }
 
+function openTrialWorker(model) {
+  const thread = new Worker(WORKER_SCRIPT_URL, { workerData: model, execArgv: [] });
+  const events = new EventTarget();
+  const exited = new Promise(resolveExit => thread.once("exit", resolveExit));
+  thread.on("message", data => events.dispatchEvent(new MessageEvent("message", { data })));
+  thread.on("error", error => events.dispatchEvent(Object.assign(new Event("error"), { error })));
+  thread.on("messageerror", () => events.dispatchEvent(new Event("messageerror")));
+  return Object.assign(events, {
+    exited,
+    postMessage: (/** @type {any} */ message) => thread.postMessage(message),
+    terminate: () => thread.terminate(),
+  });
+}
+
+// Reuse only the adoption worker's immutable module graph. Reset invokes the
+// simulator's normal init with the next planned seed and complete config.
+export async function withAdoptionWorker(template, run) {
+  if (template !== "agent-adoption-verification") return run(undefined);
+  const slot = { worker: null, sim: null, uses: 0 };
+  try {
+    return await run(slot);
+  } finally {
+    if (slot.worker) await slot.worker.terminate();
+  }
+}
+
 /**
  * Execute a single CracktroSim trial inside a dedicated Node worker thread,
  * honoring `AbortSignal` by terminating the worker immediately on abort.
@@ -180,6 +206,7 @@ export function generateRunId(studyId) {
  *   trajectory?: boolean
  * }} trial
  * @param {{
+ *   slot?: {worker: ReturnType<typeof openTrialWorker>, sim: any, uses: number},
  *   signal?: AbortSignal,
  *   onProgress?: (step: number, totalSteps: number) => void
  * }} [opts]
@@ -195,24 +222,13 @@ export async function executeTrialInWorker(trial, opts = {}) {
     throw abortErr;
   }
 
-  const [{ default: CracktroSim }, { observeTrial }] = await Promise.all([
+  const [{ default: CracktroSim }, { observeTrial, waitForSnapshot }] = await Promise.all([
     import("../../public/cracktro/sim.js"),
     import("../../public/cracktro/studies/study.js"),
   ]);
 
-  const thread = new Worker(WORKER_SCRIPT_URL, { workerData: model, execArgv: [] });
-  const events = new EventTarget();
-  const exited = new Promise(resolveExit => thread.once("exit", resolveExit));
-  thread.on("message", data => events.dispatchEvent(new MessageEvent("message", { data })));
-  thread.on("error", error => events.dispatchEvent(Object.assign(new Event("error"), { error })));
-  thread.on("messageerror", () => events.dispatchEvent(new Event("messageerror")));
-
-  const workerAdapter = Object.assign(events, {
-    exited,
-    postMessage: (/** @type {any} */ message) => thread.postMessage(message),
-    terminate: () => thread.terminate(),
-  });
-
+  const slot = opts.slot;
+  const workerAdapter = slot?.worker ?? openTrialWorker(model);
   let aborted = false;
   /** @type {(() => void) | null} */
   let onAbort = null;
@@ -223,8 +239,8 @@ export async function executeTrialInWorker(trial, opts = {}) {
         aborted = true;
         const abortErr = new Error("Trial cancelled");
         abortErr.name = "AbortError";
-        events.dispatchEvent(Object.assign(new Event("error"), { error: abortErr }));
-        thread.terminate().catch(() => {});
+        workerAdapter.dispatchEvent(Object.assign(new Event("error"), { error: abortErr }));
+        workerAdapter.terminate().catch(() => {});
         reject(abortErr);
       };
       if (opts.signal.aborted) onAbort();
@@ -233,9 +249,11 @@ export async function executeTrialInWorker(trial, opts = {}) {
     : null;
   abortPromise?.catch(() => {});
 
-  const sim = CracktroSim.create({ worker: () => workerAdapter, config, seed, timeout: 60000 });
+  const sim = slot?.sim ?? CracktroSim.create({ worker: () => workerAdapter, config, seed, timeout: 60000 });
+  let keep = false;
   try {
-    await (abortPromise ? Promise.race([sim.ready, abortPromise]) : sim.ready);
+    const ready = slot?.sim ? sim.reset({ config, seed }).then(() => waitForSnapshot(sim, 0)) : sim.ready;
+    await (abortPromise ? Promise.race([ready, abortPromise]) : ready);
     if (aborted || opts.signal?.aborted) {
       const abortErr = new Error("Trial cancelled");
       abortErr.name = "AbortError";
@@ -244,6 +262,11 @@ export async function executeTrialInWorker(trial, opts = {}) {
     const observed = observeTrial(sim, steps, batchSteps, trajectory);
     const { position, state, states } = await (abortPromise ? Promise.race([observed, abortPromise]) : observed);
     opts.onProgress?.(position.step, steps);
+    if (slot && ++slot.uses < 32) {
+      slot.worker = workerAdapter;
+      slot.sim = sim;
+      keep = true;
+    }
     return {
       arm,
       seed,
@@ -261,10 +284,13 @@ export async function executeTrialInWorker(trial, opts = {}) {
     throw new Error(`${arm} (seed ${seed}): ${/** @type {any} */ (err).message}`, { cause: err });
   } finally {
     if (opts.signal && onAbort) opts.signal.removeEventListener("abort", onAbort);
-    if (!aborted && !opts.signal?.aborted) {
-      try { await sim.close(); } catch {}
+    if (!keep) {
+      if (slot) Object.assign(slot, { worker: null, sim: null, uses: 0 });
+      if (!aborted && !opts.signal?.aborted) {
+        try { await sim.close(); } catch {}
+      }
+      await workerAdapter.exited;
     }
-    await exited;
   }
 }
 
@@ -279,21 +305,33 @@ function checkpointFileName(trialIndex) {
 /**
  * Load all valid completed trial checkpoints in a run directory, keyed by `trialIndex`.
  * @param {string} runDir
+ * @param {Record<string, any>} [manifest] Strict recovery: never silently replace an invalid or duplicate checkpoint.
  * @returns {Map<number, Record<string, any>>}
  */
-export function loadCompletedCheckpoints(runDir) {
+export function loadCompletedCheckpoints(runDir, manifest = undefined) {
   const cpDir = join(runDir, "checkpoints");
   /** @type {Map<number, Record<string, any>>} */
   const map = new Map();
   if (!existsSync(cpDir)) return map;
+  const manifestSha256 = manifest && sha256Hex(manifest);
   for (const name of readdirSync(cpDir).sort()) {
     if (!name.endsWith(".json") || name.endsWith(".tmp")) continue;
     try {
       const cp = readJsonFile(join(cpDir, name));
-      if (typeof cp?.trialIndex === "number" && cp.trial && cp.sha256 === sha256Hex(cp.trial)) {
-        map.set(cp.trialIndex, cp);
+      if (!Number.isInteger(cp?.trialIndex) || !cp.trial || cp.sha256 !== sha256Hex(cp.trial))
+        throw new Error("invalid trial digest");
+      if (manifest) {
+        const p = manifest.trialsPlan[cp.trialIndex], t = cp.trial;
+        if (!p || p.trialIndex !== cp.trialIndex || cp.trialId !== p.trialId ||
+            name !== checkpointFileName(cp.trialIndex) || map.has(cp.trialIndex) ||
+            t.arm !== p.arm || t.seed !== p.seed || !isDeepStrictEqual(t.config, p.config) ||
+            t.position?.step !== p.steps || cp.runId !== manifest.runId ||
+            cp.manifestSha256 !== manifestSha256)
+          throw new Error("duplicate or mismatched planned cell or provenance");
       }
-    } catch {
+      map.set(cp.trialIndex, cp);
+    } catch (error) {
+      if (manifest) throw validationStudyError(`${manifest.runId}: invalid checkpoint ${name}: ${error.message}`);
       // Ignore corrupt/torn checkpoint file
     }
   }
@@ -332,7 +370,7 @@ export function reconcileRunState(runDir) {
   if ((state.status === "running" || state.status === "queued") && state.pid && !isProcessAlive(state.pid)) {
     const manifestPath = join(runDir, "manifest.json");
     const manifest = existsSync(manifestPath) ? readJsonFile(manifestPath) : null;
-    const checkpoints = loadCompletedCheckpoints(runDir);
+    const checkpoints = loadCompletedCheckpoints(runDir, manifest?.executionContract ? manifest : undefined);
     const totalTrials = state.progress?.totalTrials ?? manifest?.design?.totalTrials ?? 0;
     const completedTrials = checkpoints.size;
     const nextStatus = state.cancelRequested ? "cancelled" : "interrupted";
@@ -503,7 +541,8 @@ export async function executePersistedRun({
     onEvent,
   });
 
-  const checkpoints = loadCompletedCheckpoints(runDir);
+  const checkpoints = loadCompletedCheckpoints(runDir, manifest.executionContract ? manifest : undefined);
+  const manifestSha256 = manifest.executionContract && sha256Hex(manifest);
   /** @type {Array<Record<string, any>>} */
   const trialsPlan = manifest.trialsPlan;
   const totalTrials = trialsPlan.length;
@@ -739,7 +778,7 @@ export async function executePersistedRun({
     return null;
   }
 
-  async function workerLoop() {
+  async function workerLoop(slot) {
     for (const planItem of queue) {
       if (internalAbort.signal.aborted || stopKind) return;
 
@@ -797,6 +836,7 @@ export async function executePersistedRun({
         const trialResult = await trialRunner(
           /** @type {any} */ ({ ...planItem, model: resolvedModel, trajectory }),
           {
+            slot,
             signal: internalAbort.signal,
             onProgress(step, targetSteps) {
               observer.emit("trial.progress", {
@@ -816,6 +856,7 @@ export async function executePersistedRun({
         const cpName = checkpointFileName(planItem.trialIndex);
         const cpRel = `checkpoints/${cpName}`;
         const cpRecord = {
+          ...(manifest.executionContract && { runId: manifest.runId, manifestSha256 }),
           trialIndex: planItem.trialIndex,
           trialId: planItem.trialId,
           completedAt: new Date().toISOString(),
@@ -944,7 +985,8 @@ export async function executePersistedRun({
 
   try {
     if (pendingTrials.length > 0 && !internalAbort.signal.aborted) {
-      await Promise.all(Array.from({ length: effectiveJobs }, () => workerLoop()));
+      await Promise.all(Array.from({ length: effectiveJobs }, () =>
+        withAdoptionWorker(manifest.executionContract && manifest.templateId, workerLoop)));
     }
   } finally {
     clearInterval(cancelPollTimer);
@@ -1012,7 +1054,7 @@ export async function executePersistedRun({
       code: "ERR_TRIAL_FAILED",
       exitCode: 1,
       details: { runId: manifest.runId, failedTrials: trialFailures, budget: state.budget },
-      hint: `Run 'repotown studies retry ${manifest.runId} --failed-only' to re-run failed trials.`,
+      hint: manifest.executionContract?.command ?? `Run 'repotown studies retry ${manifest.runId} --failed-only' to re-run failed trials.`,
     });
   }
 
@@ -1037,7 +1079,8 @@ export async function executePersistedRun({
     throw budgetStudyError(
       budgetExhaustion.reason,
       { runId: manifest.runId, status: "paused", budget: state.budget, completedTrials: checkpoints.size, totalTrials },
-      `Run 'repotown studies resume ${manifest.runId}' with an increased budget to continue from ${checkpoints.size}/${totalTrials} saved checkpoints.`,
+      manifest.executionContract?.command ??
+        `Run 'repotown studies resume ${manifest.runId}' with an increased budget to continue from ${checkpoints.size}/${totalTrials} saved checkpoints.`,
     );
   }
 
@@ -1071,6 +1114,7 @@ export async function executePersistedRun({
     interpretation: manifest.studyMetadata?.interpretation ?? null,
     odd: manifest.studyMetadata?.oddFile ?? null,
     measurementVersion: manifest.protocol.measurementVersion,
+    metricDependencyGraphVersion: manifest.studyMetadata?.metricDependencyGraphVersion,
     executionStatus: "completed",
     armNames: Object.keys(manifest.design.arms),
     seeds: manifest.design.seeds,
@@ -1177,29 +1221,9 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
     return child.pid ?? null;
   }
 
-  /**
-   * Initialize and execute (sync or background) a resolved study run, honoring `idempotencyKey`.
-   * @param {NonNullable<Awaited<ReturnType<import("./definitions.mjs").validateAndResolveStudy>>["resolved"]>} resolved
-   * @param {{
-   *   jobs?: number,
-   *   background?: boolean,
-   *   budget?: Record<string, any>,
-   *   idempotencyKey?: string,
-   *   correlationId?: string,
-   *   trajectory?: boolean,
-   *   signal?: AbortSignal,
-   *   onEvent?: (event: import("./events.mjs").StudyEvent) => void
-   * }} [options]
-   */
-  async function startRun(resolved, options = {}) {
-    mkdirSync(runsRoot, { recursive: true });
-    const background = Boolean(options.background);
-    const idempotencyKey = options.idempotencyKey?.trim() || null;
-    const mergedBudget = { ...(resolved.budget ?? {}), ...(options.budget ?? {}) };
-
-    const tempRunId = generateRunId(resolved.definition.id);
+  function prepareManifest(resolved, runId, options) {
     const draftManifest = buildProvenanceManifest({
-      runId: tempRunId,
+      runId,
       studyDef: resolved.definition,
       spec: resolved.spec,
       design: resolved.design,
@@ -1210,8 +1234,8 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
       repoRoot,
       options: {
         jobs: options.jobs,
-        background,
-        idempotencyKey,
+        background: Boolean(options.background),
+        idempotencyKey: options.idempotencyKey?.trim() || null,
         correlationId: options.correlationId,
       },
     });
@@ -1225,6 +1249,32 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
       limitationDeclarationsKnown: Array.isArray(resolved.entry.limitations),
       factorial: resolved.definition.factorial ?? null,
     };
+    if (options.executionContract) Object.assign(draftManifest, { executionContract: options.executionContract });
+    return draftManifest;
+  }
+
+  /**
+   * Initialize and execute (sync or background) a resolved study run, honoring `idempotencyKey`.
+   * @param {NonNullable<Awaited<ReturnType<import("./definitions.mjs").validateAndResolveStudy>>["resolved"]>} resolved
+   * @param {{
+   *   jobs?: number,
+   *   background?: boolean,
+   *   budget?: Record<string, any>,
+   *   idempotencyKey?: string,
+   *   correlationId?: string,
+   *   executionContract?: Record<string, any>,
+   *   trajectory?: boolean,
+   *   signal?: AbortSignal,
+   *   onEvent?: (event: import("./events.mjs").StudyEvent) => void
+   * }} [options]
+   */
+  async function startRun(resolved, options = {}) {
+    mkdirSync(runsRoot, { recursive: true });
+    const background = Boolean(options.background);
+    const idempotencyKey = options.idempotencyKey?.trim() || null;
+    const mergedBudget = { ...(resolved.budget ?? {}), ...(options.budget ?? {}) };
+    const tempRunId = generateRunId(resolved.definition.id);
+    const draftManifest = prepareManifest(resolved, tempRunId, options);
 
     /** @type {string | null} */
     let existingRunId = null;
@@ -1565,6 +1615,7 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
    * Resume an interrupted, paused, checkpointed, planned, or cancelled run from saved checkpoints.
    * @param {string} runId
    * @param {{
+   *   executionContract?: Record<string, any>,
    *   jobs?: number,
    *   background?: boolean,
    *   budget?: Record<string, any>,
@@ -1574,6 +1625,9 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
    */
   async function resumeRun(runId, options = {}) {
     const runDir = getRunDir(runId);
+    const { executionContract } = readJsonFile(join(runDir, "manifest.json"));
+    if (!isDeepStrictEqual(executionContract, options.executionContract))
+      throw conflictStudyError(`Use the registered recovery command for ${runId}: ${executionContract?.command}.`);
     const state = reconcileRunState(runDir);
     if (state.status === "completed") {
       throw conflictStudyError(`Run ${runId} is already completed.`, `Inspect results with 'repotown studies results ${runId}'.`);
@@ -1650,6 +1704,9 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
    */
   async function retryRun(runId, options = {}) {
     const runDir = getRunDir(runId);
+    const { executionContract } = readJsonFile(join(runDir, "manifest.json"));
+    if (executionContract)
+      throw conflictStudyError(`Use the registered recovery command for ${runId}: ${executionContract.command}.`);
     const state = reconcileRunState(runDir);
     if (state.status === "running" && state.pid && isProcessAlive(state.pid)) {
       throw conflictStudyError(`Run ${runId} is currently running (PID ${state.pid}).`);
@@ -1712,7 +1769,7 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
     const runDir = getRunDir(runId);
     const state = reconcileRunState(runDir);
     const manifest = readJsonFile(join(runDir, "manifest.json"));
-    const checkpoints = loadCompletedCheckpoints(runDir);
+    const checkpoints = loadCompletedCheckpoints(runDir, manifest.executionContract ? manifest : undefined);
     const trials = [];
     for (let i = 0; i < manifest.design.totalTrials; i++) {
       const cp = checkpoints.get(i);
@@ -1730,6 +1787,7 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
         interpretation: manifest.studyMetadata?.interpretation ?? null,
         odd: manifest.studyMetadata?.oddFile ?? null,
         measurementVersion: manifest.protocol.measurementVersion,
+        metricDependencyGraphVersion: manifest.studyMetadata?.metricDependencyGraphVersion,
         executionStatus: state.status,
         armNames: Object.keys(manifest.design.arms),
         seeds: manifest.design.seeds,
@@ -1808,6 +1866,7 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
   return {
     runsRoot,
     getRunDir,
+    prepareManifest,
     startRun,
     listRuns,
     getStatus,

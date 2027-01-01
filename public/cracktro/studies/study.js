@@ -27,6 +27,11 @@ export async function advance(sim, count, batchSteps = count) {
     step += batch;
     if (position.step !== step) throw new Error(`Stopped at step ${position.step}, expected ${step}`);
   }
+  return waitForSnapshot(sim, target);
+}
+
+// Reset and Step acknowledgements can both precede their WatchState snapshot.
+export async function waitForSnapshot(sim, target) {
   /** @type {(() => void) | undefined} */
   let off;
   let timer;
