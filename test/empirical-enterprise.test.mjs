@@ -255,7 +255,7 @@ test("reused and duplicate confirmation partitions are recorded and excluded fro
     reason: "Previously registered calibration or confirmation data", copies: 1 }]);
   assert.deepEqual(holdoutsForPlan(input, reused), []);
   const used = usedPartitionIds(reused);
-  assert.deepEqual(used, [clean.validation[0].id]);
+  assert.deepEqual(used, [...reused.training, clean.validation[0].id]);
   assert.throws(() => partitions({ version: 1, calibration: [future] }, used), /Repeated/);
   const report = result => aggregate({ version: 1, study: "fixture", status: "unsupported", source: "synthetic",
     dataset: "fixture", revision: "fixture", limitations: [], sensitivity: null, predictive: null, evidence: null,
@@ -281,6 +281,21 @@ test("reused and duplicate confirmation partitions are recorded and excluded fro
     [interventionPlan.intervention]);
   assert.equal(previouslyUsedIntervention.intervention, null);
   assert.ok(previouslyUsedIntervention.contamination.some(row =>
+    row.role === "intervention" && row.reason === "Previously registered calibration or confirmation data"));
+
+  const priorTraining = partitions({ version: 1, calibration: [raw] });
+  const trainingIds = usedPartitionIds(priorTraining);
+  assert.deepEqual(trainingIds, priorTraining.training);
+  const nextTraining = { ...raw, events: [event("next-training", 5, "arrive", "three")] };
+  const priorTrainingAsHoldout = partitions({ version: 1, calibration: [nextTraining],
+    holdouts: [{ role: "future", log: { ...raw, start: 24, end: 48 } }] }, trainingIds);
+  assert.deepEqual(priorTrainingAsHoldout.validation, []);
+  assert.ok(priorTrainingAsHoldout.contamination.some(row =>
+    row.reason === "Previously registered calibration or confirmation data"));
+  const priorTrainingAsIntervention = partitions({ version: 1, calibration: [nextTraining],
+    intervention: { origin: 0, period: 1, units: raw.events } }, trainingIds);
+  assert.equal(priorTrainingAsIntervention.intervention, null);
+  assert.ok(priorTrainingAsIntervention.contamination.some(row =>
     row.role === "intervention" && row.reason === "Previously registered calibration or confirmation data"));
 });
 
