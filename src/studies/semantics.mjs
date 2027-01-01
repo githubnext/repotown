@@ -949,7 +949,9 @@ function pairedTTest(values) {
   const variance = values.reduce((acc, v) => acc + (v - avg) ** 2, 0) / (n - 1);
   const se = Math.sqrt(variance / n);
   if (se === 0) {
-    return { se: 0, tStat: Math.abs(avg) > 1e-12 ? Infinity : 0, pValue: Math.abs(avg) > 1e-12 ? 0 : 1 };
+    // A constant nonzero contrast has no finite statistic. Match the persisted
+    // JSON representation on re-reduction without changing the v1 decision.
+    return { se: 0, tStat: Math.abs(avg) > 1e-12 ? null : 0, pValue: Math.abs(avg) > 1e-12 ? 0 : 1 };
   }
   const tStat = avg / se;
   return { se, tStat, pValue: studentTTwoSidedP(tStat, n - 1) };

@@ -122,11 +122,11 @@ function switchSupport([factor, from, to], points, contrast) {
     implementation: "matchedImplementationClaims", defects: "matchedDefectExposures",
     specifications: "executed", regions: "executed", preparation: "preparationBypasses",
     interruption: "interruptionBypasses", staffing: "extraPeerInspectionHours",
-    minutes: "inspectedOverrides", testing: "generated", schedule: "policyAttempts", failure: "policyAttempts",
+    minutes: "quotationOrDelegation", testing: "generated", schedule: "policyAttempts", failure: "policyAttempts",
     arrivals: "arrivals", horizon: "arrivals",
   }[factor];
   const rows = block.filter(a => factor === "staffing" ? "EFGH".includes(a) :
-    factor !== "minutes" || "CDGH".includes(a));
+    factor !== "minutes" || "BCDFGH".includes(a));
   const values = rows.flatMap(a => points[to][probe][a]);
   const exposed = values.filter(v => v > 0).length;
   const noOverlap = factor === "specifications" && rows.every(a =>
@@ -185,18 +185,22 @@ function availability(policy) {
 }
 
 function diagnosticRows(rows) {
-  return rows.map(r => ({ arm: r.arm, seed: r.seed, values: {
-    ...byKey(outcomes, k => r.values[k]), ...productionMetrics(r), ...queueMetrics(r),
-    extraPeerInspectionHours: r.values.extraPeerInspectionHours,
-    inspectedOverrides: interventionExposure(r).verificationMinutes.execution,
-    preparationBypasses: r.resolved.noPreparation ? r.reviewBypasses.noPreparation ?? 0 : null,
-    interruptionBypasses: r.resolved.noInterruption ? r.reviewBypasses.noInterruption ?? 0 : null,
-    // The v1 organizational pipeline defaults to core-1. This is potential
-    // overlap with intake, not a count of live defect/asset encounters.
-    targetedRegions: r.demand.flat().filter(task =>
-      task.slice(4).some(id => (r.testingFunnel.componentIds ?? ["core-1"]).includes(id))).length,
-    ...byKey(["generated", "accepted", "executed", "detections", "policyAttempts"], k => r.testingFunnel[k]),
-  } }));
+  return rows.map(r => {
+    const inspectedOverrides = interventionExposure(r).verificationMinutes.execution;
+    return { arm: r.arm, seed: r.seed, values: {
+      ...byKey(outcomes, k => r.values[k]), ...productionMetrics(r), ...queueMetrics(r),
+      extraPeerInspectionHours: r.values.extraPeerInspectionHours,
+      inspectedOverrides, delegations: r.values.delegations,
+      quotationOrDelegation: Number(inspectedOverrides > 0 || r.values.delegations > 0),
+      preparationBypasses: r.resolved.noPreparation ? r.reviewBypasses.noPreparation ?? 0 : null,
+      interruptionBypasses: r.resolved.noInterruption ? r.reviewBypasses.noInterruption ?? 0 : null,
+      // The v1 organizational pipeline defaults to core-1. This is potential
+      // overlap with intake, not a count of live defect/asset encounters.
+      targetedRegions: r.demand.flat().filter(task =>
+        task.slice(4).some(id => (r.testingFunnel.componentIds ?? ["core-1"]).includes(id))).length,
+      ...byKey(["generated", "accepted", "executed", "detections", "policyAttempts"], k => r.testingFunnel[k]),
+    } };
+  });
 }
 
 // Restrict controlled first-generation comparisons to common task identities.

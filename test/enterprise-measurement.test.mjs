@@ -243,6 +243,7 @@ test("multiplicity adjustments and censoring tracking work accurately in factori
     trials,
   });
   const fe = reduced.factorialEffects;
+  assert.deepEqual(JSON.parse(JSON.stringify(fe)), fe);
   assert.equal(fe.status, "partially-censored");
   assert.equal(fe.multiplicity.mainFamilySize, 4);
   const f0Score = fe.mainEffects.find(e => e.metric === "score" && e.factorId === "f0");

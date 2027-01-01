@@ -76,9 +76,11 @@ probe activity among applicable arms, **not independent replicates**.
 These diagnostics do not identify a causal effect among users.
 
 * Reallocation cannot transfer hours without the additional reviewers.
-  Minute overrides apply to C/D/G/H in this panel. Minutes can also enter
-  perceived delegation cost, so absence of a quotation path is not proof of
-  absence of every behavioral path.
+  Minute overrides apply to C/D/G/H. Minutes also enter the modeled cost
+  of delegation: changing 15 to 30 cut mean delegations in B from 13 to
+  9.25 and F from 12.75 to 8.75 **without** an inspection override.
+  `quotationOrDelegation` counts cells with either activity, not direct
+  observations of private beliefs. This switch is a bundled policy.
 * The generation switches measure investment or attempts; they do not
   measure delivered protection. The shared/independent test contrast with
   no component overlap is dormant for detection even if assets run.
