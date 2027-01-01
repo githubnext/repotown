@@ -128,7 +128,7 @@ export function appendNativeDefectEvidence(bug, p, observation) {
   return row;
 }
 
-function introduce(ctx, p, pull, size, quality, { child, lineage, ratio = 1 }) {
+function introduce(ctx, p, pull, size, quality, { child = null, lineage = null, ratio = 1 }) {
   const key = [ctx.seed, generationKey(ctx, p), p.revision];
   const faults = child?.outputs.filter((_, i) => child.tickets[i] >= quality);
   const baseline = faults ? 0 : intensity(ctx.config, size, quality, p.history);

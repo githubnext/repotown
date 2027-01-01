@@ -71,7 +71,7 @@ test("native agent hazard scales the same human count stream, not producer quali
   function assess(agent, agentHazard, defectDensity = 4) {
     const config = settings({ developers: { ada: { skills: { api: 75 } } }, repair: { defectDensity } });
     const pull = { size: 200, author: agent ? "copilot" : "mona" };
-    const p = { key: "p", id: "p", episode: 1, domain: "api", regions: ["a"], revision: 0, history: [], bugs: [],
+    const p = { key: "p", id: "p", episode: 1, domain: "api", regions: ["a"], revision: 0, quality: null, history: [], bugs: [],
       ...(agent ? { sponsor: "ada" } : { author: "ada" }) };
     const ctx = { config, ledger: defectLedger(), now: 0, seed: 4, model: { byId: new Map([[p.id, pull]]) },
       quality: defineQuality({ copilot: { mean: 40, spread: 0 } }), implementationStudy: { agentHazard } };

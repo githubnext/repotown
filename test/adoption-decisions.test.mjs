@@ -23,7 +23,8 @@ function fixture(seeds, gain = undefined) {
       const cleanMerges = 4 + (mask & 1 ? effect : 0) + Number(mask >= 4) + (second ? 2 : 0);
       const defectiveMerges = p === high && (mask & 1) ? 2 : 0;
       (extraSession ? capacity : rows).push({ seed, requested, resolved, arm: resolved.arm,
-        inputs: { seed, verificationMinutes: p.minutes, demand: [seed] },
+        effective: { ...resolved, verificationMinutes: p.minutes },
+        inputs: { seed, verificationMinutes: p.minutes, demand: [seed] }, demand: [seed],
         population: Object.fromEntries(["ada", "bea", "cam", "dev"].map(a => [a, { sessionLimit: extraSession ? 2 : 1 }])),
         tasks: { peakDelegatedSessions: second ? 2 : 1 },
         values: { cleanMerges, defectiveMerges, merges: cleanMerges + defectiveMerges, unfinishedDemand: 2,
@@ -65,6 +66,19 @@ test("signs follow seed means; every bootstrap draw keeps opposite parameter res
   assert.deepEqual(result.uncertainty.simulation.ci95.effects.adoption.probabilityImproves, [0, .5]);
   assert.equal(result.verificationVsAgentCapacity.probabilityImproves, null);
   assert.equal(result.fitted.expectedRegret.F, 0);
+});
+
+test("the main effects balance all four contrasts rather than extrapolating from baseline", () => {
+  const { rows } = fixture([3], () => 0);
+  const values = rows.find(r => r.arm === "H").values;
+  values.merges = values.cleanMerges = 0;
+  const { effects } = adoptionDecisions(rows, [low]).fitted;
+  assert.equal(effects["B-A"].delta, 0);
+  assert.equal(effects["H-G"].delta, -5);
+  assert.equal(effects.adoption.delta, -1.25);
+  assert.equal(effects["F-B"].delta, 1);
+  assert.equal(effects["H-D"].delta, -4);
+  assert.equal(effects.reviewers.delta, -.25);
 });
 
 test("incomplete, contaminated or unmatched decisions cannot silently change the population", () => {

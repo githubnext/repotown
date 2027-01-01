@@ -4,6 +4,26 @@ import { createStudiesService } from "../src/studies/api.mjs";
 import { resolveTreatment, validateDesign } from "../src/engine/adoption-treatment.js";
 import { hazards, holdout, minutes } from "../src/studies/adoption-calibration.mjs";
 import { adoptionBreakpoints } from "../src/studies/adoption-breakpoints.mjs";
+import { sha256Hex } from "../src/studies/provenance.mjs";
+import receipt from "../spec/empirical/fixtures/agent-adoption-calibration-v1.json" with { type: "json" };
+
+test("published calibration separates complete paired replay from empirical support", async () => {
+  const { specs } = await createStudiesService().adoptionPanels(undefined, undefined, true);
+  assert.deepEqual(Object.keys(receipt.runs), Object.keys(specs));
+  for (const [name, spec] of Object.entries(specs))
+    assert.equal(receipt.runs[name].cells, spec.seeds.length * Object.keys(spec.arms).length);
+  const { empirical, synthetic, D3, D4, negativeControls } = receipt.scorecard;
+  assert.equal(empirical.status, "abstain");
+  assert.equal(empirical.eligibleWorkplacePopulation, null);
+  assert.equal(D3.withJointArrivalSupport, 0);
+  assert.equal(D4.source, "synthetic");
+  assert.equal(sha256Hex(synthetic.population), receipt.populationDigest);
+  assert.ok(Math.abs(synthetic.population.reduce((sum, point) => sum + point.weight, 0) - 1) < 1e-10);
+  for (const control of Object.values(negativeControls)) assert.deepEqual(control.mismatches, []);
+  assert.ok(Object.values(synthetic.holdoutMisses).every(metrics => metrics.includes("reviewWaitingHours")));
+  assert.equal(D4.capacity.noSecondSession, D4.capacity.pairs);
+  assert.equal(D4.capacity.realizedEffect, "unsupported");
+});
 
 test("calibration panels round-trip through Studies without changing the historical control", async () => {
   const service = createStudiesService();

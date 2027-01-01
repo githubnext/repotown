@@ -20,6 +20,7 @@ function fixture() {
           const submissions = (mask & 1 ? 80 - 10 * i : 25) + noise;
           const merges = 10 - (mask & 2 && verificationMinutes === 30 ? 8 : 0) + noise + (mask & 4 ? 2 : 0);
           rows.push({ arm, seed, protocol: observationProtocol(resolved), requested, resolved, demand: [[seed]],
+            inputs: { seed, verificationMinutes, demand: [[seed]] },
             labor: { window: { partialHistory: false } }, verificationDemand: { totals: {} },
             quality: { production: {}, lineage: {} },
             values: { submissions, merges, cleanMerges: merges - 1, introducedDefects: i + noise,

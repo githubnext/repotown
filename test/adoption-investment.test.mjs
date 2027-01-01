@@ -45,10 +45,10 @@ test("first findings do not imply independent provenance and reruns do not add d
     { testingMode: "scheduled", horizonDays: 1 });
   const defects = ["sole", "tie", "prior"].map(id => createLatentDefect({ id,
     implementationProvenance: { oracleId: "shared" } }));
-  let record;
+  const observers = [];
   const world = { playbooks: {
     observeTestingStudy(options) {
-      record = options;
+      observers.push(options);
       return { eligible: true, selected: true, firstAutomated: "ai-generated" };
     },
     save: () => ({ config: { testing: { agentIndependence: {} } }, testing: {
@@ -57,6 +57,7 @@ test("first findings do not imply independent provenance and reruns do not add d
     } }),
   } };
   observer.attach(world);
+  const [record] = observers;
   record.day({ actors: 1, trigger: true, participant: "ada" });
   record.candidate({ source: "scheduled", id: "ada", candidateId: "c", tick: 0, assetId: "generated",
     componentIds: ["api"], useful: true });
@@ -98,6 +99,8 @@ test("pair all four policy assignments by seed, keeping zero uptake and separati
   assert.equal(comparison.netValueUsd.nPairs, 1);
   assert.equal(comparison.netValueUsd.ci95, null);
   assert.equal(comparison.netValueUsd.delta, (targeted.totals.netValueUsd - natural.totals.netValueUsd) / 2);
+  assert.equal(result.returns["change-targeted"].netPerAdditionalDollar,
+    comparison.netValueUsd.delta / comparison.modeledCostUsd.delta);
   assert.throws(() => adoptionInvestment(rows.slice(1)), /Incomplete/);
   assert.throws(() => adoptionInvestment([...rows, rows[0]]), /duplicate/);
   const bad = structuredClone(rows[0]);

@@ -160,6 +160,19 @@ const FIELDS_PROP = {
 export function buildMcpToolDefinitions() {
   return [
     {
+      name: "study_adoption_calibration",
+      description: "List Phase 2G.3 points, get one exact variant for study_run, or read one reduced section with all calibration run IDs. No trials executed.",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          point: { type: "string" },
+          runIds: { type: "array", items: { type: "string" }, uniqueItems: true },
+          section: { type: "string", enum: ["scorecard", "runs", "empirical", "synthetic", "falsification", "decisions", "breakpoints", "effort", "congestion", "investment"] },
+        },
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    {
       name: "study_workshop",
       description: "Inspect an enterprise game, investment quotes and quality gates. Resume a returned checkpoint at an absolute week or branch with one legal decision. Read tasks[].choices; append {week, task, action, draft?} decisions. Compare a matching Studies run using runId. No live writes.",
       inputSchema: {
@@ -720,6 +733,8 @@ export function createStudiesMcpServer(options = {}) {
    */
   async function callTool(name, args, callCtx) {
     switch (name) {
+      case "study_adoption_calibration":
+        return service.adoptionCalibration(args);
       case "study_workshop": {
         const { fields, ...trace } = args;
         const report = await service.workshop(trace);

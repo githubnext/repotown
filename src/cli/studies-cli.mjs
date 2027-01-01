@@ -6,6 +6,7 @@ import { ADVANCED_OPERATIONS } from "../studies/advanced.mjs";
 import { formatStudyDiagnostics } from "../engine/study-diagnostics.js";
 import {
   createStudiesService,
+  projectFields,
   RUN_LIFECYCLE_STATES,
   StudyError,
 } from "../studies/api.mjs";
@@ -936,6 +937,7 @@ export const studiesCommand = {
       positionals: [],
       options: {
         calibration: { type: "boolean", description: "Use Phase 2G.3 calibration instead of the historical mechanism panels" },
+        fields: { type: "string", valueName: "FIELDS", description: "Comma-separated top-level fields" },
         point: { type: "string", valueName: "NAME", description: "Emit one declared Studies variant" },
         runs: { type: "string", valueName: "IDS", description: "Comma-separated completed run IDs" },
       },
@@ -945,7 +947,7 @@ export const studiesCommand = {
         const service = createStudiesService({ cwd, repoRoot });
         const report = await withCliErrors(() => service.adoptionPanels(
           values.runs === undefined ? undefined : parseCsvList(values.runs), values.point, values.calibration));
-        await emitOutput(report, { values, stdout, formatText: r => JSON.stringify(r, null, 2) });
+        await emitOutput(projectFields(report, values.fields), { values, stdout, formatText: r => JSON.stringify(r, null, 2) });
       },
     },
     {

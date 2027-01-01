@@ -39,16 +39,19 @@ function panel(rows, population, capacityRows) {
     weights.set(id, (weights.get(id) ?? 0) + p.weight);
   }
   function add(row, extraSession) {
-    const { seed, arm, resolved, inputs: scenario, values } = row;
+    const { seed, arm, resolved, effective, inputs: scenario, values } = row;
     const id = key(resolved);
     const expected = resolveTreatment({ mask: arms.indexOf(arm), testingMode: "natural",
       agentHazard: resolved.agentHazard, verificationMinutes: resolved.minutes, extraSession });
     if (!same(expected, resolved) || !same(resolveTreatment(row.requested), resolved) ||
         !["defectLineage", "verificationDemand", "laborAccounting"].every(k => row.requested[k] === true) ||
+        effective?.adopters !== expected.adopters || effective.reviewers !== expected.reviewers ||
+        effective.reviewEffort !== expected.reviewEffort || effective.verificationMinutes !== expected.minutes ||
         scenario?.seed !== seed || extraSession && arm !== "B")
       throw new Error(`Unmatched adoption decision treatment ${id}/${arm}/${seed}`);
     const { verificationMinutes, ...fixed } = scenario;
-    if (verificationMinutes !== resolved.minutes || inputs.has(seed) && !same(inputs.get(seed), fixed))
+    if (verificationMinutes !== resolved.minutes || !same(row.demand, fixed.demand) ||
+        inputs.has(seed) && !same(inputs.get(seed), fixed))
       throw new Error(`Unmatched adoption decision inputs ${seed}`);
     inputs.set(seed, fixed);
     const { cleanMerges, merges, defectiveMerges, unfinishedDemand, extraPeerInspectionHours } = values;
@@ -64,6 +67,7 @@ function panel(rows, population, capacityRows) {
     else {
       const peak = row.tasks.peakDelegatedSessions;
       if (!seeds.includes(seed) || extra.has(seed) || ![0, 1, 2].includes(peak) ||
+          !Number.isSafeInteger(values.concurrentAuthorTasks) || !Number.isSafeInteger(values.delegations) ||
           peak > values.concurrentAuthorTasks || peak > values.delegations || !peak && values.delegations)
         throw new Error(`Unmatched extra session ${id}/${seed}`);
       extra.set(seed, row);
@@ -104,7 +108,8 @@ function estimate({ agentHazard, minutes, weight, series }, indices, metric, cho
 }
 
 function summarize(points, contrasts) {
-  const average = read => sum(points.map(p => p.weight * read(p)));
+  const mass = sum(points.map(p => p.weight));
+  const average = read => sum(points.map(p => p.weight * read(p))) / mass;
   const effects = byKey(contrasts, k => {
     const delta = average(p => p.effects[k]);
     const probabilityImproves = average(p => Number(p.effects[k] > 0));

@@ -239,6 +239,7 @@ export const STUDY_SUBCOMMANDS = Object.freeze([
   { name: "research", description: "Open the sequential Research Laboratory budget exercise.", target: "none" },
   { name: "twin", description: "Inspect or run The Enterprise Digital Twin policy study.", target: "none" },
   { name: "workshop", description: "Inspect recurring work or preview a workflow: /studies workshop notes actions", target: "none" },
+  { name: "calibration", description: "List or select a native adoption calibration point, or inspect a completed section.", target: "none" },
 ]);
 
 let cachedStudiesMod = null;
@@ -1250,6 +1251,22 @@ export function createCloverStudiesController({
     const { positionals, flags } = parseStudyArgs(body);
     const sub = (positionals[0] || "list").toLowerCase();
     const rest = positionals.slice(1);
+    if (sub === "calibration") {
+      if (!serverApi) throw new Error("Adoption calibration requires the local Studies server.");
+      const [point, ids, extra] = rest;
+      if (extra || Object.keys(flags).length) throw new Error("Use /studies calibration [POINT | SECTION RUN_IDS].");
+      const calibration = await apiPost({ action: "adoption-calibration",
+        ...(ids ? { section: point, runIds: ids.split(",") } : { point }) });
+      if (!point) return { calibration, text: `Adoption calibration: ${calibration.points.join(", ")}` };
+      if (ids) {
+        const section = JSON.stringify(calibration[point]);
+        const preview = section.length <= 3000 ? section : `${section.slice(0, 3000)}… (preview; full section in calibration.${point})`;
+        return { calibration, text: `${calibration.scope}\n${point}: ${preview}` };
+      }
+      const study = await resolveLocalSpec(calibration);
+      syncContextToStudy(study);
+      return { calibration, text: `${study.spec.id}: ${study.runs.length} trials. Use /studies plan then /studies run.` };
+    }
     const overrides = parseOverrides(flags);
     if (overrides.budget !== undefined) context.remainingBudget = overrides.budget;
 

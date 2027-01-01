@@ -83,7 +83,8 @@ export function adoptionInvestment(rows) {
   for (const row of rows) {
     const { seed, arm, resolved: t, inputs, demand, population } = row;
     const id = key(t.testingMode, arm, seed);
-    if (!policies.includes(t.testingMode) || t.strategy !== "ai-generated" || t.panel !== "matched" ||
+    if (!policies.includes(t.testingMode) || t.strategy !== "ai-generated" || row.effective.strategy !== t.strategy ||
+        t.panel !== "matched" || row.values.observedDays !== t.horizonDays ||
         cells.has(id) || !count(seed) || seed > 0xffffffff || t.arm !== arm || inputs.seed !== seed ||
         row.protocol !== observationProtocol(t) || !same(t, resolveTreatment(row.requested)) ||
         !same(demand, inputs.demand) || row.workloadDigest !== fingerprint(demand) ||
@@ -119,5 +120,9 @@ export function adoptionInvestment(rows) {
     const { nPairs, delta, ci95 } = pairedDifference(series[mode][k], series.natural[k], 0, `investment:${mode}:${k}`);
     return { nPairs, delta, ci95 };
   }));
-  return { schemaVersion: "repotown.adoption-investment/v1", status: "exploratory", seeds, arms, modes, contrasts };
+  const returns = byKey(policies.slice(1), mode => {
+    const { modeledCostUsd, netValueUsd } = contrasts[mode];
+    return { netPerAdditionalDollar: modeledCostUsd.delta > 0 ? netValueUsd.delta / modeledCostUsd.delta : null };
+  });
+  return { schemaVersion: "repotown.adoption-investment/v1", status: "exploratory", seeds, arms, modes, contrasts, returns };
 }

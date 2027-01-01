@@ -2,23 +2,24 @@ import { isDeepStrictEqual } from "node:util";
 import { abc, historyMatch, posterior, screen } from "../../scripts/empirical/inference.mjs";
 import { arms, observationProtocol, resolveTreatment } from "../engine/adoption-treatment.js";
 import { group, mean, sum } from "../engine/experiment-statistics.js";
+import { development as devSeeds, hazards, holdout, minutes as quotes } from "./adoption-calibration.mjs";
 
-const simulation = [830001, 830002], observation = [830003, 830004];
-const forecast = [830101, 830102], intervention = [830103, 830104];
+const simulation = devSeeds.slice(0, 2), observation = devSeeds.slice(2);
+const forecast = holdout.slice(0, 2), intervention = holdout.slice(2);
 const development = [..."ABCD"], staffing = [..."EFGH"];
 const seeds = [...simulation, ...observation, ...forecast, ...intervention];
 const byKey = (keys, read) => Object.fromEntries(keys.map(k => [k, read(k)]));
 const choice = (values, weights) => ({ scope: "population", distribution: "choice", initial: values[0], values, weights });
 const parameters = {
-  agentHazard: choice([.5, .75, 1, 1.25, 1.5, 2, 2.5], [2, 2, 4, 1, 1, 1, 1]),
-  minutes: choice([15, 30], [1, 1]),
+  agentHazard: choice(hazards, [2, 2, 4, 1, 1, 1, 1]),
+  minutes: choice(quotes, [1, 1]),
 };
 const grid = parameters.agentHazard.values.flatMap((agentHazard, i) => parameters.minutes.values.map(minutes =>
   ({ agentHazard, minutes, mass: parameters.agentHazard.weights[i] })));
 const total = sum(grid.map(p => p.mass));
 const prior = {
   parameters, provenance: "spec/agent-adoption-mechanisms.json#/parameterLiterature",
-  agentHazard: { sources: ["patchdiff-2025", "post-merge-2026"],
+  agentHazard: { sources: ["patchdiff-2025", "post-merge-2026"], context: "spec/empirical/adoption-defect-evidence.md",
     assumption: "Equal mass below, at and above sponsor parity. Selected failures and warnings do not identify initial faults." },
   minutes: { sources: ["delegation-2026", "review-assistance-2024", "sadowski-2018-google-code-review"],
     assumption: "Equal scenario mass. Neither feedback delay nor session time identifies active inspection or perceived cost." },
@@ -35,13 +36,15 @@ const key = ({ agentHazard, minutes }, seed, arm) => `${agentHazard}:${minutes}:
 
 function indexGrid(rows) {
   const cells = new Map(), workloads = new Map();
-  for (const { protocol, seed, arm, requested, resolved, demand, labor, verificationDemand, quality, values } of rows) {
+  for (const { protocol, seed, arm, requested, resolved, inputs, demand, labor, verificationDemand, quality, values } of rows) {
     const { agentHazard, minutes } = resolved;
+    const { verificationMinutes, ...fixed } = inputs;
     const expected = resolveTreatment({ mask: arms.indexOf(arm), testingMode: "natural", agentHazard, verificationMinutes: minutes });
     if (protocol !== observationProtocol(expected) || !seeds.includes(seed) || !parameters.agentHazard.values.includes(agentHazard) ||
         !parameters.minutes.values.includes(minutes) || !isDeepStrictEqual(resolved, expected) ||
-        !isDeepStrictEqual(resolveTreatment(requested), expected) || !Array.isArray(demand) ||
-        workloads.has(seed) && !isDeepStrictEqual(workloads.get(seed), demand))
+        !isDeepStrictEqual(resolveTreatment(requested), expected) || !Array.isArray(demand) || fixed.seed !== seed ||
+        verificationMinutes !== minutes || !isDeepStrictEqual(demand, fixed.demand) ||
+        workloads.has(seed) && !isDeepStrictEqual(workloads.get(seed), fixed))
       throw new Error("Unmatched native adoption fit cell");
     if (!labor?.window || labor.window.partialHistory || !verificationDemand?.totals || !quality?.lineage ||
         !quality.production || outcomes.some(k => !Number.isFinite(values[k]) || values[k] < 0))
@@ -49,7 +52,7 @@ function indexGrid(rows) {
     const id = key(resolved, seed, arm);
     if (cells.has(id)) throw new Error(`Duplicate adoption fit cell ${id}`);
     cells.set(id, values);
-    workloads.set(seed, demand);
+    workloads.set(seed, fixed);
   }
   if (cells.size !== grid.length * seeds.length * arms.length) throw new Error("Incomplete native adoption fit grid");
   return (point, seed, arm) => cells.get(key(point, seed, arm));
@@ -81,8 +84,10 @@ function predictive(read, population, panel, truth, targets, paired = false) {
       const predicted = sum(samples.map(s => s.x * s.weight));
       const interval = [.025, .975].map(q => samples.find(s => (q -= s.weight) <= 0).x);
       if (!truth) return { predicted, interval };
-      const actual = mean(targets.map(seed => value(truth, seed)));
-      return { predicted, interval, actual, residual: actual - predicted, outside: actual < interval[0] || actual > interval[1] };
+      const observed = targets.map(seed => value(truth, seed));
+      const actual = mean(observed);
+      return { predicted, interval, observed, actual, residual: actual - predicted,
+        outside: observed.some(x => x < interval[0] || x > interval[1]) };
     });
   });
 }

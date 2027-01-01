@@ -2,7 +2,7 @@ import { isDeepStrictEqual as same } from "node:util";
 import { wasserstein } from "../../scripts/empirical/validation.mjs";
 import { variance } from "../../scripts/policy/statistics.mjs";
 import { arms, observationProtocol, resolveTreatment } from "../engine/adoption-treatment.js";
-import { bootstrap, mean, ratio, sum } from "../engine/experiment-statistics.js";
+import { bootstrap, group, mean, ratio, sum } from "../engine/experiment-statistics.js";
 import { minPairedSeeds } from "../engine/paired-difference.js";
 import { DAY, HOUR } from "../engine/playbooks/calendar.js";
 import { canonical } from "../engine/util.js";
@@ -39,7 +39,7 @@ function observe(row) {
   const { sinceSeconds: start, cutoffSeconds: end } = labor.window;
   const pulls = quality?.production?.pulls;
   const verdicts = attempts.filter(a => a.verdictAt !== null);
-  const byPull = Map.groupBy(verdicts, a => a.pull);
+  const byPull = group(verdicts, a => a.pull, entries => entries);
   const domains = effective.reviewerDomains;
   if (!quality?.lineage || !pulls || pulls.length !== values.submissions || new Set(pulls.map(p => p.pull)).size !== pulls.length ||
       values.openPulls + values.merges !== pulls.length || q.withdrawnSeats ||
@@ -53,7 +53,7 @@ function observe(row) {
   const latency = latencyBounds.map(() => 0), participants = [0, 0, 0], extraHeads = [0, 0, 0];
   let outstanding = 0, censored = 0;
   for (const { pull, initialRequestedAt: at } of pulls) {
-    const votes = byPull.get(pull) ?? [];
+    const votes = Object.hasOwn(byPull, pull) ? byPull[pull] : [];
     if (!Number.isFinite(at) || at < start || at >= end ||
         votes.some(v => !v.head || !Number.isFinite(v.verdictAt) || v.verdictAt < at || v.verdictAt > end))
       throw new Error("Invalid adoption first-verdict timing");
@@ -70,12 +70,12 @@ function observe(row) {
     latency[bin < 0 ? latency.length - 1 : bin]++;
     extraHeads[Math.min(2, new Set(votes.map(v => v.head)).size - 1)]++;
   }
-  if (sum(latency) !== byPull.size || censored > values.openPulls)
+  if (sum(latency) !== Object.keys(byPull).length || censored > values.openPulls)
     throw new Error("Unmatched adoption verdicts");
   times.sort((a, b) => a - b);
   const gaps = times.slice(1).map((at, i) => at - times[i]);
   const average = mean(gaps), sd = gaps.length >= 2 ? Math.sqrt(variance(gaps)) : null;
-  const reviews = [...Map.groupBy(verdicts, v => v.actorId).values()];
+  const reviews = Object.values(group(verdicts, v => v.actorId, entries => entries));
   return { daily, latency, participants, extraHeads, metrics: {
     submissions: pulls.length, burstiness: sd === null ? null : ratio(sd - average, sd + average),
     meanOutstanding: outstanding / (end - start), censored, reviewers: reviews.length, verdicts: verdicts.length,

@@ -21,7 +21,7 @@ const requireEvidence = (ok, reason) => {
 const completeMean = values => values.every(Number.isFinite) ? mean(values) : null;
 const cell = row => `${row.arm}:${row.seed}`;
 
-function auditRun({ manifest: m, state, trials, checkpoints, results, onDiskResults }, spec) {
+export function auditRun({ manifest: m, state, trials, checkpoints, results, onDiskResults }, spec) {
   const { definitionSha256, seedManifestSha256 } = recordedStudyFingerprints(m);
   const total = Object.keys(spec.arms).length * spec.seeds.length;
   requireEvidence(state.status === "completed" && state.runId === m.runId && m.templateId === spec.template &&
