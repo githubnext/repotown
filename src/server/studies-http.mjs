@@ -3,7 +3,7 @@ import {
   catalog, shareLink, studyEntryForDesign, studyHistoricalDoc, studyId, studyLink, studyValue,
 } from "../../public/studies.js";
 import {
-  compareStudyArms, DECISION_META, explainStudyResult, metricDefinition, summarizeStudyRun,
+  compareStudyArms, DECISION_META, explainStudyResult, metricDefinition, studyLimitations, summarizeStudyRun,
 } from "../engine/study-semantics.js";
 import {
   buildPortableSpecFromManifest,
@@ -11,6 +11,7 @@ import {
   recomputeResultsFromRecord,
   StudyError,
 } from "../studies/api.mjs";
+import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../studies/provenance.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { readBody } from "./real.mjs";
 
@@ -98,6 +99,55 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
       metrics: metricEntries,
     };
   });
+}
+
+/**
+ * Use only recorded identities and edges; unversioned graphs may be incomplete.
+ * @param {string} id
+ * @param {any} metadata
+ */
+export function recordedStudyLimitations(id, metadata) {
+  const recordedMetrics = metadata?.metricsMeta;
+  const hasRecordedMetrics = Array.isArray(recordedMetrics);
+  const statuses = new Set((hasRecordedMetrics ? recordedMetrics : [])
+    .map((/** @type {any} */ metric) => metric.dependencyGraphStatus));
+  const recordedGraphStatus = statuses.size === 1 ? [...statuses][0]
+    : [...statuses].some(status => status === "incomplete" || status === "complete") ? "incomplete" : "unknown";
+  const allEdgesDeclared = hasRecordedMetrics && recordedMetrics.length > 0 &&
+    recordedMetrics.every((/** @type {any} */ metric) => Array.isArray(metric.dependsOn));
+  const hasCompleteGraph = hasRecordedMetrics &&
+    metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+    recordedGraphStatus === "complete" && allEdgesDeclared;
+  const dependencyGraphStatus = hasCompleteGraph ? "complete"
+    : recordedGraphStatus === "incomplete" ? "incomplete" : "unknown";
+  const hasRecordedLimitations = Array.isArray(metadata?.limitations) &&
+    (metadata.limitationDeclarationsKnown === true ||
+      (metadata.limitationDeclarationsKnown === undefined && metadata.limitations.length > 0));
+  return {
+    entry: {
+      id,
+      metrics: hasRecordedMetrics ? recordedMetrics.map((/** @type {any} */ metric) => metric.name) : [],
+      restrictToKnownMetrics: hasRecordedMetrics,
+      metricDependencyGraphStatus: dependencyGraphStatus,
+      limitationDeclarationsKnown: hasRecordedLimitations,
+      metricDefinitions: Object.fromEntries((hasRecordedMetrics ? recordedMetrics : []).map((/** @type {any} */ metric) =>
+        [metric.name, Array.isArray(metric.dependsOn) ? { dependsOn: metric.dependsOn } : {}])),
+      limitations: hasRecordedLimitations ? metadata.limitations : [],
+    },
+    source: hasCompleteGraph ? "run manifest" : "run manifest; metric dependency metadata unavailable or incomplete",
+    notice: [
+      !hasRecordedMetrics && "This run has no recorded metric dependency metadata; only directly declared limitations can be reported.",
+      hasRecordedMetrics && !hasCompleteGraph && metadata?.metricDependencyGraphVersion !== METRIC_DEPENDENCY_GRAPH_VERSION &&
+        "This run's recorded metric dependency graph provenance is unavailable or unsupported; recorded dependencies may be incomplete.",
+      hasRecordedMetrics && metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+        dependencyGraphStatus !== "complete" &&
+        `This run's metric dependency graph is ${dependencyGraphStatus}; undeclared edges may hide affected metrics.`,
+      hasRecordedMetrics && metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+        recordedGraphStatus === "complete" && !allEdgesDeclared &&
+        "This run marks its metric dependency graph complete but has undeclared metric edges.",
+      !hasRecordedLimitations && "This run's limitation declarations are unavailable in the recorded metadata.",
+    ].filter(Boolean).join(" ") || null,
+  };
 }
 
 /**
@@ -266,13 +316,17 @@ export function buildStudyCardPayload(study, {
   } else if (comparison?.decision) {
     decision = comparison.decision;
   } else if (effectiveResults?.scientificOutcome && !referenceArm && !selectedMetrics?.length) {
-    const sci = effectiveResults.scientificOutcome;
+    const hasRecordedOutcome = Boolean(effectiveResults.recordedOutcomeStatus);
+    const sci = hasRecordedOutcome
+      ? effectiveResults.recordedOutcomeStatus === "recorded" && effectiveResults.recordedOutcomeMatchesReplay === true
+        ? effectiveResults.completenessQualifiedOutcome : null
+      : effectiveResults.scientificOutcome;
     const sciKey = /** @type {keyof typeof DECISION_META} */ (
-      Object.hasOwn(DECISION_META, sci.decision) ? sci.decision : "abstain"
+      sci && Object.hasOwn(DECISION_META, sci.decision) ? sci.decision : "abstain"
     );
     decision = {
       ...DECISION_META[sciKey],
-      rationale: sci.reason,
+      rationale: sci?.reason ?? "The saved historical decision or its verified replay is unavailable or inconsistent.",
       caveats: comp?.decision?.caveats ?? [],
     };
   } else if (comp?.decision) {
@@ -316,6 +370,11 @@ export function buildStudyCardPayload(study, {
     arms: Object.keys(design.arms),
     referenceArm: comp?.referenceArm ?? effectiveResults?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
     selectedMetrics: metrics,
+    limitations: studyLimitations(study.limitationEntry ?? entry,
+      selectedMetrics?.length ? selectedMetrics
+        : study.limitationEntry?.restrictToKnownMetrics ? study.limitationEntry.metrics : entry.metrics,
+      study.limitationSource, comp?.evaluatedGuardrails, comp?.implicitDecisionMetrics),
+    limitationNotice: study.limitationNotice ?? null,
     armSummaries: formattedArmSummaries,
     comparisons: formattedComparisons,
     decision: {
@@ -456,8 +515,12 @@ export function createStudiesBackend({
       ? { ...catalogEntry, measurementVersion: manifest.protocol?.measurementVersion ?? 1 }
       : catalogEntry;
     const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
+    const recordedLimitations = recordedStudyLimitations(entry.id, manifest.studyMetadata);
     const study = {
       entry: studyEntryForDesign(entry, manifest.design.arms),
+      limitationEntry: recordedLimitations.entry,
+      limitationSource: recordedLimitations.source,
+      limitationNotice: recordedLimitations.notice,
       spec: portableSpec,
       design: manifest.design,
       runs: manifest.trialsPlan ?? [],
@@ -1019,6 +1082,8 @@ export function createStudiesBackend({
         studyId: compactRun.studyId,
         referenceArm: report.referenceArm,
         selectedMetrics: report.selectedMetrics,
+        limitations: studyCard.limitations,
+        limitationNotice: studyCard.limitationNotice,
         decision: studyCard.decision,
         comparisons: studyCard.comparisons,
         scopeNote: report.scopeNote,
@@ -1379,6 +1444,7 @@ export async function executeStudyTool(backend, name, args = {}) {
             totalTrials: study.totalTrials,
             metrics: study.metrics.slice(0, 12),
           },
+          limitationNotice: studyCard.limitationNotice,
         },
         studyCard,
       };
@@ -1415,6 +1481,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           decision: studyCard.decision,
           armSummaries: studyCard.armSummaries,
           comparisons: studyCard.comparisons,
+          limitationNotice: studyCard.limitationNotice,
         },
         studyCard,
       };
@@ -1422,14 +1489,14 @@ export async function executeStudyTool(backend, name, args = {}) {
     case "study_status": {
       const { run, studyCard } = await backend.getStatus(args.runId);
       return {
-        summaryForLlm: { ok: true, run, decision: studyCard.decision },
+        summaryForLlm: { ok: true, run, decision: studyCard.decision, limitationNotice: studyCard.limitationNotice },
         studyCard,
       };
     }
     case "study_cancel": {
       const { run, studyCard } = await backend.cancelRun(args.runId);
       return {
-        summaryForLlm: { ok: true, run, decision: studyCard.decision },
+        summaryForLlm: { ok: true, run, decision: studyCard.decision, limitationNotice: studyCard.limitationNotice },
         studyCard,
       };
     }
@@ -1443,6 +1510,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           decision: studyCard.decision,
           armSummaries: studyCard.armSummaries,
           comparisons: studyCard.comparisons,
+          limitationNotice: studyCard.limitationNotice,
         },
         studyCard,
       };
@@ -1459,6 +1527,8 @@ export async function executeStudyTool(backend, name, args = {}) {
           ok: true,
           run: res.run,
           summary: res.summary,
+          limitations: res.studyCard.limitations,
+          limitationNotice: res.studyCard.limitationNotice,
           ...(res.results?.convergence?.diagnostics?.reviewerService && {
             reviewerService: res.results.convergence.diagnostics.reviewerService,
             economics: res.results.convergence.diagnostics.economics,
@@ -1484,6 +1554,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           ok: true,
           run: res.run,
           comparison: res.comparison,
+          limitationNotice: res.studyCard.limitationNotice,
         },
         studyCard: res.studyCard,
       };
@@ -1505,6 +1576,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           decision: res.decision,
           explanation: res.explanation,
           scopeNote: res.scopeNote,
+          limitationNotice: res.studyCard.limitationNotice,
         },
         studyCard: res.studyCard,
       };

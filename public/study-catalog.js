@@ -7,8 +7,10 @@ import { responsibilityText } from "./organization.js";
 import { automationResults, inspectAutomation } from "./cracktro/studies/automation-results.js";
 import {
   catalog, consumeStudiesToken, dashboard, gameplayFamilies, isSnapshotExplore, lastRun, loadStudyRun,
-  registerStudy, resolveStudy, runStudy, savedStudies, savedStudiesKey, shareLink, studyHistoricalDoc, studyLink, studyValue,
+  lastRunMeasurementMetadata, registerStudy, resolveStudy, runStudy, savedStudies, savedStudiesKey, shareLink,
+  studyHistoricalDoc, studyLink, studyValue,
 } from "./studies.js";
+import { metricDefinition } from "./study-metrics.js";
 
 const h = elements(document);
 const main = document.querySelector("main");
@@ -46,16 +48,70 @@ function factorTable(entry) {
       h("td", {}, String(factor.high))))));
 }
 
-function modelLimitations(entry) {
-  const limitations = entry.limitations ?? [];
+function modelLimitations(entry, recorded = false) {
+  const limitations = (entry.limitations ?? []).filter(item =>
+    !Array.isArray(item.measurements) || item.measurements.length === 0);
   if (limitations.length === 0) return null;
   return h("section", {},
-    h("h3", {}, "Model limitations"),
+    h("h3", {}, `${recorded ? "Recorded" : "Current catalog"} study-level limitations`),
     h("ul", {}, limitations.map(item => h("li", {},
-      h("strong", {}, `${item.classification}: ${item.quantity}. `),
-      item.basis,
+      h("strong", {}, `${item.classification ?? "Unclassified"}: ${item.quantity ?? "Unspecified quantity"}. `),
+      item.basis ?? "Basis not declared.",
+      item.source ? h("p", {}, `Declared source: ${item.source}`) : null,
       h("br"),
-      h("small", {}, `Applies to ${item.applicability.population}; ${item.applicability.operatingRegime}; ${item.applicability.intendedUse}.`)))));
+      h("small", {}, limitationApplicability(item))))));
+}
+
+function limitationApplicability(item) {
+  const applicability = item.applicability ?? {};
+  const scope = [
+    applicability.population && `population: ${applicability.population}`,
+    applicability.operatingRegime && `operating regime: ${applicability.operatingRegime}`,
+    Object.hasOwn(applicability, "forecastHorizonDays") &&
+      `forecast horizon: ${applicability.forecastHorizonDays == null ? "not specified" : `${applicability.forecastHorizonDays} days`}`,
+    applicability.intendedUse && `intended use: ${applicability.intendedUse}`,
+  ].filter(Boolean);
+  return scope.length ? `Applies to ${scope.join("; ")}.` : "Applicability not declared.";
+}
+
+function measurementLimitations(entry, snapshot = null) {
+  const metrics = snapshot?.metrics ?? entry.metrics;
+  const limitations = snapshot?.limitations ?? entry.limitations ?? [];
+  const metricsSet = new Set(metrics);
+  const metricLabels = snapshot
+    ? { ...entry, metricDefinitions: snapshot.metricDefinitions }
+    : entry;
+  const applicable = metrics.flatMap(metric => {
+    const definition = snapshot
+      ? snapshot.metricDefinitions[metric]
+      : metricDefinition(entry, metric);
+    return (definition.limitations ?? []).map(limitation => ({ metric, definition, limitation }));
+  });
+  const unmatched = limitations.flatMap(limitation =>
+    (Array.isArray(limitation.measurements) ? limitation.measurements : [])
+      .filter(metric => !metricsSet.has(metric))
+      .map(metric => ({ metric, limitation })));
+  if (applicable.length === 0 && unmatched.length === 0) return null;
+  return h("section", {},
+    h("h3", {}, `${snapshot ? "Recorded" : "Current catalog"} measurement limitations`),
+    h("ul", {}, [
+      ...applicable.map(({ metric, definition, limitation }) => h("li", {},
+        h("strong", {}, `${metricLabel(metricLabels, metric)} - ${limitation.classification ?? "Unclassified"}: ${limitation.quantity ?? "Unspecified quantity"}.`),
+        h("p", {}, `Basis: ${limitation.basis ?? "Not declared."}`),
+        h("p", {}, `Metric source mechanism: ${definition.sourceMechanism}; declared epistemic status: ${definition.epistemicStatus}.`),
+        limitation.source ? h("p", {}, `Declared source: ${limitation.source}`) : null,
+        limitation.propagatedFrom?.length
+          ? h("p", {}, `Also applies through explicitly declared metric dependencies from ${limitation.propagatedFrom.join(", ")}.`)
+          : null,
+        h("small", {}, limitationApplicability(limitation)))),
+      ...unmatched.map(({ metric, limitation }) => h("li", {},
+        h("strong", {}, `Declared for metric not included in this result: ${metric}. `),
+        `${limitation.classification ?? "Unclassified"}: ${limitation.quantity ?? "Unspecified quantity"}. `,
+        limitation.basis ?? "Basis not declared.",
+        limitation.source ? h("p", {}, `Declared source: ${limitation.source}`) : null,
+        h("br"),
+        h("small", {}, limitationApplicability(limitation)))),
+    ]));
 }
 
 function metricNotes(entry) {
@@ -79,8 +135,52 @@ function organizationHistory(state) {
       h("div", {}, `${r.setup} setup · ${r.maintenance} maintenance · ${r.credits} AI Credits · ${r.residentSeconds} resident seconds`))));
 }
 
-function results(study, { rows, summary = dashboard(study, rows) }, signal) {
+function isMeasurementMetadataSnapshot(snapshot) {
+  return snapshot && typeof snapshot === "object" &&
+    snapshot.source && typeof snapshot.source.studyId === "string" &&
+    typeof snapshot.source.templateId === "string" &&
+    typeof snapshot.capturedAt === "string" &&
+    Number.isInteger(snapshot.measurementVersion) &&
+    Number.isInteger(snapshot.metricDependencyGraphVersion) &&
+    Array.isArray(snapshot.metrics) && snapshot.metrics.every(metric => typeof metric === "string") &&
+    Array.isArray(snapshot.limitations) &&
+    snapshot.metricDefinitions && typeof snapshot.metricDefinitions === "object" &&
+    !Array.isArray(snapshot.metricDefinitions) &&
+    snapshot.metrics.every(metric => snapshot.metricDefinitions[metric] &&
+      Array.isArray(snapshot.metricDefinitions[metric].limitations ?? []));
+}
+
+function recordedMeasurementMetadata(snapshot) {
+  const graphStatus = snapshot.metricDependencyGraphVersion === 2 &&
+    ["complete", "incomplete", "unknown"].includes(snapshot.metricDependencyGraphStatus)
+    ? snapshot.metricDependencyGraphStatus : "unknown";
+  const declarationsKnown = snapshot.limitationDeclarationsKnown === true ||
+    (snapshot.limitationDeclarationsKnown === undefined && snapshot.limitations.length > 0);
+  return h("section", {},
+    h("h3", {}, "Run-recorded measurement metadata"),
+    h("p", {}, `Catalog entry ${snapshot.source.studyId} (template ${snapshot.source.templateId}), captured ${snapshot.capturedAt}. Study measurement version ${snapshot.measurementVersion}; metric dependency graph version ${snapshot.metricDependencyGraphVersion}.`),
+    h("p", {}, "This snapshot was saved with the browser-local run. Browser storage can be edited; it is not an authenticated provenance record."),
+    graphStatus !== "complete" ? h("p", { class: "hint" },
+      `The recorded metric dependency graph is ${graphStatus}; downstream limitations may be missing.`) : null,
+    !declarationsKnown ? h("p", { class: "hint" }, "Recorded limitation declarations are unknown.") : null,
+    h("p", { class: "hint" }, "The current title, design, plots and Inputs and assumptions use the currently loaded catalog. The limitation disclosures here use the run-recorded snapshot."));
+}
+
+function unavailableMeasurementMetadata() {
+  return h("section", {},
+    h("h3", {}, "Historical measurement provenance unavailable"),
+    h("p", {}, "This browser-local run predates recorded measurement metadata, or its snapshot is incomplete. Its historical metric versions, dependency graph and limitation declarations cannot be recovered."),
+    h("p", {}, "The limitation details below come from the current catalog only; they are not evidence of what applied when the run was made."));
+}
+
+function results(study, {
+  rows,
+  summary = dashboard(study, rows),
+  measurementMetadataSnapshot = null,
+  measurementMetadataUnavailable = false,
+}, signal) {
   const { design, spec, entry } = study;
+  const hasRecordedMetadata = isMeasurementMetadataSnapshot(measurementMetadataSnapshot);
   const { metrics } = entry;
   const plots = metrics.map((_, i) => meanBarData(summary.map(({ arm, observations }) =>
     ({ label: arm, values: observations[i] }))));
@@ -119,7 +219,16 @@ function results(study, { rows, summary = dashboard(study, rows) }, signal) {
       `Means across ${quantity(design.seeds.length, "matched seed")}.`,
       plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
-    modelLimitations(entry),
+      hasRecordedMetadata ? recordedMeasurementMetadata(measurementMetadataSnapshot) :
+        measurementMetadataUnavailable ? unavailableMeasurementMetadata() : null,
+      modelLimitations(hasRecordedMetadata
+        ? { ...entry, limitations: measurementMetadataSnapshot.limitations } : entry, hasRecordedMetadata),
+      measurementLimitations(hasRecordedMetadata ? {
+        ...entry,
+        limitations: measurementMetadataSnapshot.limitations,
+      } : entry, hasRecordedMetadata ? measurementMetadataSnapshot : null),
+      hasRecordedMetadata ? h("p", { class: "hint" },
+        "Current catalog context is distinct from the run snapshot; see Inputs and assumptions for current measurement definitions.") : null,
     entry.id === "going-viral" ? h("details", {}, h("summary", {}, "Strategy viability and quality gates"),
       h("p", {}, "Viability requires reaching the objective on at least half the seeds. Gate passes also require every configured check. Neither measures enjoyment."),
       h("pre", {}, JSON.stringify(gradeStrategies(rows, Object.keys(design.arms), design.seeds), null, 2))) : null,
@@ -247,8 +356,17 @@ async function mount() {
   const active = state(/** @type {AbortController | null} */ (null));
   const completed = state(0);
   const notice = state("");
-  const rows = persisted?.rows?.length === runs.length ? persisted.rows : lastRun(study);
-  const result = state(rows ? { rows, summary: undefined } : null);
+  const persistedComplete = persisted?.rows?.length === runs.length;
+  const rows = persistedComplete ? persisted.rows : lastRun(study);
+  const browserLocalRun = persisted?.source === "browser" || !persisted;
+  const measurementMetadataSnapshot = persistedComplete && persisted?.source === "browser"
+    ? persisted.run?.measurementMetadataSnapshot ?? null
+    : !persisted ? lastRunMeasurementMetadata(study) : null;
+  const measurementMetadataUnavailable = Boolean(rows && browserLocalRun &&
+    !isMeasurementMetadataSnapshot(measurementMetadataSnapshot));
+  const result = state(rows ? {
+    rows, summary: undefined, measurementMetadataSnapshot, measurementMetadataUnavailable,
+  } : null);
   const browserRunnable = study.browserRunnable !== false;
   render(status, notice.get, { signal });
   effect(() => {
@@ -267,7 +385,7 @@ async function mount() {
         completed.set(done);
         notice.set(`${done} of ${total} attempts complete…`);
       }, { signal: AbortSignal.any([signal, controller.signal]) });
-      result.set(next);
+      result.set({ ...next, measurementMetadataUnavailable: false });
       notice.set("Run complete. Saved in this browser.");
     } catch (error) {
       notice.set(error?.name === "AbortError" ? "Study cancelled." : error.message);

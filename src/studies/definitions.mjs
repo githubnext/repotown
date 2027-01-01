@@ -988,7 +988,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     question: spec.question ?? entry.question,
     interpretation: entry.interpretation ?? recipe.evidence ?? null,
     ...(entry.fidelityProfile ? { fidelityProfile: entry.fidelityProfile } : {}),
-    ...(entry.limitations?.length ? { limitations: entry.limitations } : {}),
+    ...(Array.isArray(entry.limitations) ? { limitations: entry.limitations } : {}),
     ...(entry.factorial ? { factorial: entry.factorial } : {}),
     historicalDoc,
     exploreMode,

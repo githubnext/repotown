@@ -4,6 +4,7 @@ import { spatialPolicy } from "./convergence-spatial.js";
 import { canonical, oneOf } from "./util.js";
 
 export const protocol = "agent-adoption-verification/v1";
+export const horizonProtocol = "agent-adoption-verification/horizon-exploratory-v1";
 export const arms = "ABCDEFGH";
 export const delegationPolicies = ["manual", "delegator", "supervisor", "parallel-delegation", "hybrid"];
 export const options = {
@@ -13,6 +14,7 @@ export const options = {
   implementation: ["native", "matched"], defects: ["native", "matched"],
   strategy: ["traditional-ci", "ai-generated"],
   policy: ["guarded", "open"],
+  horizon: ["four-day", "seven-day-exploratory"],
 };
 
 export function resolveTreatment(config) {
@@ -28,7 +30,7 @@ export function resolveTreatment(config) {
     factors[key] = config[key] ?? choices[0];
     oneOf(factors[key], choices, key);
   }
-  const { panel, movement, staffing, strategy, policy, implementation, defects } = factors;
+  const { panel, movement, staffing, strategy, policy, implementation, defects, horizon } = factors;
   const available = config.available ?? assisted;
   const delegation = config.delegation ?? (assisted ? "delegator" : "manual");
   oneOf(delegation, delegationPolicies, "delegation");
@@ -37,11 +39,13 @@ export function resolveTreatment(config) {
   if (panel === "review-ready" && (assisted || available || staffing !== "review-only" || strategy !== "traditional-ci" ||
       policy !== "guarded" || implementation !== "native" || defects !== "native"))
     throw new Error("Review-ready replay supports only A/C/E/G without upstream interventions");
+  if (horizon !== "four-day" && panel !== "matched")
+    throw new Error("Exploratory horizon supports only matched intake");
   return {
     arm: arms[mask], panel, available, policy, delegation, adopters: available && delegation !== "manual" ? 4 : 0,
     developerModel: true, interactionStrategy: delegation, implementation, defects,
     reviewEffort, minutes: verificationMinutes, reviewers, staffing, strategy, runnerSlots: 2,
-    workTransition: spatialPolicy(movement), horizonDays: panel === "review-ready" ? 7 : 4,
+    workTransition: spatialPolicy(movement), horizonDays: panel === "review-ready" ? 7 : horizon === "four-day" ? 4 : 7,
   };
 }
 

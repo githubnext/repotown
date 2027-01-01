@@ -47,6 +47,33 @@ inherits the same work, staff, credits, assets and debt. Observe a checkpoint
 at week 16 and stop at week 52 without draining work. Short cutoffs do not
 count as failed games.
 
+## Gameplay evidence and limitation linkage
+
+Going Viral, From Zero and Automation Overload use the
+`automation-economics@2` gameplay simulator. Their scenario rates and costs
+are pedagogical assumptions; objectives, pacing and scoring define a game,
+not empirical estimates or evidence of human enjoyment. Participant evidence
+is recorded separately and only when supplied under the protocol below.
+
+The [Studies limitation contract](testing-study-propagation.md) attaches
+measurement caveats only to explicitly named measurements and their declared
+`dependsOn` relationships. The Going Viral Study's study-level
+synthetic-gameplay limitation explicitly links to the unchanged built-in Going
+Viral game v3. Workshop reports, Clover summaries and the interactive page
+show that caveat as **current catalog context**, not as a recorded property of
+an earlier attempt or a measurement-scoped finding. Workshop checkpoints and
+historical Study manifests are unchanged.
+
+From Zero, Automation Overload and custom game definitions have no such
+declared link and do not inherit it. The testing-model validation
+discrepancies concern a different simulation; sharing testing terminology
+does not establish applicability. An absent link means **unknown**, not that a
+game or measurement has no limitations. Reports and debriefs explicitly label
+this unknown linkage as current catalog context, not recorded attempt evidence.
+Further propagation requires reviewed, versioned links in authoritative
+metadata; do not infer them from a simulator name, similar metrics or game
+membership.
+
 ## Design concepts
 
 **Decisions and emergence.** Manual leaves both duty rotation and product

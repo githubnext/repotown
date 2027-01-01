@@ -5,9 +5,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { validationStudyError } from "./definitions.mjs";
+import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../../public/study-metrics.js";
 
 /** @type {Map<string, string | null>} */
 const gitCommitCache = new Map();
+
+export { METRIC_DEPENDENCY_GRAPH_VERSION };
 
 /**
  * Deterministic canonical JSON string with lexicographically sorted object keys.
@@ -88,6 +91,12 @@ export function studyDefinitionFingerprint(definition) {
     question: definition.question,
     interpretation: definition.interpretation,
     metrics: definition.metrics,
+    ...(definition.metricDependencyGraphVersion !== undefined && {
+      metricDependencyGraphVersion: definition.metricDependencyGraphVersion,
+    }),
+    ...(definition.limitationDeclarationsKnown !== undefined && {
+      limitationDeclarationsKnown: definition.limitationDeclarationsKnown,
+    }),
     factorial: definition.factorial,
     limitations: definition.limitations,
   });
@@ -160,6 +169,8 @@ export function buildProvenanceManifest({
     question: studyDef.question,
     interpretation: studyDef.interpretation ?? null,
     metrics: studyDef.metrics?.items ?? [],
+    metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
+    limitationDeclarationsKnown: Array.isArray(studyDef.limitations),
     factorial: studyDef.factorial ?? null,
     limitations: studyDef.limitations ?? [],
   });

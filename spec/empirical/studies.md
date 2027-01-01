@@ -128,6 +128,43 @@ and computational budgets (`--budget-seconds`, `--max-trials`, `--jobs`) as
 distinct from simulated enterprise credits. Unknown estimates are reported
 explicitly.
 
+For an opt-in fidelity-aware assessment, pass `--fidelity-selection` JSON to
+`studies plan` or `studies estimate`, or `fidelitySelection` to MCP
+`study_plan` or `study_estimate`. For example:
+
+```sh
+./repotown studies plan testing-strategy-comparison --max-trials 64 --json \
+  --fidelity-selection '{"question":"How does testing affect defects?","requiredOutcomes":["defects"],"population":"synthetic repositories","intervention":"testing strategy","observationHorizon":"16 weeks","resolution":"recommended","accuracy":"within 5 defects","candidates":["testing-automation-roi"]}'
+```
+
+The target and optional candidate study IDs are assessed separately. The
+request is recorded as supplied; its horizon and intervention do not alter
+the plan or its parameters. Existing plan overrides and computational budget
+flags still apply to the target only. Estimates and budget checks describe that
+target, not a selection or a guarantee of affordability; an uncalibrated
+duration is unknown. Candidate IDs must resolve; invalid requests fail rather
+than falling back. This path does not run or substitute a model.
+
+The present catalog profiles do not encode validated applicability, parameter
+and horizon ranges, resolution recommendations, or empirical accuracy for
+arbitrary questions. Consequently the result is `abstain`, with a null
+selection and explicit unknown-evidence reasons for each candidate; no cost
+ranking is performed. A finer resolution or a descriptive profile does not
+establish greater accuracy. Existing plans, estimates, and historical protocols
+are unchanged when the option is absent.
+
+The evidence reviewed for selection does not justify a positive case:
+[testing scenario checks](testing-study-propagation.md#what-the-authoritative-sources-establish)
+are not matched independent observations; the
+[predictive confirmation](predictive-calibration.md#independent-confirmation-abstain)
+failed its criteria without scoring a real enterprise; and the
+[policy audit](prospective-interventions.md#trace--readiness-and-confirmation)
+reports zero supported cells. The first public benchmark's fitted ranges are
+search results, not validated operating ranges, and its held-out results do not
+establish predictive or causal validity ([benchmark](README.md)).
+These findings do not establish that every model is invalid; they do not
+establish a selection meeting a specified accuracy requirement either.
+
 For cross-study inspection, `studies list --details` adds a `definition` object
 to each existing catalog row; `study_list` accepts the same `details: true`
 option. Catalog rows support top-level projection of `id`, `template`, `title`,
@@ -191,14 +228,18 @@ study-specific parameter metadata. These fallbacks are not evidence of
 empirical validity or complete domain constraints.
 There is no authoritative cross-study mechanism/model registry; do not infer
 mechanism coverage from worker names, fidelity labels, or similar parameters.
-The catalog's optional `fidelityProfile` records explicitly evidenced execution
-path, granularity, time and workload assumptions for enterprise-campaign-surge
-and actions-capacity, with ODD references. It describes the template, not external validity or a
-guarantee that a variant uses the registered horizon. An absent profile means
-unknown, not absent mechanisms. Profiles are current discovery metadata, not
-part of persisted run manifests or definition fingerprints; historical runs
-retain their original metadata and must not be interpreted as having recorded
-the current profile.
+Every current catalog Study has a question-specific `fidelityProfile` with
+explicit execution path, granularity, time, workload, resources, interventions,
+limitations and evidence basis. Profiles cover current, historical and
+test/example entries; this is descriptive catalog coverage, not evidence of
+empirical accuracy, applicability or validated operating ranges. A profile
+describes the template, not external validity or a guarantee that a variant
+uses the registered horizon. Missing applicability, accuracy, cost or
+validated-range evidence remains unknown rather than inferred from resolution
+or synthetic replay. Profiles are current discovery metadata, not part of
+persisted run manifests or definition fingerprints; historical runs retain
+their original metadata and must not be interpreted as having recorded the
+current profile.
 The catalog's demand-source limitation now labels the scenario as a seven-day
 synthetic surge rather than a weekday surge. This correction changes new
 definition fingerprints; stored runs retain their recorded limitation text.
@@ -219,6 +260,18 @@ study definition, not inferred from worker names or a parallel mechanism
 registry. Plans and estimates carry declared study-level limitations when
 present, as do declared fidelity profiles, including through their CLI JSON and
 MCP responses.
+
+Browser-local runs snapshot their measurement declarations; Clover and the
+Study page use those snapshots for limitation reporting rather than silently
+substituting current catalog declarations. Snapshots are editable browser
+storage, not authenticated provenance. Missing snapshots leave the recorded
+limitations unknown. With scoped limitations and an incomplete or unknown
+dependency graph, browser comparisons abstain. Server comparisons also reject
+known incompatible graph edges and disclose missing recorded declarations.
+New manifests and snapshots record whether the catalog declared a limitations
+list; an undeclared list leaves new conclusions unqualified. Older writers
+normalized undeclared lists to empty arrays, so an unmarked empty historical
+list cannot establish whether the catalog declared it.
 The testing-model evidence-to-Study propagation boundary and prerequisites
 for any future mechanism-scoped caveat are documented in
 [the testing-study propagation contract](testing-study-propagation.md).

@@ -1,7 +1,9 @@
 import entries from "./studies.json" with { type: "json" };
 import viral from "./cracktro/studies/going-viral.json" with { type: "json" };
 import { observeTrial, trials } from "./cracktro/studies/study.js";
-import { reviewReadyMetrics, studyMetricValue } from "./study-metrics.js";
+import {
+  METRIC_DEPENDENCY_GRAPH_VERSION, metricDefinition, metricDependencyGraphStatus, reviewReadyMetrics, studyMetricValue,
+} from "./study-metrics.js";
 
 export const STUDIES_API_PATH = "/.repotown/studies";
 export const studyId = /^[a-z][a-z0-9-]{0,47}$/;
@@ -80,10 +82,34 @@ export const MAX_HOST_TRIALS = 4096;
 export const versionedStudy = template => template === "testing-automation-roi" || template === "cross-model-convergence";
 
 export function studyEntryForDesign(entry, arms) {
-  if (entry.id !== "agent-adoption-verification" || Object.values(arms)[0]?.panel !== "review-ready") return entry;
+  if (entry.id !== "agent-adoption-verification") return entry;
+  const first = Object.values(arms)[0];
+  if (first?.horizon === "seven-day-exploratory") {
+    const limitations = entry.limitations?.map(limitation => limitation.applicability?.forecastHorizonDays === 4 ?
+      { ...limitation, applicability: { ...limitation.applicability, forecastHorizonDays: 7,
+        ...(limitation.id === "adoption-cutoff-quality" && { operatingRegime: "seven-day exploratory native adoption" }) } } : limitation);
+    return { ...entry,
+      fidelityProfile: { ...entry.fidelityProfile,
+        time: "Seven calendar days for exploratory matched adoption, including an unstaffed weekend, without warm-up or queue drain.",
+        workload: "Four synthetic authors and twenty keyed weekday maintenance issues, two runner slots and one independent approval; extra reviewers are review-only by default." },
+      interpretation: `${entry.interpretation} Exploratory seven-day horizon: unequal exposure and right censoring preclude interpreting cumulative counts as rates.`,
+      ...(limitations && { limitations }) };
+  }
+  if (first?.panel !== "review-ready") return entry;
+  const limitations = entry.limitations?.flatMap(limitation => {
+    if (!Array.isArray(limitation.measurements)) return [limitation];
+    const measurements = limitation.measurements.filter(name => reviewReadyMetrics.includes(name));
+    return measurements.length ? [{ ...limitation, measurements }] : [];
+  });
   return { ...entry, primary: "verdicts",
     question: "How do review effort and reviewer capacity change completed verdicts for identical ready revisions?",
     interpretation: "Matched review service only. Verdicts are not approvals, clean deliveries or an adoption effect.",
+    fidelityProfile: { ...entry.fidelityProfile,
+      executionPath: "Native reviewer service replay; no upstream adoption or defect generation.",
+      granularity: "Individual review requests, approval seats and reviewer service attempts.",
+      time: "One six-hour reviewer shift with a fixed cutoff; no queue drain.",
+      workload: "Eight identical matched ready revisions, with two or four reviewers." },
+    ...(limitations && { limitations }),
     metrics: [...reviewReadyMetrics] };
 }
 
@@ -184,6 +210,20 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
 
 export function studyValue(entry, value, metric = "") {
   return studyMetricValue(entry, value, metric);
+}
+
+export function studyMeasurementMetadataSnapshot(entry, capturedAt = new Date().toISOString()) {
+  return {
+    source: { studyId: entry.id, templateId: entry.template ?? entry.id },
+    capturedAt,
+    measurementVersion: entry.measurementVersion ?? 1,
+    metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
+    metricDependencyGraphStatus: metricDependencyGraphStatus(entry),
+    metrics: [...entry.metrics],
+    metricDefinitions: Object.fromEntries(entry.metrics.map(metric => [metric, metricDefinition(entry, metric)])),
+    limitations: structuredClone(entry.limitations ?? []),
+    limitationDeclarationsKnown: Array.isArray(entry.limitations),
+  };
 }
 
 const syntheticActionsMetrics = ["cancellations", "wasted", "cost", "utilization", "violations"];
@@ -470,6 +510,7 @@ export async function runTrial({ arm, seed, model, config, steps, batchSteps = s
  */
 export async function runStudy(study, progress = (_done, _total) => {}, options = {}) {
   const { signal, jobs = 1, initialRows = [], onRow, persist = true } = options;
+  const measurementMetadataSnapshot = studyMeasurementMetadataSnapshot(study.entry);
   const workerCount = Math.max(1, Math.min(8, Number.isSafeInteger(jobs) ? jobs : 1));
   const existing = new Map(initialRows.map(row => [`${row.arm}\0${row.seed}`, row]));
   /** @type {any[]} */
@@ -527,9 +568,11 @@ export async function runStudy(study, progress = (_done, _total) => {}, options 
   const rows = ordered;
   const summary = dashboard(study, rows);
   if (persist) {
-    try { localStorage.setItem(resultKey(study), JSON.stringify(rows)); } catch { /* quota */ }
+    try {
+      localStorage.setItem(resultKey(study), JSON.stringify({ rows, measurementMetadataSnapshot }));
+    } catch { /* quota */ }
   }
-  return { summary, rows };
+  return { summary, rows, measurementMetadataSnapshot };
 }
 
 function resultKey({ spec, design, entry }) {
@@ -537,18 +580,35 @@ function resultKey({ spec, design, entry }) {
   return `repotown.study.results.${spec.id}${version}.${JSON.stringify(design)}`;
 }
 
+function readResultCache(key) {
+  const raw = localStorage.getItem(key);
+  if (raw === null) return null;
+  const saved = JSON.parse(raw);
+  if (Array.isArray(saved)) return { rows: saved, measurementMetadataSnapshot: null };
+  if (!saved || typeof saved !== "object" || !Array.isArray(saved.rows)) {
+    throw new Error("Invalid saved study result cache.");
+  }
+  return {
+    rows: saved.rows,
+    measurementMetadataSnapshot: saved.measurementMetadataSnapshot ?? null,
+  };
+}
+
 export function lastRun(study) {
-  const current = localStorage.getItem(resultKey(study));
-  if (current !== null) return JSON.parse(current);
+  const current = readResultCache(resultKey(study));
+  if (current) return current.rows;
   if (!versionedStudy(study.entry.id) || study.entry.measurementVersion !== 1) return null;
   const legacyKey = `repotown.study.results.${study.spec.id}.${JSON.stringify(study.design)}`;
-  const legacy = localStorage.getItem(legacyKey);
-  if (legacy === null) return null;
-  const rows = JSON.parse(legacy);
-  if (!Array.isArray(rows)) throw new Error("Invalid historical cache observations.");
+  const legacy = readResultCache(legacyKey);
+  if (!legacy) return null;
+  const rows = legacy.rows;
   recoverVersionedRun({ spec: study.spec, design: study.design, rows });
   dashboard(study, rows);
   return rows;
+}
+
+export function lastRunMeasurementMetadata(study) {
+  return readResultCache(resultKey(study))?.measurementMetadataSnapshot ?? null;
 }
 
 export async function showStudy(viewer, study, rowsOverride = null) {

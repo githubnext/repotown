@@ -4,9 +4,11 @@
 import { gradeStrategies, scenarioReferences } from "../engine/gameplay-graders.js";
 import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
 import { adoptionEffect, adoptionReport } from "../engine/adoption-report.js";
+import { assertContinuationReplication } from "../engine/study-lineage.js";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
+  metricDependencyGraphStatus,
   metricDefinition as baseMetricDefinition,
   metricDirection as baseMetricDirection,
   metricLabel,
@@ -42,6 +44,11 @@ export { QUALITY_METRIC_DEFINITIONS, seededPrng, sortedQuantile };
  *   denominator: string,
  *   version: number,
  *   sourceMechanism: string,
+ *   dependencyGraphStatus?: "unknown" | "incomplete" | "complete",
+ *   fidelity?: string,
+ *   uncertainty?: string,
+ *   comparisonCompatibility?: string,
+ *   dependsOn?: string[],
  *   wireType: string,
  *   description: string,
  *   limitations?: Array<Record<string, any>>
@@ -151,6 +158,8 @@ export function detectSentinel(entry, metric) {
  *   template?: string,
  *   primary?: string,
  *   metrics: string[],
+ *   metricDefinitions?: Record<string, any>,
+ *   metricDependencyGraphStatus?: "unknown" | "incomplete" | "complete",
  *   interpretation?: string,
  *   limitations?: Array<Record<string, any>>
  * }} entry
@@ -160,6 +169,7 @@ export function detectSentinel(entry, metric) {
 export function buildMetricsMetadata(entry, stateFields = {}) {
   const declaredLimitations = Array.isArray(entry.limitations) ? entry.limitations : [];
   const canonicalMetrics = new Set(entry.metrics ?? []);
+  const dependencyGraphStatus = metricDependencyGraphStatus(entry);
   for (const limitation of declaredLimitations) {
     if (!Object.hasOwn(limitation ?? {}, "measurements")) continue;
     if (!Array.isArray(limitation.measurements)) {
@@ -192,9 +202,7 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       if (name === completionEstimand.metric) role = "primary";
       else if (role === "primary") role = "diagnostic";
     }
-    const limitations = declaredLimitations.filter(limitation =>
-      Array.isArray(limitation?.measurements) && limitation.measurements.includes(name),
-    );
+    const limitations = baseDef.limitations ?? [];
     return {
       id: name,
       name,
@@ -212,8 +220,13 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       denominator: baseDef.denominator,
       version: baseDef.version,
       sourceMechanism: baseDef.sourceMechanism,
+      dependencyGraphStatus,
+      ...(baseDef.fidelity && { fidelity: baseDef.fidelity }),
+      ...(baseDef.uncertainty && { uncertainty: baseDef.uncertainty }),
+      ...(baseDef.comparisonCompatibility && { comparisonCompatibility: baseDef.comparisonCompatibility }),
+      ...(Array.isArray(baseDef.dependsOn) && { dependsOn: baseDef.dependsOn }),
       wireType,
-      description: `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
+      description: baseDef.description ?? `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
       ...(limitations.length ? { limitations } : {}),
     };
   });
@@ -225,15 +238,42 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
 }
 
 /**
- * Compute deterministic percentile bootstrap CI of the mean via the shared canonical helper.
- * @param {readonly number[]} values
- * @param {string} seedKey
- * @param {number} [draws]
- * @param {number} [alpha]
- * @returns {[number, number] | null}
+ * Report declared semantic differences without treating matching metadata as
+ * evidence of numerical equivalence or an independently validated model.
+ * @param {Partial<MetricMetadata>} a
+ * @param {Partial<MetricMetadata>} b
+ * @returns {string[]}
  */
-export function bootstrapMeanCi(values, seedKey, draws = 1000, alpha = 0.05) {
-  return bootstrapMeanCi95(values, seedKey, draws, alpha);
+export function metricSemanticMismatches(a, b) {
+  /** @type {(keyof MetricMetadata)[]} */
+  const fields = ["id", "unit", "direction", "population", "denominator", "observationInterval",
+    "aggregation", "version", "epistemicStatus", "sentinel", "censoredWhenSentinel", "missingData", "sourceMechanism",
+    "fidelity", "uncertainty", "comparisonCompatibility"];
+  const mismatches = fields.flatMap(field => {
+    const left = a[field], right = b[field];
+    if (["fidelity", "uncertainty", "comparisonCompatibility"].includes(field) &&
+        left === undefined && right === undefined) return [];
+    const unknown = value => value === undefined || field !== "sentinel" && (value === null || value === "");
+    if (unknown(left) || unknown(right)) {
+      if (field === "dependsOn" && left === undefined && right === undefined) return [];
+      return [`${a.name ?? a.id ?? "metric"} ${field} is not declared on ${unknown(left) && unknown(right) ?
+        "either run" : unknown(left) ? "the first run" : "the second run"}`];
+    }
+    if (left === right) return [];
+    if (Array.isArray(left) && Array.isArray(right) &&
+        JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())) return [];
+    return [`${a.name ?? a.id ?? "metric"} ${field} "${String(left)}" vs "${String(right)}"`];
+  });
+  const graphA = a.dependencyGraphStatus ?? "unknown";
+  const graphB = b.dependencyGraphStatus ?? "unknown";
+  if (graphA !== "complete" || graphB !== "complete") {
+    mismatches.push(`metric dependency graph is not known complete (first: ${graphA}; second: ${graphB})`);
+  } else if (!Array.isArray(a.dependsOn) || !Array.isArray(b.dependsOn)) {
+    mismatches.push("metric dependency graph is marked complete but a metric's dependencies are undeclared");
+  } else if (JSON.stringify([...a.dependsOn].sort()) !== JSON.stringify([...b.dependsOn].sort())) {
+    mismatches.push(`metric dependency graph edges differ (${JSON.stringify(a.dependsOn)} vs ${JSON.stringify(b.dependsOn)})`);
+  }
+  return mismatches;
 }
 
 /**
@@ -244,6 +284,7 @@ export function bootstrapMeanCi(values, seedKey, draws = 1000, alpha = 0.05) {
  * @param {ReadonlyArray<number | string>} [plannedSeeds]
  */
 export function extractMetricSeries(entry, samples, meta, plannedSeeds) {
+  assertContinuationReplication(entry.id, samples);
   /** @type {number[]} */
   const observed = [];
   /** @type {Map<string, number | null>} */
@@ -311,7 +352,7 @@ export function summarizeArmMetric(entry, arm, samples, meta, plannedSeeds) {
     const variance = series.observed.reduce((acc, x) => acc + (x - meanVal) ** 2, 0) / (n - 1);
     sd = Math.sqrt(variance);
   }
-  const ci95 = n >= 2 ? bootstrapMeanCi(series.observed, `arm:${entry.id}:${arm}:${meta.name}`) : null;
+  const ci95 = n >= 2 ? bootstrapMeanCi95(series.observed, `arm:${entry.id}:${arm}:${meta.name}`) : null;
 
   return {
     metric: meta.name,
@@ -388,7 +429,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
     }
     const pair = options.adoption;
     const ci95 = pair ? adoptionEffect(pair.report, meta.name, pair.candidate, pair.reference)?.ci95 ?? null :
-      (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi(diffs, seedKey, draws) : null;
+      (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi95(diffs, seedKey, draws) : null;
     const relativeDelta = delta !== null && refMean !== null && Math.abs(refMean) > 1e-12
       ? delta / Math.abs(refMean)
       : null;
@@ -500,11 +541,43 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
  *   metricsMeta: MetricMetadata[],
  *   armSummaries: Record<string, Record<string, ReturnType<typeof summarizeArmMetric>>>,
  *   comparisons: Array<{ candidateArm: string, referenceArm: string, metrics: Record<string, ReturnType<typeof compareMetricSeries>> }>,
+ *   limitations?: Array<Record<string, any>>,
+ *   limitationDeclarationsKnown?: boolean,
+ *   preserveLegacyOutcomeSemantics?: boolean,
  *   separateEndpoints?: boolean,
  *   minPairedSeeds?: number
  * }} params
  */
 export function evaluateScientificOutcome(params) {
+  const hasScopedLimitations = params.metricsMeta.some(metric =>
+    metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
+    params.limitations?.some(limitation => Array.isArray(limitation.measurements));
+  const missingDeclarations = params.limitationDeclarationsKnown === false;
+  if (!params.preserveLegacyOutcomeSemantics && (missingDeclarations || (hasScopedLimitations &&
+      params.metricsMeta.some(metric => metric.dependencyGraphStatus !== "complete")))) {
+    const primaryMetric = params.metricsMeta.find(metric =>
+      metric.role === "primary" && metric.direction !== "neutral") ??
+      params.metricsMeta.find(metric => metric.direction !== "neutral" && metric.role !== "cost") ??
+      params.metricsMeta.find(metric => metric.direction !== "neutral") ??
+      params.metricsMeta[0];
+    const observedCounts = primaryMetric
+      ? params.comparisons.map(comparison => comparison.metrics[primaryMetric.name]?.nPairs)
+        .filter(count => Number.isInteger(count) && count >= 0)
+      : [];
+    return {
+      decision: /** @type {ScientificDecision} */ ("abstain"),
+      reason: missingDeclarations
+        ? "The study did not declare its limitations; downstream limitations are unknown."
+        : "A measurement-scoped limitation is present, but the metric dependency graph is unknown or incomplete; downstream affected metrics cannot be ruled out.",
+      confidenceLevel: 0.95,
+      primaryMetric: primaryMetric?.name ?? null,
+      referenceArm: params.referenceArm,
+      bestCandidateArm: null,
+      minPairedSeedsRequired: params.minPairedSeeds ?? 4,
+      observedPairedSeeds: observedCounts.length ? Math.max(...observedCounts) : null,
+      guardrailViolations: [],
+    };
+  }
   if (!params.separateEndpoints) return evaluateEndpoint(params);
   const guardrails = params.metricsMeta.filter(m => m.role === "guardrail");
   const endpoints = params.metricsMeta.filter(m => m.role === "primary").map(metric =>
@@ -1161,6 +1234,8 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
  *   referenceArm: string,
  *   metricsMeta: MetricMetadata[],
  *   limitations?: Array<Record<string, any>>,
+ *   limitationDeclarationsKnown?: boolean,
+ *   preserveLegacyOutcomeSemantics?: boolean,
  *   factorial?: Record<string, any>,
  *   trials: Array<{ arm: string, seed: number | string, config?: Record<string, any>, position?: { step: number, time?: number }, state: Record<string, any> }>
  * }} input
@@ -1180,10 +1255,13 @@ export function reduceStudyResults(input) {
     referenceArm,
     metricsMeta: declaredMetrics,
     limitations = [],
+    limitationDeclarationsKnown,
+    preserveLegacyOutcomeSemantics = false,
     factorial = null,
     trials,
   } = input;
 
+  assertContinuationReplication(templateId || studyId, trials);
   const adoption = templateId === "agent-adoption-verification" ? adoptionReport(trials, seeds, armNames) : null;
   // Earlier replay manifests include the production endpoints with missing sentinels.
   const metricsMeta = adoption?.panel === "review-ready" ? reviewReadyMetrics.flatMap(name =>
@@ -1244,7 +1322,7 @@ export function reduceStudyResults(input) {
     });
 
   const primaryMetric = templateId === "cross-model-convergence" ? completionEstimand.metric : metricsMeta[0]?.name ?? null;
-  const outcome = adoption
+  let outcome = adoption
     ? {
       decision: /** @type {ScientificDecision} */ ("abstain"),
       reason: adoption.headline, confidenceLevel: 0.95, primaryMetric,
@@ -1297,7 +1375,14 @@ export function reduceStudyResults(input) {
       metricsMeta,
       armSummaries,
       comparisons,
+      limitations,
+      preserveLegacyOutcomeSemantics,
     });
+
+  if (!preserveLegacyOutcomeSemantics && limitationDeclarationsKnown === false) {
+    outcome = { ...outcome, decision: "abstain", bestCandidateArm: null,
+      reason: "The study did not declare its limitations; downstream limitations are unknown." };
+  }
 
   const factorialEffects = factorial
     ? estimateFactorialEffects(factorial, trials, seeds, entryLike, `${templateId || studyId}:factorial`)
@@ -1353,7 +1438,12 @@ export function reduceStudyResults(input) {
 
 /**
  * Tailor a structured explanation of study results for `player`, `developer`, or `researcher`.
- * @param {ReturnType<typeof reduceStudyResults>} summary
+ * @param {ReturnType<typeof reduceStudyResults> & {
+ *   recordedOutcomeStatus?: "recorded" | "unknown",
+ *   recordedScientificOutcome?: { decision: string } | null,
+ *   recordedOutcomeMatchesReplay?: boolean | null,
+ *   completenessQualifiedOutcome?: { decision: string } | null
+ * }} summary
  * @param {{ audience?: "player" | "developer" | "researcher", runId?: string | null }} [options]
  */
 export function explainStudyResults(summary, { audience = "researcher", runId = null } = {}) {
@@ -1383,6 +1473,14 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
   const caveats = [
     "Simulated RepoTown trials evaluate mechanism trade-offs on matched synthetic seeds, not empirical production forecasts.",
   ];
+  if (summary.recordedOutcomeStatus === "unknown") {
+    caveats.push("No scientific decision was present in the saved pre-v2 results artifact; the recorded historical decision is unknown.");
+  } else if (summary.recordedOutcomeStatus === "recorded") {
+    caveats.push(
+      `Saved pre-v2 decision: ${summary.recordedScientificOutcome?.decision ?? "unknown"}; ` +
+      `current completeness-qualified replay: ${summary.completenessQualifiedOutcome?.decision ?? "unavailable"}.`,
+    );
+  }
   if (summary.interpretation) caveats.push(summary.interpretation);
   if (censoredMetrics.length) {
     caveats.push(`Right-censored observations occurred on: ${censoredMetrics.join(", ")} (read conditional means alongside event counts).`);
@@ -1499,6 +1597,12 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     audience,
     executionStatus: summary.executionStatus,
     scientificDecision: outcome.decision,
+    ...(summary.recordedOutcomeStatus ? {
+      recordedOutcomeStatus: summary.recordedOutcomeStatus,
+      recordedScientificOutcome: summary.recordedScientificOutcome,
+      recordedOutcomeMatchesReplay: summary.recordedOutcomeMatchesReplay,
+      completenessQualifiedOutcome: summary.completenessQualifiedOutcome,
+    } : {}),
     headline,
     reason: outcome.reason,
     primaryMetric: primary?.name ?? null,

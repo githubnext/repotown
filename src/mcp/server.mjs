@@ -15,6 +15,7 @@ import {
   validationStudyError,
 } from "../studies/api.mjs";
 import { createSanitizedBundle } from "../studies/provenance.mjs";
+import { FIDELITY_SELECTION_SCHEMA } from "../studies/planner.mjs";
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 export const MAX_MCP_PAGE_LIMIT = 100;
@@ -304,6 +305,7 @@ export function buildMcpToolDefinitions() {
           arms: { oneOf: [{ type: "array", items: { type: "string" } }, { type: "object" }] },
           parameters: { type: "object" },
           budget: BUDGET_SCHEMA,
+          fidelitySelection: FIDELITY_SELECTION_SCHEMA,
         },
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -323,6 +325,7 @@ export function buildMcpToolDefinitions() {
           arms: { oneOf: [{ type: "array", items: { type: "string" } }, { type: "object" }] },
           parameters: { type: "object" },
           budget: BUDGET_SCHEMA,
+          fidelitySelection: FIDELITY_SELECTION_SCHEMA,
         },
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -422,6 +425,16 @@ export function buildMcpToolDefinitions() {
         },
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    {
+      name: "study_adoption_cohort",
+      description: "Audit the complete Phase 2G adoption cohort across persisted runs and report its adjusted family.",
+      inputSchema: {
+        type: "object", additionalProperties: false, required: ["runIds"],
+        properties: { runIds: { type: "array", minItems: 1, maxItems: 80,
+          items: { type: "string" }, uniqueItems: true } },
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     {
       name: "study_results",
@@ -773,6 +786,7 @@ export function createStudiesMcpServer(options = {}) {
           arms: args.arms,
           parameters: args.parameters,
           budget: args.budget,
+          fidelitySelection: args.fidelitySelection,
         });
 
       case "study_estimate":
@@ -783,6 +797,7 @@ export function createStudiesMcpServer(options = {}) {
           arms: args.arms,
           parameters: args.parameters,
           budget: args.budget,
+          fidelitySelection: args.fidelitySelection,
         });
 
       case "study_run": {
@@ -881,6 +896,9 @@ export function createStudiesMcpServer(options = {}) {
         const { trials: _omitT, manifest: _omitM, ...concise } = /** @type {any} */ (resumed);
         return concise;
       }
+
+      case "study_adoption_cohort":
+        return service.adoptionCohort(args.runIds);
 
       case "study_results":
         return service.results(String(args.runId ?? ""), {

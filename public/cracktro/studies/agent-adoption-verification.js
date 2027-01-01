@@ -13,7 +13,10 @@ CracktroSim.simulator({
   types: {
     Config: { mask: [1, "uint32"], reviewEffort: [2, "string", "optional"], verificationMinutes: [3, "uint32", "optional"],
       available: [4, "bool", "optional"], delegation: [5, "string", "optional"],
-      ...Object.fromEntries(Object.keys(options).map((name, i) => [name, [6 + i, "string", "optional"]])) },
+      ...Object.fromEntries(Object.keys(options).map((name, i) => [name, [6 + i, "string", "optional"]])),
+      defectLineage: [6 + Object.keys(options).length, "bool", "optional"],
+      verificationDemand: [7 + Object.keys(options).length, "bool", "optional"],
+      laborAccounting: [8 + Object.keys(options).length, "bool", "optional"] },
     State: State(metrics),
   },
   config: "Config", state: "State",

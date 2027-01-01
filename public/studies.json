@@ -4,6 +4,16 @@
     "title": "The Enterprise Digital Twin",
     "question": "Can we lower the dispatch cap from six to two and spend fewer credits without losing clean deliveries?",
     "odd": "enterprise-digital-twin.md",
+    "fidelityProfile": {
+      "executionPath": "Enterprise digital twin continuation host with illustrative priors; the Study does not replay a private enterprise history.",
+      "granularity": "Aggregate dispatch, campaign outcomes, credit use, review queue and latent simulated state; not individual developer trajectories.",
+      "time": "Matched 30-day synthetic forecasts with daily dispatch caps; the separate calibration protocol has its own observation and forecast horizons.",
+      "workload": "The recipe pairs synthetic futures under daily dispatch caps of two and six. It does not establish a validated workplace operating range.",
+      "resources": "Credits and modeled work are scenario quantities; host compute, private-enterprise data and real financial costs are unknown.",
+      "interventions": "The catalog recipe contrasts daily dispatch caps of two and six; no private history is replayed.",
+      "limitations": "The workload uses illustrative priors and synthetic futures. Empirical accuracy, applicability and independently validated ranges are unknown.",
+      "basis": "spec/empirical/enterprise-digital-twin.md"
+    },
     "interpretation": "Each seed gives both caps the same synthetic future. Compare clean deliveries, the review queue, debt and incidents alongside credits. These runs do not change a repository or predict production outcomes.",
     "metrics": ["credits", "clean", "reviewQueue", "debt", "incidents", "executions", "proposals", "coverage", "hidden"],
     "assets": []
@@ -14,6 +24,16 @@
     "question": "Does agent adoption improve clean delivery when human review effort and staffing are independently controlled?",
     "odd": "agent-adoption-verification.md",
     "exploreMode": "aggregate",
+    "fidelityProfile": {
+      "executionPath": "Native town playbooks and Actions; a separate review-ready panel replays downstream service only.",
+      "granularity": "Individual authors, review obligations, agent sessions, and simulated defect evidence; latent truth is evaluator-only.",
+      "time": "Four simulated days for matched and endogenous adoption panels, without warm-up or queue drain.",
+      "workload": "Four synthetic authors and sixteen keyed maintenance issues, two runner slots and one independent approval; extra reviewers are review-only by default.",
+      "resources": "Human activity, runner service and modeled defect evidence are synthetic; host compute cost and measured labor are unknown.",
+      "interventions": "The recipe contrasts optional and guarded access/review policies; a separate service replay is not the endogenous adoption panel.",
+      "limitations": "Synthetic author behavior and evaluator-only truth do not establish human adoption or verification effectiveness. Applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/agent-adoption-verification.md"
+    },
     "interpretation": "A–H cross delegation, review quotation and staffing. Compare within seed and panel. Assigned demand excludes unstarted reviews; inspection is not verification. Costs include assumed prices, not cash savings. A pilot is not confirmation.",
     "assets": ["ownership-schema.js", "adoption-trial.js", "adoption-workload.js", "adoption-staffing.js", "adoption-quality.js", "adoption-economics.js", "convergence-verification.js", "ai-trust-town.js", "ai-trust-design.json"],
     "metrics": ["cleanMerges", "implementationHours", "supervisionHours", "readyObligations",
@@ -21,26 +41,229 @@
       "escapedDefects", "escapeProbability", "costPerCleanMergeUsd", "verdicts", "unfinishedDemand"],
     "missingSentinel": -1,
     "metricDefinitions": {
-      "cleanMerges": { "unit": "items", "direction": "higher", "epistemicStatus": "latent", "description": "Accepted changes without latent escapes at cutoff." },
-      "implementationHours": { "unit": "hours", "description": "Human implementation occupation, not autonomous execution." },
-      "supervisionHours": { "unit": "hours", "description": "Allocated human supervision, excluding delegation." },
-      "readyObligations": { "unit": "items", "description": "Approval seats reaching revision readiness." },
-      "requestedInspectionHours": { "unit": "hours", "description": "Productive quotations on assigned attempts; unassigned seats have no draw." },
-      "reviewInspectionHours": { "unit": "hours", "description": "Active inspection service, including interrupted work." },
-      "reviewWaitingHours": { "unit": "hours", "description": "Request-hours waiting, not labor." },
-      "introducedDefects": { "unit": "defects", "epistemicStatus": "latent", "description": "Distinct defects introduced through cutoff." },
-      "escapedDefects": { "unit": "defects", "direction": "lower", "epistemicStatus": "latent", "description": "Latent escapes at merge." },
-      "escapeProbability": { "unit": "fraction", "direction": "lower", "epistemicStatus": "latent", "description": "Escaped / introduced through cutoff, undefined without introductions." },
-      "costPerCleanMergeUsd": { "unit": "USD", "direction": "lower", "epistemicStatus": "latent", "description": "Modeled cost per clean acceptance, undefined without clean delivery." },
-      "verdicts": { "unit": "items", "description": "Completed reviews, not necessarily approvals." },
-      "unfinishedDemand": { "unit": "items", "description": "Open issues at the observation boundary." }
-    }
+      "cleanMerges": {
+        "version": 1, "unit": "items", "direction": "higher", "epistemicStatus": "latent",
+        "population": "Synthetic native-town trial per seed; accepted changes through the resolved cutoff.",
+        "denominator": "Per-trial count; no ratio denominator.",
+        "observationInterval": "Resolved trial cutoff: native four-day default, optional seven-day matched panel, or six-hour review-ready panel; review-ready does not emit this metric.",
+        "aggregation": "Per-trial count; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed count. Through-cutoff clean status uses latent defect truth; eventual quality is right-censored at cutoff.",
+        "sourceMechanism": "playbooks/study-observations + testing-model/quality-measurements",
+        "fidelity": "Synthetic native town and evaluator-only defect truth; review-ready service replay excludes this endpoint.",
+        "uncertainty": "Protocol-specific seed intervals; exploratory adoption intervals are descriptive, while Phase 2G cleanMerges uses its preregistered adjusted family. No empirical error model.",
+        "comparisonCompatibility": "Compare only matching metric version, resolved native panel, horizon, treatment and seed/input block; cleanMerges is absent from review-ready service comparisons.",
+        "description": "Merged changes classified clean through the cutoff using latent simulator defect truth; not observed workplace defect-free delivery."
+      },
+      "implementationHours": {
+        "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "population": "Synthetic native-town trial per seed; human author implementation activity.",
+        "denominator": "Per-trial accumulated hours; no ratio denominator.",
+        "observationInterval": "Resolved native adoption cutoff; review-ready panel does not emit this metric.",
+        "aggregation": "Per-trial sum; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed total. The cutoff does not imply work is complete.",
+        "sourceMechanism": "playbooks/human-accounting",
+        "fidelity": "Native human-occupation accounting for the configured synthetic town; not autonomous agent execution time.",
+        "uncertainty": "Protocol-specific seed intervals; intervals quantify simulated-seed variation only, not measurement error or human-population uncertainty.",
+        "comparisonCompatibility": "Compare only matching metric version, resolved native panel, horizon, treatment and seed/input block.",
+        "description": "Human implementation occupation accumulated through cutoff; excludes autonomous execution."
+      },
+      "supervisionHours": {
+        "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "population": "Synthetic native-town trial per seed; assigned human supervision activity.",
+        "denominator": "Per-trial accumulated hours; no ratio denominator.",
+        "observationInterval": "Resolved native adoption cutoff; review-ready panel does not emit this metric.",
+        "aggregation": "Per-trial sum; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed total. Delegation and agent execution are not included as human supervision.",
+        "sourceMechanism": "playbooks/human-accounting",
+        "fidelity": "Native human supervision accounting for configured sessions; not a measured human workload.",
+        "uncertainty": "Protocol-specific seed intervals; intervals quantify simulated-seed variation only, not measurement error or human-population uncertainty.",
+        "comparisonCompatibility": "Compare only matching metric version, resolved native panel, horizon, treatment and seed/input block.",
+        "description": "Human supervision time accumulated through cutoff; excludes delegation and autonomous execution."
+      },
+      "readyObligations": {
+        "version": 1, "unit": "items", "direction": "neutral", "epistemicStatus": "observed",
+        "population": "Synthetic native-town trial per seed; approval obligations reaching revision readiness. Review-ready uses eight fixed ready revisions.",
+        "denominator": "Per-trial count; no ratio denominator.",
+        "observationInterval": "Readiness reached by resolved cutoff; native adoption cutoff or the review-ready six-hour shift.",
+        "aggregation": "Per-trial count; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed count. Obligations not ready by cutoff are excluded from readyObligations.",
+        "sourceMechanism": "playbooks/review-ledger",
+        "fidelity": "Native revision/seat readiness; review-ready replay supplies a fixed synthetic ready workload.",
+        "uncertainty": "Protocol-specific seed intervals; review-ready service contrasts and adoption contrasts are distinct estimands.",
+        "comparisonCompatibility": "Compare only matching metric version, panel, horizon, treatment and seed/input block; do not compare readiness counts as review verdicts.",
+        "description": "Approval obligations reaching revision readiness by cutoff; not a count of completed reviews."
+      },
+      "requestedInspectionHours": {
+        "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "population": "Assigned synthetic review attempts in native adoption, or assigned attempts on the review-ready panel; unassigned seats are excluded.",
+        "denominator": "Per-trial sum of assigned-attempt quotations; no ratio denominator.",
+        "observationInterval": "Quotations assigned by the resolved native adoption or review-ready cutoff.",
+        "aggregation": "Per-trial sum; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed total. No quote is imputed for unassigned or unstarted seats.",
+        "sourceMechanism": "adoption-exposure/reviewExposure",
+        "fidelity": "Synthetic assigned-attempt quotations, not total offered demand or observed inspection service.",
+        "uncertainty": "Protocol-specific seed intervals; simulated-seed variation only. Assignment selection and unstarted seats are not represented by an interval.",
+        "comparisonCompatibility": "Compare only matching metric version, panel, horizon, quotation policy, reviewer staffing and seed/input block.",
+        "description": "Quoted inspection demand summed over assigned review attempts; excludes unassigned seats and is not productive inspection time.",
+        "dependsOn": [],
+        "missingSentinel": -1
+      },
+      "reviewInspectionHours": {
+        "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "population": "Synthetic review attempts in native adoption, or assigned ready revisions on the review-ready panel.",
+        "denominator": "Per-trial accumulated active inspection hours; no ratio denominator.",
+        "observationInterval": "Inspection service through the resolved native adoption or review-ready cutoff.",
+        "aggregation": "Per-trial sum; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed total. Partial/interrupted inspection is included; preparation, waiting and unstarted work are not inspection.",
+        "sourceMechanism": "playbooks/review-ledger",
+        "fidelity": "Native active inspection accounting; review-ready panel replays downstream review service only.",
+        "uncertainty": "Protocol-specific seed intervals; service variation only, not uncertainty in the assumed human inspection model.",
+        "comparisonCompatibility": "Compare only matching metric version, panel, horizon, review effort and reviewer staffing.",
+        "description": "Active inspection time, including partial/interrupted inspection; excludes preparation and request waiting."
+      },
+      "reviewWaitingHours": {
+        "version": 1, "unit": "hours", "direction": "neutral", "epistemicStatus": "observed",
+        "population": "Review requests observed in native adoption, or fixed ready revisions in the review-ready panel.",
+        "denominator": "Per-trial summed request waiting residence; not person-hours and not a per-request mean.",
+        "observationInterval": "Waiting residence accumulated through the resolved native adoption or review-ready cutoff.",
+        "aggregation": "Per-trial sum; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed total. Requests still open at cutoff contribute residence only through cutoff; their eventual wait is right-censored.",
+        "sourceMechanism": "playbooks/review-ledger",
+        "fidelity": "Native review-request waiting ledger; request residence is distinct from human labor or active inspection.",
+        "uncertainty": "Protocol-specific seed intervals; open-request censoring and simulated-seed variation remain distinct.",
+        "comparisonCompatibility": "Compare only matching metric version, panel, horizon, request population and seed/input block; total residence is workload-dependent.",
+        "description": "Summed request-hours waiting through cutoff; not labor, inspection service or a per-request average."
+      },
+      "introducedDefects": {
+        "version": 1, "unit": "defects", "direction": "lower", "epistemicStatus": "latent",
+        "population": "Latent defects generated in synthetic native-town changes through cutoff; review-ready panel does not emit this metric.",
+        "denominator": "Per-trial distinct defect count; no ratio denominator.",
+        "observationInterval": "Latent defect introductions through the resolved native adoption cutoff.",
+        "aggregation": "Per-trial distinct count; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed latent count. Defects on unfinished work remain part of the cutoff population.",
+        "sourceMechanism": "testing-model/quality-measurements",
+        "fidelity": "Evaluator-only synthetic defect truth; not observable production defects or empirical incidence.",
+        "uncertainty": "Protocol-specific seed intervals summarize simulated variation only; defect-generation assumptions are not calibrated by those intervals.",
+        "comparisonCompatibility": "Compare only matching metric version, native panel, horizon, defect model and seed/input block.",
+        "description": "Distinct latent defects introduced through cutoff, whether or not discovered."
+      },
+      "escapedDefects": {
+        "version": 1, "unit": "defects", "direction": "lower", "epistemicStatus": "latent",
+        "population": "Latent defects escaped in synthetic native-town merged changes through cutoff; review-ready panel does not emit this metric.",
+        "denominator": "Per-trial distinct defect count; no ratio denominator.",
+        "observationInterval": "Latent escapes realized through the resolved native adoption cutoff.",
+        "aggregation": "Per-trial distinct count; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed latent count. This is a through-cutoff event count; eventual escapes are right-censored.",
+        "sourceMechanism": "testing-model/quality-measurements",
+        "fidelity": "Evaluator-only synthetic defect truth at merge; not observed real-world escapes.",
+        "uncertainty": "Protocol-specific seed intervals summarize simulated variation only; cutoff censoring and latent defect-model uncertainty are separate.",
+        "comparisonCompatibility": "Compare only matching metric version, native panel, horizon, merge/defect rules and seed/input block.",
+        "description": "Distinct latent defects classified as escaped by cutoff; unfinished histories can add later escapes."
+      },
+      "escapeProbability": {
+        "version": 1, "unit": "fraction", "direction": "lower", "epistemicStatus": "latent",
+        "population": "Latent defects introduced in synthetic native-town changes through cutoff; review-ready panel does not emit this metric.",
+        "denominator": "Introduced defects; null when introducedDefects is zero.",
+        "observationInterval": "Escapes and introductions realized through the resolved native adoption cutoff.",
+        "aggregation": "Per-trial escapedDefects / introducedDefects; arm summaries average available seed ratios and paired contrasts use within-seed ratios.",
+        "missingData": "null when introducedDefects is zero or value unavailable; -1 is the serialized missing sentinel. Through-cutoff ratio is subject to right-censored defect histories.",
+        "sourceMechanism": "adoption-quality/quality-measurements",
+        "fidelity": "Ratio of latent simulator defect counts, not a calibrated probability of workplace escape.",
+        "uncertainty": "Protocol-specific seed intervals summarize simulated ratios only; no binomial or empirical calibration interval is claimed.",
+        "comparisonCompatibility": "Compare only matching metric version, native panel, horizon, defect model and seed/input block; require compatible introduced-defect populations.",
+        "dependsOn": ["escapedDefects", "introducedDefects"],
+        "description": "Escaped latent defects divided by introduced latent defects; undefined when no defects were introduced."
+      },
+      "costPerCleanMergeUsd": {
+        "version": 1, "unit": "USD/clean merge", "direction": "lower", "epistemicStatus": "latent",
+        "population": "Synthetic native-town adoption trial; review-ready panel does not emit this economic metric.",
+        "denominator": "Clean merges; null when cleanMerges is zero.",
+        "observationInterval": "Modeled cost and clean delivery through the resolved native adoption cutoff.",
+        "aggregation": "Per-trial modeledCostUsd / cleanMerges; arm summaries average available seed ratios and paired contrasts use within-seed ratios.",
+        "missingData": "null when cleanMerges is zero or value unavailable; -1 is the serialized missing sentinel. Cutoff clean status uses latent truth.",
+        "sourceMechanism": "adoption-economics/modeled-cost",
+        "fidelity": "Scenario-priced modeled cost divided by latent clean delivery; not cash savings, revenue or an invoice.",
+        "uncertainty": "Protocol-specific seed intervals summarize simulated ratios only; valuation assumptions are not represented as sampling uncertainty.",
+        "comparisonCompatibility": "Compare only matching metric version, native panel, horizon, valuation configuration and seed/input block; require the same clean-delivery definition.",
+        "dependsOn": ["cleanMerges"],
+        "description": "Scenario-modeled USD cost divided by latent clean merges; undefined when there is no clean merge."
+      },
+      "verdicts": {
+        "version": 1, "unit": "review verdicts", "direction": "neutral", "epistemicStatus": "observed",
+        "population": "Completed synthetic review attempts in native adoption, or fixed ready revisions on the review-ready panel.",
+        "denominator": "Per-trial completed verdict count; no ratio denominator.",
+        "observationInterval": "Verdicts completed through the resolved native adoption or review-ready cutoff.",
+        "aggregation": "Per-trial count; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed count. In-flight attempts without a verdict by cutoff are excluded.",
+        "sourceMechanism": "playbooks/review-ledger/review-attempts",
+        "fidelity": "Counts completed review attempts; a verdict is not necessarily approval or a distinct merged revision.",
+        "uncertainty": "Protocol-specific seed intervals; review-ready contrasts estimate service completion on its fixed workload, not adoption effects.",
+        "comparisonCompatibility": "Compare only matching metric version, panel, horizon, review workload, reviewer staffing and seed/input block.",
+        "description": "Completed review-attempt verdicts by cutoff; verdicts can reject and are not approvals."
+      },
+      "unfinishedDemand": {
+        "version": 1, "unit": "issues", "direction": "neutral", "epistemicStatus": "observed",
+        "population": "Synthetic issues admitted to a native-town trial; review-ready panel does not emit this demand metric.",
+        "denominator": "Per-trial open-issue count; no ratio denominator.",
+        "observationInterval": "Issue state at the resolved native adoption cutoff.",
+        "aggregation": "Per-trial count; arm summaries average nonmissing seed values and paired contrasts use within-seed differences.",
+        "missingData": "null or -1 means unavailable; zero is an observed count. This is open demand at cutoff, not eventual completion failure.",
+        "sourceMechanism": "playbooks/study-observations/intake",
+        "fidelity": "Native synthetic issue-intake state at cutoff; demand and issue resolution are model outputs.",
+        "uncertainty": "Protocol-specific seed intervals summarize simulated workload variation only.",
+        "comparisonCompatibility": "Compare only matching metric version, native panel, horizon, issue-arrival process and seed/input block.",
+        "description": "Open issues at the observation boundary; not an eventual failure or censored completion count."
+      }
+    },
+    "limitations": [
+      {
+        "id": "adoption-empirical-validation-gap",
+        "classification": "unidentifiable",
+        "quantity": "Workplace effects of agent adoption",
+        "basis": "Synthetic tasks, actors and service assumptions do not establish empirical or independent intervention validity.",
+        "applicability": { "population": "synthetic native town", "operatingRegime": "adoption and review-ready panels", "intendedUse": "mechanism investigation only" }
+      },
+      {
+        "id": "adoption-assigned-quotes-only",
+        "classification": "unidentifiable",
+        "quantity": "Total offered inspection demand",
+        "basis": "Only assigned attempts have a sampled quote; unassigned seats are not included.",
+        "measurements": ["requestedInspectionHours"],
+        "applicability": { "population": "assigned review attempts", "operatingRegime": "native town", "intendedUse": "assigned quotation, not total demand" }
+      },
+      {
+        "id": "adoption-cutoff-quality",
+        "classification": "unidentifiable",
+        "quantity": "Eventual clean delivery and defect escape",
+        "basis": "Unfinished work is censored at cutoff; latent simulator truth is not a workplace observation.",
+        "measurements": ["cleanMerges", "introducedDefects", "escapedDefects"],
+        "applicability": { "population": "simulated changes through cutoff", "operatingRegime": "four-day native adoption", "forecastHorizonDays": 4, "intendedUse": "through-cutoff comparison" }
+      },
+      {
+        "id": "adoption-modeled-cost",
+        "classification": "assumed",
+        "quantity": "Cost per clean merge",
+        "basis": "Costs use scenario prices and latent clean delivery; released capacity is not realized cash savings or revenue.",
+        "measurements": ["costPerCleanMergeUsd"],
+        "applicability": { "population": "synthetic native town", "operatingRegime": "modeled economics", "forecastHorizonDays": 4, "intendedUse": "scenario comparison only" }
+      }
+    ]
   },
   {
     "id": "deterministic-continuation",
     "title": "Deterministic continuation",
     "question": "Does a JSON boundary change a deterministic trajectory, and what changes when we intervene after week four?",
     "odd": "deterministic-continuation.md",
+    "fidelityProfile": {
+      "executionPath": "deterministic-continuation.js delegates to the deterministic-continuation panel and native town continuation.",
+      "granularity": "Exact state comparisons at serialized cuts and week-12 terminal product, cash and accounting observations; not a model of empirical delivery.",
+      "time": "The registered protocol cuts at week four and compares continuation through week 12; the catalog recipe is a one-step packed diagnostic.",
+      "workload": "Synthetic towns with single, repeated, random, staffing, automation and policy branches; three recipe seeds.",
+      "resources": "Host compute and storage cost for a chosen cut design are unknown. Town cash is simulated state, not computational cost.",
+      "interventions": "The registered branches change post-cut continuation decisions; random placement is diagnostic, not a policy recommendation.",
+      "limitations": "Exact replay establishes implementation reproducibility only. Empirical accuracy, an independently validated operating range and applicability to real organizations are unknown.",
+      "basis": "spec/empirical/deterministic-continuation.md"
+    },
     "exploreMode": "aggregate",
     "interpretation": "Any replay divergence fails the trial. Compare week-12 product and cash within seed against Single. Placement is a diagnostic, not a policy. Synthetic cases only.",
     "assets": ["continuation-panel.js", "ai-trust-town.js", "ai-trust-design.json"],
@@ -66,6 +289,9 @@
       "granularity": "Review-ready revisions, independent NPCs, a pooled shift and a weekly team allocation. No cross-model acceptance or quality estimate.",
       "time": "One step closes a week with one six-hour shift and a separate four-day native panel. Portfolio sub-week waiting is unobserved.",
       "workload": "Eight synthetic seeds pair a fixed prefix of four or eight revisions. The separate endogenous panel pairs sixteen issues, not realized submissions.",
+      "resources": "Queue service and capacity use model-specific units; host compute costs are unknown.",
+      "interventions": "The protocol compares specified review-service and observation-resolution variants; similarity is not evidence that model outcomes are interchangeable.",
+      "limitations": "Synthetic workloads and matched outcomes do not establish empirical accuracy or cross-model equivalence. Applicability and validated ranges are unknown.",
       "basis": "spec/empirical/cross-model-convergence.md"
     },
     "interpretation": "A/B/C/D: baseline, more admissions, more reviewers, both. Review service is not acceptance. Separately, Study H tests access plus delegation strategy and staffing that also affects testing decisions. Compare paired effects, not seed-matched forecasts.",
@@ -112,6 +338,9 @@
       "granularity": "Synthetic repositories and teams compete for modeled runner and reviewer capacity; lifecycle instrumentation records individual work-item stages. Team isolation is a concurrency gate on a shared host, not independent runner pools.",
       "time": "Each study step advances one simulated day with 24 hourly ticks; reviews can use a fractional shift clock. The registered horizon is 42 days, but variants may use fewer steps. Intra-hour runner preemption and sub-hour queue dynamics remain unobserved.",
       "workload": "Four synthetic teams contain twenty repositories. Demand is generated or frozen-synthetic according to the selected factor. The surge covers zero-based days 14–20: generated demand has probability 0.9 each day, while frozen-synthetic demand uses calendar-dependent probabilities. No enterprise event log or observed demand series is imported.",
+      "resources": "Credits, queue quantities and service are modeled; actual host compute cost and production runner/reviewer capacity are unknown.",
+      "interventions": "The recipe varies generated versus frozen-synthetic demand, surge and registered capacity policies.",
+      "limitations": "Synthetic repositories and demand are not enterprise event telemetry. Empirical accuracy, applicability and validated ranges are unknown.",
       "basis": "spec/empirical/enterprise-campaign-surge.md"
     },
     "metrics": [
@@ -294,6 +523,16 @@
     "interpretation": "Projects identical 1-hour synthetic surge trajectories across 16 matched seeds onto event, hourly, daily and weekly observation grids under persistent and weekly-cancel backlog modes. Quantifies aggregation bias, peak attenuation, transient miss rates and FHWA envelope collapse strictly within the synthetic enterprise twin.",
     "exploreMode": "aggregate",
     "odd": "enterprise-temporal-resolution.md",
+    "fidelityProfile": {
+      "executionPath": "enterprise-temporal-resolution.js runs campaignSurgeTrial and projects its lifecycle events with enterprise-measurement.js.",
+      "granularity": "Synthetic team and repository lifecycle events are projected to event, hourly, daily and weekly observation grids; this changes observation, not the underlying simulation resolution.",
+      "time": "The registered 42-day horizon uses an hourly internal simulation step. Sub-hour dynamics are not observed; variants may change the horizon.",
+      "workload": "Four synthetic teams and twenty repositories share the surge workload. Sixteen matched seeds compare persistent and weekly-cancel regimes.",
+      "interventions": "Observation grids and backlog regimes; this is not a comparison of workplace productivity policies.",
+      "limitations": "No empirical telemetry calibration is supplied. Independently validated operating range and applicability to real organizations are unknown; synthetic projection accuracy is not empirical accuracy.",
+      "resources": "Projection and modeled capacity are scenario quantities; host runtime cost is unknown.",
+      "basis": "spec/empirical/enterprise-temporal-resolution.md"
+    },
     "metrics": [
       "reviewQueueAbsBias", "reviewQueueBias", "reviewQueueRelBias", "reviewQueueMean",
       "reviewQueueTrue", "reviewQueuePeak", "reviewPeakAttenuation", "reviewTransientMissRate",
@@ -347,6 +586,16 @@
     "title": "The Reconstructed Enterprise",
     "question": "What changes if we keep the work already in progress?",
     "odd": "reconstructed-enterprise.md",
+    "fidelityProfile": {
+      "executionPath": "reconstructed-enterprise.js resumes the synthetic portfolio through the continuation model.",
+      "granularity": "Hourly work, runner, review and queue state with daily forecast observations; unfinished work remains censored at cutoff.",
+      "time": "The registered 672-step recipe spans four weeks; clock, forecast windows and continuation cutoffs are defined in the linked protocol.",
+      "workload": "Synthetic illustration resumes an occupied shared runner, a waiting check and a reviewed change, or restarts their work; no new intake.",
+      "resources": "Runner and review quantities are simulated. Host compute and artifact cost for another design are unknown.",
+      "interventions": "Retain or restart in-progress work under the registered continuation comparison; this does not select a production policy.",
+      "limitations": "Recorded synthetic history is not a real enterprise cohort. Calibration, independently validated range and accuracy for workplace forecasts are unknown.",
+      "basis": "spec/empirical/reconstructed-enterprise.md"
+    },
     "interpretation": "Synthetic illustration only. Continue three outstanding changes or re-admit them from scratch. Inspect the calibration dashboard for historical validation.",
     "metrics": ["completed", "unfinished", "reviews", "runnerHours", "wait"],
     "assets": ["continuation-model.js"]
@@ -356,6 +605,16 @@
     "title": "The Calibrated Enterprise",
     "question": "Can two towns match the same history but disagree about adding runners?",
     "odd": "calibrated-enterprise.md",
+    "fidelityProfile": {
+      "executionPath": "calibrated-enterprise.js calls the portfolio adapter; the registered illustration is not a fitted posterior or private enterprise replay.",
+      "granularity": "Four synthetic repository teams, twelve people, work items, approvals and a shared pool of owned and borrowed runners.",
+      "time": "Each step advances one portfolio hour. The registered horizon is 192 hours, with an owned-capacity intervention at hour 168 and no queue drain.",
+      "workload": "Four matched seeds compare three synthetic configurations on recurring routine work, an initial migration and an incident.",
+      "interventions": "The Owned and Borrowed arms increase owned runner capacity to five while retaining borrowed slots; Unchanged does not.",
+      "limitations": "The registered Study is an illustration, not calibrated enterprise data. Independently validated workplace operating range and applicability are unknown; the separate calibration workflow has distinct inputs and evidence.",
+      "resources": "Modeled labor, runners and values are illustrative; actual host compute and enterprise financial costs are unknown.",
+      "basis": "spec/empirical/calibrated-enterprise.md"
+    },
     "interpretation": "Synthetic illustration, not a fitted enterprise. After seven days the Owned and Borrowed arms set owned runners to five and keep any borrowed capacity for day eight.",
     "metrics": ["completed", "unfinished", "wait", "runnerHours", "reviews", "arrived"],
     "assets": ["calibrated-enterprise-model.js"]
@@ -365,6 +624,16 @@
     "title": "The Centralization Dividend",
     "question": "When does sharing a repair pay for the platform team, migration and correlated outages?",
     "odd": "centralization-dividend.md",
+    "fidelityProfile": {
+      "executionPath": "centralization-dividend.js calls the centralization ownership and service model.",
+      "granularity": "Synthetic enterprise, teams and workflow installations; a platform reserves staff from the same workforce. Each seed is an enterprise, not an independent repository.",
+      "time": "One step closes a fiscal month with weekly service. The registered screen spans twelve months; unfinished queues are not drained.",
+      "workload": "The registered greenfield screen uses 100 synthetic repositories, eight seeds and one reserved platform engineer when needed.",
+      "interventions": "Local, Templates, Reusable, CAO and Hybrid ownership strategies; the registered recipe fixes targets and execution demand.",
+      "limitations": "The registered screen uses synthetic inputs and no production calibration. Independently validated workplace operating range and applicability are unknown; separate migration and calibration protocols are not this recipe.",
+      "resources": "Staff, runner capacity and modeled costs are scenario units; host execution cost is unknown.",
+      "basis": "spec/empirical/centralization-dividend.md"
+    },
     "interpretation": "Synthetic greenfield year, 100 repositories. Targets and execution demand are fixed. Benefit values accepted work less ownership cost and outage loss, discounted monthly. Each seed is one enterprise.",
     "metrics": ["benefit", "cost", "useful", "backlog", "maintenance", "localHours", "platformHours", "saturation", "clean", "repoHours", "unsupported", "credits", "runnerHours"],
     "assets": ["ownership-lab.js", "ownership-surface.json", "optimize-centralization.json", "ownership-schema.js"]
@@ -374,6 +643,22 @@
     "title": "The Campaign Portfolio",
     "question": "When does coordinating campaigns leave more capacity for clean delivery?",
     "odd": "campaign-portfolio.md",
+    "fidelityProfile": {
+      "executionPath": "Campaign portfolio allocation and ownership hosts, with modeled CAO dispatch, Actions and engineering queues.",
+      "granularity": "Synthetic enterprises, teams, repositories and weekly resource allocation; delivered changes and modeled value are distinct.",
+      "time": "Six synthetic months, with one Study step per month and weekly activity; outstanding work remains at cutoff.",
+      "workload": "The primary comparison uses ten repositories, eight paired enterprise seeds and fixed weekly capacity; rates and prices are synthetic.",
+      "resources": "Credits, staffing, reviewer and runner capacity are modeled; host compute and measured labor costs are unknown.",
+      "interventions": "Ownership, allocation and reservation policies redistribute the registered shared enterprise capacity.",
+      "limitations": "Rates, prices and synthetic enterprises are not production-calibrated. Applicability, empirical accuracy and validated operating ranges are unknown.",
+      "basis": "spec/empirical/campaign-portfolio.md"
+    },
+    "limitations": [{
+      "id": "synthetic-portfolio",
+      "classification": "unidentifiable",
+      "quantity": "Workplace campaign outcomes",
+      "basis": "Synthetic enterprises, rates and prices are not independently validated for workplace forecasts."
+    }],
     "interpretation": "Synthetic six-month enterprises. Compare the first eight subsets at fixed capacity. Inspect alerts, incidents and the worst team decile before comparing economic value. Oracle is diagnostic only.",
     "metrics": ["value", "clean", "credits", "runnerHours", "review", "backlog", "alerts", "worstDecile", "incidents", "adoptions", "coverage", "duplicates", "debt"],
     "assets": ["ownership-schema.js", "campaign-lab.js"]
@@ -383,6 +668,16 @@
     "title": "Continuous Agentic Security Campaigns",
     "question": "When does continuous assessment reduce customer exposure rather than just increase reports?",
     "odd": "security-campaigns.md",
+    "fidelityProfile": {
+      "executionPath": "security-campaigns.js uses the shared ownership schema and security-operations model.",
+      "granularity": "Synthetic security findings, campaigns, customer exposure, verification and repair obligations at enterprise level.",
+      "time": "The registered recipe spans 12 steps; calendar and within-step event resolution are protocol-defined, not a real-time guarantee.",
+      "workload": "Six matched synthetic enterprise seeds compare pressure, calendar and budget blocks; evidence is not an empirical security incident cohort.",
+      "resources": "Credits and modeled work are simulated quantities. Host compute and storage cost are unknown for a selected design.",
+      "interventions": "Continuous and periodic assessment, repair capacity, source independence, staffing and engagement alternatives in the registered arms.",
+      "limitations": "No empirical calibration or deployment evidence is supplied. Independent accuracy, real-world applicability and validated intervention ranges are unknown.",
+      "basis": "spec/empirical/security-campaigns.md"
+    },
     "interpretation": "One synthetic fiscal year. Compare only matched budgets and pressures. A completed assessment is not independent verification. No real-world recommendation.",
     "metrics": ["customerExposure", "securityDebt", "undiscovered", "unverified", "effectiveCoverage", "independentCoverage", "findings", "verified", "validationBacklog", "repairBacklog", "retestBacklog", "credits", "product", "damage", "transferred", "cost"],
     "assets": ["ownership-schema.js", "security-operations.js"]
@@ -392,6 +687,16 @@
     "title": "The Learning Dividend",
     "question": "When does sharing a workflow diagnosis save more work than it costs to teach and check it?",
     "odd": "learning-dividend.md",
+    "fidelityProfile": {
+      "executionPath": "learning-dividend.js calls the ownership learning model with the shared portfolio schema.",
+      "granularity": "Synthetic repository-level diagnosis, teaching, checking, application and retained workflow outcomes.",
+      "time": "Twelve fiscal-month steps; weekly activity is aggregated at the study's monthly observation boundary.",
+      "workload": "Each of four matched seeds starts with 100 synthetic repositories; compare equivalent execution within ownership models.",
+      "resources": "Teaching and checking effort, credits and repository outcomes are model quantities. Host execution cost is unknown.",
+      "interventions": "Personal, repository, peer, enterprise, platform, federated and continuous knowledge sharing under Local and CAO ownership.",
+      "limitations": "The registered population is synthetic. External learning effects, independently validated ranges and empirical accuracy are unknown.",
+      "basis": "spec/empirical/learning-dividend.md"
+    },
     "interpretation": "Synthetic year, 100 new repositories. Each seed is one enterprise. Compare learning policies under the same ownership and workload. A published lesson is not evidence that another team used it correctly.",
     "metrics": ["benefit", "cost", "maintenance", "investigations", "investigationHours", "duplicateHours", "firstDiagnosis", "subsequentDiagnosis", "investment", "lessons", "retained", "applications", "validatedApplications", "transfers", "incorrect", "expertQueue", "concentration", "survival", "reuseRate", "workerVersions", "knowledgeDowntime"],
     "assets": ["ownership-schema.js", "learning-lab.js", "learning-plots.js", "learning-surface.json"]
@@ -401,6 +706,16 @@
     "title": "The Cost of Automation",
     "question": "With the same AI Credits and runners, does central Repo Assist deliver more than local automation?",
     "odd": "cost-of-automation.md",
+    "fidelityProfile": {
+      "executionPath": "cost-of-automation.js executes the registered automation policy results against shared enterprise resource ceilings.",
+      "granularity": "Synthetic campaign tasks, accepted work, runner and credit use, delivery and maintenance at enterprise level.",
+      "time": "The registered recipe spans 16 study steps; the authoritative protocol defines the service clock and cutoff.",
+      "workload": "The fixed recipe pairs Human, Local, Random, Round robin, Evidence, Capacity and Optimized policies on four seeds.",
+      "resources": "AI Credits and runner limits are simulated budget quantities. Host compute cost and empirical prices are unknown.",
+      "interventions": "Task selection and central versus local Repo Assist allocation under shared ceilings; Optimized is a candidate, not an installed recommendation.",
+      "limitations": "The recipe does not supply independent workplace validation. Applicability, empirically accurate operating ranges and realized economic effects are unknown.",
+      "basis": "spec/empirical/cost-of-automation.md"
+    },
     "interpretation": "Synthetic four-team screen. Each seed is one enterprise. Automation runs from hour 12 to 72, then recovery through hour 96. Value counts clean demand deliveries less observed incidents. Optimized is a frozen challenger that failed validation, not a recommendation.",
     "metrics": ["value", "merges", "humanMerges", "unfinished", "covered", "dispatched", "proposals", "accepted", "reviewHours", "peak", "recovery", "credits", "runnerHours", "escaped", "incidents", "worstDecile"],
     "assets": ["automation-results.js", "optimize-automation.json"]
@@ -410,6 +725,16 @@
     "title": "Pull request approvals",
     "question": "What changes when a pull request needs two approvals instead of one?",
     "odd": "review-gates.md",
+    "fidelityProfile": {
+      "executionPath": "review-gates.js runs the synthetic review town with the configured pull-request gate.",
+      "granularity": "Review and merge outcomes for synthetic pull requests at the town observation cutoff.",
+      "time": "Four registered study steps; operational time unit and any sub-step service resolution are specified by the linked ODD.",
+      "workload": "Forty registered seeds compare one versus two required approvals; this is a synthetic workload, not a GitHub traffic sample.",
+      "resources": "Review effort and queue quantities are synthetic model outputs. Host compute cost and transfer to real reviewer capacity are unknown.",
+      "interventions": "Required approval count changes from one to two while the registered workload is otherwise paired.",
+      "limitations": "No independent validation of approval policy effects or workplace review ranges is supplied; external applicability and accuracy are unknown.",
+      "basis": "spec/empirical/review-gates.md"
+    },
     "metrics": ["merged", "open", "reviews", "reviewSeconds", "defectiveMerges"],
     "assets": ["review-town.js"]
   },
@@ -423,6 +748,9 @@
       "granularity": "Four synthetic authors in two teams and two independent reviewer/repair residents by default. Choices and trust/distrust updates occur through the native AI Trust playbook; starting beliefs, reports, task skills and defects are synthetic assumptions, not observed developer behavior.",
       "time": "The catalog recipe observes four daily cutoffs, starting Monday at 09:00, and has no drain period. It is an interactive illustration, not the ten-day, 37-arm panel run by scripts/ai-trust-study.mjs; the two protocols must not be conflated.",
       "workload": "The seed-7, two-arm recipe offers one seeded issue per author per workday and compares optional with guarded review after a synthetic API regression at hour 24. Choice opportunities and submitted work are endogenous; there is no imported repository history, participant data or measured trust.",
+      "resources": "Modeled trust, author time and runner activity are synthetic; host compute and observed human effort are unknown.",
+      "interventions": "Optional versus guarded agent use and review policies vary under the recipe's synthetic regression.",
+      "limitations": "The recipe is a small synthetic illustration, not observed trust or independent review evidence. Accuracy, applicability and validated ranges are unknown.",
       "basis": "spec/empirical/ai-trust-odd.md"
     },
     "metrics": ["delegations", "verified", "trust", "distrust", "failures", "merges", "debt", "value", "backlog"],
@@ -438,6 +766,9 @@
       "granularity": "Each town has four synthetic authors and two reviewers. The registered comparison is manual work versus voluntary access for all four authors; human activity, agent sessions, verification and waiting are measured from town state, not inferred from real developer observations.",
       "time": "The registered recipe uses four daily steps (four simulated days). Variants may set horizonDays through 364; beyond day seven the worker changes to one issue per author each Monday, so extended runs are not constant-load extrapolations.",
       "workload": "Eight declared seeds pair manual and access arms on keyed synthetic weekday demand, with one issue per author per workday during the four-day recipe. Access does not force delegation, and policy can change which work is submitted or merged; merges are not releases.",
+      "resources": "Town-measured human and agent time is simulated; host compute cost and real developer productivity are unknown.",
+      "interventions": "Manual work is compared with voluntary agent access; delegation is not forced.",
+      "limitations": "Synthetic strategies and learning parameters are not validated human productivity estimates. Applicability, accuracy and independently validated ranges are unknown.",
       "basis": "spec/empirical/augmented-developer.md#study-h-assistance-productivity"
     },
     "historicalDoc": "augmented-developer.md",
@@ -471,6 +802,16 @@
     "title": "K1 Review activity capture",
     "question": "What review requests, first-review censoring, revision-level review events and reconciled human time allocations are observed?",
     "odd": "verification-paradox.md",
+    "fidelityProfile": {
+      "executionPath": "verification-k1.js uses the shared developer town, schema and AI-trust town for a synthetic activity-capture panel.",
+      "granularity": "Review requests, revision-level review events, scheduled person-hours and reconciled activity ledgers; these are model observations, not telemetry from actual reviewers.",
+      "time": "Four daily study steps; first-review censoring and the observation cutoff are explicit in the shared verification protocol.",
+      "workload": "Eight declared seeds pair manual and delegated town policies; four simulated days and configured synthetic issues bound observation.",
+      "resources": "Scheduled, occupied and idle human hours are modeled quantities. Host compute cost and validation-source cost are unknown.",
+      "interventions": "Manual versus delegated town execution is the registered contrast; this protocol records activity, not the causal effect of delegation.",
+      "limitations": "Synthetic accounting reconciliation does not validate real time allocation or review behavior. Independent accuracy and workplace ranges are unknown.",
+      "basis": "spec/empirical/verification-paradox.md"
+    },
     "historicalDoc": "verification-paradox.md",
     "interpretation": "Reconciles scheduled author and reviewer hours across implementation, delegation, supervision, review occupation, productive inspection, repair, blocked and idle capacity with zero scheduled-time residual.",
     "exploreMode": "snapshot",
@@ -500,6 +841,16 @@
     "title": "K2 Review request queue",
     "question": "How do arriving, completed, withdrawn and superseded review obligations reconcile with pending queue residence and blocker reasons at the study cutoff?",
     "odd": "verification-paradox.md",
+    "fidelityProfile": {
+      "executionPath": "verification-k2.js uses the shared developer town and review-obligation ledger.",
+      "granularity": "Revision and approval-obligation event counts, queue stocks, waiting residence and blocker categories through cutoff.",
+      "time": "Four daily study steps; queue residence is censored at the shared protocol's fixed observation boundary.",
+      "workload": "Eight declared seeds pair manual and delegated synthetic town policies; obligations arise from the configured issue and review process.",
+      "resources": "Waiting hours and obligation counts are simulated or reconciled model quantities. Host compute cost is unknown.",
+      "interventions": "The registered manual/delegated arms define the environment; this ledger study does not independently vary a queue mechanism.",
+      "limitations": "A model queue identity verifies internal accounting only. Real-world arrivals, withdrawals, blockers, validated ranges and accuracy are unknown.",
+      "basis": "spec/empirical/verification-paradox.md"
+    },
     "historicalDoc": "verification-paradox.md",
     "interpretation": "Reconciles Q_end = Q_start + A - C - W - S across PRs, revisions and approval obligations while separating waiting duration from active inspection and attributing blocker residence.",
     "exploreMode": "snapshot",
@@ -526,6 +877,16 @@
     "title": "K3 Review capacity",
     "question": "How do reviewer staffing, payroll and arrival controls change completed reviews and unresolved requests?",
     "odd": "verification-paradox.md",
+    "fidelityProfile": {
+      "executionPath": "verification-k3.js runs the shared developer and AI-trust town with review-capacity configuration.",
+      "granularity": "Terminal merges, unfinished demand, review backlog and review hours for the configured synthetic town.",
+      "time": "Four daily study steps; the shared verification cutoff is not a drained queue.",
+      "workload": "Eight declared seeds and manual/delegated arms; catalog interpretation marks this entry as scaffold-only without matched counterfactuals.",
+      "resources": "Payroll and review hours are simulated. Host compute cost is unknown; no measured real staffing cost is supplied.",
+      "interventions": "Staffing and arrivals are configurable parameters, not defined matched interventions in this catalog entry.",
+      "limitations": "The scaffold does not support a capacity-effect claim. Applicability, independent validation, empirical accuracy and operating ranges are unknown.",
+      "basis": "spec/empirical/verification-paradox.md"
+    },
     "historicalDoc": "verification-paradox.md",
     "interpretation": "Scaffold only: the controls are available as parameters, but this entry does not define matched counterfactual arms or queue-drain tests.",
     "exploreMode": "snapshot",
@@ -538,6 +899,16 @@
     "title": "K4 Review scrutiny",
     "question": "How does observed scrutiny vary when review quality and revision count are independently controlled?",
     "odd": "verification-paradox.md",
+    "fidelityProfile": {
+      "executionPath": "verification-k4.js runs the shared developer town and exposes review-event and latent-quality outcomes.",
+      "granularity": "Terminal review-event counts and latent escaped-severity and clean-merge outcomes.",
+      "time": "Four daily study steps with the shared verification observation cutoff.",
+      "workload": "Eight paired seeds use synthetic manual/delegated policies; the catalog explicitly says quality and revision count are not independently controlled.",
+      "resources": "Effort and quality values are model quantities. Host compute cost and observed reviewer effort are unknown.",
+      "interventions": "No independent quality-by-revision intervention is implemented in this entry; arm labels do not establish that contrast.",
+      "limitations": "The registered design cannot identify scrutiny effects. Empirical accuracy, applicable populations and validated ranges are unknown.",
+      "basis": "spec/empirical/verification-paradox.md"
+    },
     "interpretation": "Scaffold only: review quality and revision count are not independently controlled in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -549,6 +920,16 @@
     "title": "K5 Habituation and trust",
     "question": "How do habituation, trust, repeat approvals and later discoveries change review judgment?",
     "odd": "verification-paradox.md",
+    "fidelityProfile": {
+      "executionPath": "verification-k5.js runs the shared synthetic developer and AI-trust town.",
+      "granularity": "Modeled trust, review events, latent escaped severity and delegation at terminal cutoff.",
+      "time": "Four daily study steps; the linked protocol bounds observations without queue drain.",
+      "workload": "Eight paired seeds use manual/delegated synthetic arms; catalog interpretation states habituation and later-discovery interventions are not implemented.",
+      "resources": "Review effort and trust are model quantities. Host compute cost and externally measured trust are unknown.",
+      "interventions": "No habituation-by-discovery contrast is implemented in this entry; configured arms do not identify it.",
+      "limitations": "Modeled trust is not observed human trust. Applicable range, external validation and accuracy are unknown; this scaffold does not support the stated intervention claim.",
+      "basis": "spec/empirical/verification-paradox.md"
+    },
     "interpretation": "Scaffold only: habituation and later-discovery interventions are not implemented in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -560,6 +941,16 @@
     "title": "K6 Fatigue and pressure",
     "question": "How do fatigue and delivery pressure change interruption, verification and re-review behavior?",
     "odd": "verification-paradox.md",
+    "fidelityProfile": {
+      "executionPath": "verification-k6.js runs the shared synthetic developer town and records configured load outcomes.",
+      "granularity": "Terminal overload fraction, peak modeled load and unattended session hours.",
+      "time": "Four daily study steps; the shared verification protocol fixes the cutoff.",
+      "workload": "Eight paired seeds use manual/delegated synthetic policies; the catalog says fatigue and pressure are not independently varied.",
+      "resources": "Modeled load is not a measurement of human fatigue or available labor. Host compute cost is unknown.",
+      "interventions": "No independent fatigue/pressure treatment is declared in this entry.",
+      "limitations": "The scaffold does not support an independent fatigue effect. Workplace applicability, validated ranges and predictive accuracy are unknown.",
+      "basis": "spec/empirical/verification-paradox.md"
+    },
     "interpretation": "Scaffold only: reviewer fatigue and pressure are not independently varied in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -571,6 +962,16 @@
     "title": "K7 Verification debt",
     "question": "How does verification debt interact with canonical testing and defect ledgers?",
     "odd": "verification-paradox.md",
+    "fidelityProfile": {
+      "executionPath": "verification-k7.js combines the shared developer town with canonical testing and defect-ledger components.",
+      "granularity": "Modeled verification debt, testing evidence, defect severity and delivery at the study cutoff.",
+      "time": "Four daily study steps; debt and defects are observed only through the shared cutoff.",
+      "workload": "Eight paired synthetic seeds and manual/delegated arms; the catalog labels the intervention and validation contract as unimplemented.",
+      "resources": "Debt, defect and review quantities are model outputs. Host compute and empirical verification cost are unknown.",
+      "interventions": "No verification-debt intervention is implemented in this catalog entry.",
+      "limitations": "Shared ledgers do not establish empirical defect accuracy or causal interaction. Applicability, independent validation and operating ranges are unknown.",
+      "basis": "spec/empirical/verification-paradox.md"
+    },
     "interpretation": "Scaffold only: verification-debt interventions and their validation contract are not implemented in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -582,6 +983,16 @@
     "title": "K8 Organizational admission",
     "question": "How do staffing, admission and independent validation policies change held-out organizational outcomes?",
     "odd": "verification-paradox.md",
+    "fidelityProfile": {
+      "executionPath": "verification-k8.js runs the shared synthetic developer town and study-specific admission outcomes.",
+      "granularity": "Organizational work, review and latent quality outcomes at the configured study cutoff.",
+      "time": "Four daily study steps; held-out status does not extend the registered horizon.",
+      "workload": "Eight paired seeds and manual/delegated policies; protocol limitations govern enrollment, censoring and validation.",
+      "resources": "Staffing, payroll and effort are model quantities. Host execution cost and workplace resource data are unknown.",
+      "interventions": "Staffing, admission and validation settings are configured scenarios; only declared matched contrasts are interpretable.",
+      "limitations": "Synthetic held-out observations are not independent workplace validation. Applicability, validated operating range and outcome accuracy remain unknown.",
+      "basis": "spec/empirical/verification-paradox.md"
+    },
     "interpretation": "Scaffold only: organizational admission interventions and held-out comparisons are not implemented in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -598,6 +1009,9 @@
       "granularity": "Four synthetic authors and one reviewer train under six matched manual, tutor or delegator × engagement or neutral arms. Only modeled capability values transfer to fresh manual assessment towns; confidence, task histories and real human skill do not.",
       "time": "The recipe has six steps: three training days and three separate three-day assessment forms. A modeled 28-day no-practice interval precedes the delayed form; it applies assumed forgetting and is not 28 days of observed human follow-up.",
       "workload": "Eight declared seeds pair six arms; each training day supplies one synthetic issue per author, and each fresh immediate, delayed or transfer form repeats that demand. Separate synthetic diagnosis, explanation and recognition probes do not establish free-form coding mastery or real-world transfer.",
+      "resources": "Training and assessment effort are simulated; host compute and measured participant time are unknown.",
+      "interventions": "Manual, tutor and delegator training with engagement variants are followed by separate synthetic assessment forms.",
+      "limitations": "Synthetic probes and assumed forgetting do not establish real skill acquisition or transfer. Accuracy, applicability and validated ranges are unknown.",
       "basis": "spec/empirical/augmented-developer.md#study-i-skill-formation-and-unassisted-performance"
     },
     "historicalDoc": "augmented-developer.md",
@@ -683,6 +1097,9 @@
       "granularity": "Four synthetic author-supervisors, two reviewers and four configured agent-session slots are compared across capacity 1 or 4 and tooling 0 or 1. Load and unattended time are aggregated from per-supervisor town measurements.",
       "time": "The registered recipe observes four daily steps (four simulated days). Its optional horizonDays extension is capped at 364; after day seven the worker injects one issue per author each Monday, so long horizons use a lighter workload.",
       "workload": "Eight declared seeds compare the 2×2 capacity/tooling arms on matched synthetic demand, with three issues per author per workday in the fleet recipe. The short panel cannot identify a human supervision threshold or validate long-run saturation.",
+      "resources": "Session slots and supervisor time are modeled settings; measured human capacity and host compute costs are unknown.",
+      "interventions": "The recipe varies session capacity and tooling under matched synthetic demand.",
+      "limitations": "The short synthetic panel cannot identify a human supervision threshold or validate long-run saturation. Applicability, accuracy and ranges are unknown.",
       "basis": "spec/empirical/augmented-developer.md#study-j-supervision-saturation"
     },
     "historicalDoc": "augmented-developer.md",
@@ -734,6 +1151,16 @@
     "title": "Green Storm",
     "question": "How do retry policies affect recovery and runner demand under different loads?",
     "odd": "recovery-policy.md",
+    "fidelityProfile": {
+      "executionPath": "green-storm.js applies the recovery-policy scenario through the synthetic runner and workflow model.",
+      "granularity": "Workflow attempts, retries, runner demand, unresolved failures and delivery at the study cutoff.",
+      "time": "Six registered steps; scenario timing and retry windows are defined by the recovery-policy protocol.",
+      "workload": "Two seeds compare quiet, rush and transfer load profiles with stop, retry and guarded policies.",
+      "resources": "Runner demand is simulated. Host runtime cost and correspondence to production runner capacity are unknown.",
+      "interventions": "Retry policy and load profile vary together only as specified by the registered arms.",
+      "limitations": "Synthetic recovery does not establish real failure distributions or retry efficacy. External applicability, accuracy and validated operating ranges are unknown.",
+      "basis": "spec/empirical/recovery-policy.md"
+    },
     "metrics": ["green", "attempts", "runnerWait", "execution", "investigation", "reviews", "remaining"],
     "assets": ["green-storm-town.js"]
   },
@@ -742,6 +1169,16 @@
     "title": "Can the team see the incident?",
     "question": "Does seeing more errors help the team prevent failed requests?",
     "odd": "observability.md",
+    "fidelityProfile": {
+      "executionPath": "The Observability Study worker runs the observability design with the native incident and control-loop model.",
+      "granularity": "Synthetic requests, failures, detections, diagnosis, recovery, false alarms, spend and service effects.",
+      "time": "Thirty-two registered steps; observation intervals and intervention cutoffs are specified in the linked ODD.",
+      "workload": "Eight paired synthetic seeds compare minimal, targeted and comprehensive observation with passive or closed-loop response.",
+      "resources": "Spend and engineering hours are simulated. Host compute cost and production telemetry cost are unknown.",
+      "interventions": "Observation coverage and whether the team can act on its evidence vary in the registered factorial arms.",
+      "limitations": "No real incident telemetry calibration or independent operational validation is supplied; external applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/observability.md"
+    },
     "interpretation": "Synthetic 15-minute steps. Passive teams observe; closed-loop teams can act. Compare actual and observed error with failures and spend. −1 denotes unavailable evidence or a censored time; read conditional means alongside the fractions detected, diagnosed and recovered.",
     "metrics": ["failed", "requests", "actualError", "observedError", "detected", "detectionHours", "diagnosed", "diagnosisHours", "recovered", "recoveryHours", "accuracy", "coverage", "freshnessHours", "precision", "recall", "pages", "completeness", "rareCapture", "impactBeforeDetection", "spend", "engineeringHours", "incorrectCost", "value", "rollbacks", "decisions"],
     "assets": ["optimize-observability.json"]
@@ -753,6 +1190,16 @@
     "question": "Does handing off review and triage save player operations without leaving more contributions unfinished?",
     "interpretation": "Completed means merged with a label and, from day 6, a reply. Qualified adds a passing test on the merged revision. Verified counts tested team merges. Autonomous needs team review, both automatic outputs on a day 6+ request and no player work on that pair. Manual dispatch can complete intake but is not autonomous. Hands off counts these deliveries in the best uninterrupted stretch of at least two days. Compare operations, unfinished work and costs. Verified fixes need not have complete intake.",
     "odd": "gameplay-balance.md",
+    "fidelityProfile": {
+      "executionPath": "gameplay-balance.js uses the shared balance town for synthetic player/workflow scenarios.",
+      "granularity": "Player operations, review and triage work, delivered contributions and unfinished demand.",
+      "time": "Fourteen game-week steps; player turns and simulated work clocks follow the gameplay-balance protocol.",
+      "workload": "The registered manual, delegated and automated arms compare synthetic contributor workloads.",
+      "resources": "Player operations and modeled work are not host compute costs or measured human time.",
+      "interventions": "Manual handling, delegation and automation are the registered player-policy contrasts.",
+      "limitations": "Synthetic gameplay evaluates modeled mechanics, not human usability or workplace productivity. Independent participant validity, applicability and accuracy are unknown.",
+      "basis": "spec/empirical/gameplay-balance.md"
+    },
     "metrics": ["completed", "interventions", "remaining", "merged", "verified", "qualified", "autonomous", "spent", "reviewSeconds", "failures", "unresolved", "verifiedRepairs", "incompleteIntake", "recovered", "handsOff"],
     "assets": ["balance-town.js"]
   },
@@ -763,6 +1210,16 @@
     "question": "Can we distinguish independent classification, help and automation on the same incoming work?",
     "interpretation": "Intake estimates and confidence are percentages, not calibrated probabilities. Estimate −1 means unobserved, never failure. Independent and assisted count successful classifications. System counts retained NPC and workflow outcomes, not manual practice. Difficulty delta compares the same retained evidence scored at minimum difficulty, in percentage points.",
     "odd": "player-mastery-study.md",
+    "fidelityProfile": {
+      "executionPath": "player-mastery.js uses the shared balance-town challenge and player assessment model.",
+      "granularity": "Synthetic incoming tasks, independent classifications, assistance, automation and successful outcomes.",
+      "time": "Fourteen game-week steps; task offer and assessment timing follow the player-mastery protocol.",
+      "workload": "Eight registered seeds compare novice, learning, experienced, hint-dependent, automation-dependent and expert player profiles.",
+      "resources": "Simulated actions and success counts are not measured participant effort or host compute cost.",
+      "interventions": "The registered player profiles vary learning and reliance on hints or automation on shared synthetic work.",
+      "limitations": "No human-participant validation is supplied. Learning transfer, suitability, accuracy and independently validated ranges are unknown.",
+      "basis": "spec/empirical/player-mastery-study.md"
+    },
     "metrics": ["independent", "assisted", "transfer", "system", "confidence", "observations", "recovery", "delegation", "automation", "governance", "difficultyDelta", "completed", "remaining", "spent"],
     "assets": ["balance-town.js"]
   },
@@ -772,6 +1229,16 @@
     "question": "Does continuous automation increase Monday review demand or move unfinished work upstream?",
     "interpretation": "Monday is mean unapproved review demand at 09:00 UTC. Growth counts unfinished items excluding failed checks. Elapsed and working are total hours through approval across reviews. Twelve synthetic weeks, first two excluded from flows.",
     "odd": "monday-morning.md",
+    "fidelityProfile": {
+      "executionPath": "monday-morning.js runs the synthetic hourly portfolio and review-service model.",
+      "granularity": "Hourly arrivals, scheduled service windows, review queues, upstream work and unfinished obligations.",
+      "time": "The registered recipe uses 2,016 hourly steps: two warm-up weeks and ten measured weeks, with no queue drain.",
+      "workload": "Eight paired synthetic seeds compare continuous, human-only, business-hour, weekend and staffing/calendar policies.",
+      "resources": "Review and runner work are simulated quantities. Host execution cost and production capacity transfer are unknown.",
+      "interventions": "Automation timing, release windows, reviewer availability and calendar arrangements vary across registered arms.",
+      "limitations": "Synthetic schedules are not workplace calendars or measured demand. Independent validity, operating ranges and predictive accuracy are unknown.",
+      "basis": "spec/empirical/monday-morning.md"
+    },
     "metrics": ["monday", "growth", "pending", "merges", "escaped", "failed", "reviews", "elapsed", "working", "credits", "humanHours", "overtime", "recovery", "due"],
     "assets": ["monday-morning-model.js"]
   },
@@ -781,7 +1248,27 @@
     "question": "How do PR tests and operational automation affect deployment uptime and working features per week?",
     "odd": "going-viral.md",
     "measurementVersion": 3,
+    "fidelityProfile": {
+      "executionPath": "Going Viral gameplay policies over the automation-economics@2 simulator, not a human participant study.",
+      "granularity": "Synthetic developer teams, product delivery, workflows and game objectives; simulated scores do not establish human enjoyment.",
+      "time": "Weekly 40-hour turns, with a week-16 checkpoint and week-52 cutoff; unfinished work is not drained.",
+      "workload": "One, two or four developers and two repositories; synthetic product demand, rates and costs are scenario assumptions.",
+      "resources": "Cash, workflows and developer hours are game-model units; host compute and real financial costs are unknown.",
+      "interventions": "Synthetic developer staffing and automation choices are evaluated against the fixed game scenario and its acceptance gates.",
+      "limitations": "Gameplay and synthetic scores do not establish human enjoyment or learning. Empirical applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/going-viral.md"
+    },
     "interpretation": "Synthetic gameplay. Compare Manual vs Tests at the same team size (1, 2 or 4 developers) at week 16 and week 52. Report full-window uptime (zero without deployment) and working features per week separately. Both policies run main integration tests. A failure pauses the whole team's product work, not the deployed service. Inspect pre-launch time, outages, escapes, unfinished work and paid capacity. Missing grader observations are −1; score may be negative.",
+    "limitations": [
+      {
+        "id": "going-viral-synthetic-gameplay",
+        "classification": "assumed",
+        "quantity": "Gameplay outcomes and player enjoyment",
+        "basis": "Scenario rates, costs and scores are modeled assumptions; automated gameplay results do not establish human enjoyment or workplace outcomes.",
+        "applicability": { "population": "synthetic gameplay policies", "operatingRegime": "Going Viral", "intendedUse": "mechanical and educational evaluation" },
+        "gameplayApplications": [{ "version": 1, "gameId": "going-viral", "gameVersion": 3, "simulator": "automation-economics@2" }]
+      }
+    ],
     "metrics": ["uptime", "featureVelocity", "week16Uptime", "week16FeatureVelocity", "featureDemand", "productDemand", "features", "unfinishedFeatures", "deployments", "rawFeatures", "featureDeployments", "preDeploymentHours", "availableHours", "outageHours", "deployedUptime", "outages", "recoveries", "openOutages", "escapes", "manualCaught", "testsCaught", "reviewCaught", "manualTestHours", "testRunnerHours", "repairHours", "mainTestHours", "mainFailures", "mainRepairPRs", "mainBlocked", "mainBlockedHours", "mainDeveloperHours", "testCost", "automationCost", "staffHours", "runnerHours", "staffCost", "runnerCost", "vendorCost", "score", "product", "outstanding", "credits", "incidents", "gameAccepted", "firstDecisionWeeks", "decisionDensity", "diversity", "repetitionShare", "administrativeShare", "waitingWeeks", "firstChapterWeeks", "reachability", "peakPressure", "scarceWeeks", "accountingViolations", "warningCoverage", "warningLeadRatio", "recoveryOptions", "recoveryCost", "recoveryWeeks", "unfairFailures", "retainedAssets", "downstreamQueue", "maintenanceHours", "migrations", "sustainability", "cash", "profit", "financialSurvival", "investmentReturn", "savings", "capacityReleased", "paybackWeeks", "opportunityCost", "resourceEfficiency", "tailMargin", "exploitSignals", "responseHours", "withinShift"],
     "metricDefinitions": {
       "uptime": { "direction": "higher", "unit": "fraction", "label": "Deployed service uptime", "denominator": "All observed working hours including pre-deployment" },
@@ -855,6 +1342,16 @@
     "title": "The Automation Tax",
     "question": "Which repository workflows still pay for themselves after a year of changes?",
     "odd": "automation-economics.md",
+    "fidelityProfile": {
+      "executionPath": "automation-economics.js advances the automation economics host and shared portfolio scheduler.",
+      "granularity": "Individual synthetic workflow assets, maintenance obligations and service receipts share people, reviews and runners; monetary measures are modeled costs and avoided labor value.",
+      "time": "One step is a 40-working-hour week; the registered horizon is 52 weeks and unfinished work remains at cutoff.",
+      "workload": "Two synthetic developers and two runner slots share matched weekly demand and shocks; only accepted work earns value.",
+      "interventions": "Manual, Local, Agentic, Shared, Managed and Hybrid workflow policies.",
+      "limitations": "Recipe workload and prices are pedagogical, not empirically calibrated. Independently validated workplace operating range and applicability are unknown; avoided labor is not realized revenue.",
+      "resources": "Modeled developer hours, runner slots, costs and avoided labor value are not measured labor, realized revenue or host compute costs.",
+      "basis": "spec/empirical/automation-economics.md"
+    },
     "interpretation": "52 synthetic work weeks. Cost and savings are dollars; gross, net, debt and displaced are hours. Break-even is the first nonnegative week after useful output. Missing rates and break-even are −1.",
     "metrics": ["week", "cost", "gross", "net", "savings", "maintenance", "perWorkflow", "share", "perOutcome", "reliability", "incidents", "frequency", "breakEven", "backlog", "debt", "displaced", "product", "value", "manual", "accepted", "human", "hours", "exposure", "runs", "failures", "rejected", "outstanding", "concentration", "workflows", "sustainability", "implementation", "supervision", "retired"],
     "assets": []
@@ -864,6 +1361,16 @@
     "title": "The Monoculture",
     "question": "When do cheaper standard tools turn isolated mistakes into enterprise losses?",
     "odd": "monoculture.md",
+    "fidelityProfile": {
+      "executionPath": "monoculture.js executes the synthetic weekly portfolio technology-concentration model.",
+      "granularity": "Weekly offers, deliveries, costs, failures, correlated losses, diversity and unfinished work across an enterprise.",
+      "time": "The registered horizon is 104 weekly steps; unfinished work is retained without warm-up or drain.",
+      "workload": "Paired synthetic intake and credit ceilings compare standard tools, ancestry, shared evidence, runner and recovery choices.",
+      "resources": "Credits and modeled business-value loss are simulation units. Host compute and empirical dollar costs are unknown.",
+      "interventions": "Tool standardization, failure dependence, runner separation, shared memory, canary and recovery reserves vary by arm.",
+      "limitations": "Rates and tool assumptions are illustrative, not provider measurements. Applicability, empirical calibration, accuracy and validated operating ranges are unknown.",
+      "basis": "spec/empirical/monoculture.md"
+    },
     "interpretation": "104 synthetic weeks. Compare loss in business-value units, mean loss in the worst 5% of weeks, changes per 100 operating credits and unfinished work. Concentration measures ancestry, not error dependence. Missing rates or censored recovery are −1.",
     "metrics": ["week", "offered", "delivered", "spent", "operating", "hours", "efficiency", "backlog", "open", "loss", "peakLoss", "affected", "peakRecovery", "saturated", "threshold", "shortfall", "lossHHI", "hhi", "diversity", "evidenceHHI", "nominal", "effective", "overlap", "agreement", "joint", "cofailure", "automated", "escaped", "mistakes", "caught", "integration", "conflicts", "closed", "switches", "upgrades", "rollbacks", "migrationCost", "timeToDiversity", "rebuildCost", "reserveUses", "reserveCost", "adopted", "maintenance", "learningQueue", "held", "concurrent"],
     "assets": []
@@ -873,6 +1380,16 @@
     "title": "The Digital Immune System",
     "question": "Can an enterprise prevent repeat incidents without slowing delivery?",
     "odd": "digital-immune-system.md",
+    "fidelityProfile": {
+      "executionPath": "digital-immune-system.js executes the synthetic enterprise learning, memory and incident model.",
+      "granularity": "Daily deliveries, incidents, repeated hazards, lessons, adoption, retention, cost and security outcomes.",
+      "time": "The registered horizon is 730 daily steps (two synthetic years); no queue drain is implied.",
+      "workload": "Eight synthetic enterprise seeds compare individual, peer, repository and enterprise knowledge-sharing policies.",
+      "resources": "Security exposure, work and spend are model outputs. Host compute cost and real incident rates are unknown.",
+      "interventions": "Knowledge ownership, validation, disclosure and governance change across the registered policy arms.",
+      "limitations": "The synthetic incident generator does not establish real repeat-risk rates. External applicability, calibrated accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/digital-immune-system.md"
+    },
     "interpretation": "Two synthetic years. Hazard counts repeats per 100 relevant deliveries. Prevention counts would-be introductions on delivered work; compare throughput, harms and reporting too. No breach or unavailable ratio is −1.",
     "metrics": ["day", "delivered", "value", "debt", "firstBreach", "violations", "bounded", "relevant", "hazard", "introduced", "novel", "exact", "related", "crossRepo", "regression", "firstExposure", "repeatExposure", "prevented", "harmful", "discovered", "discoveries", "repeatReports", "lessons", "received", "understood", "adopted", "retained", "lost", "departed", "acquisition", "diffusion", "adoption", "transferEffect", "teamEffect", "freshEffect", "olderEffect", "incorrect", "falseAlarms", "maintenance", "maintenanceCost", "learningQueue", "learningCost", "spent"],
     "assets": []
@@ -882,6 +1399,16 @@
     "title": "The Security Governor",
     "question": "Can delayed feedback keep delivery productive inside a security budget?",
     "odd": "security-governor.md",
+    "fidelityProfile": {
+      "executionPath": "security-governor.js runs the daily security-budget governor and delivery model.",
+      "granularity": "Daily delivery, open severity-point budget, delayed estimates, admission decisions and unfinished work.",
+      "time": "The registered 182 steps include 28 warm-up, 98 repeated-shock and 56 recovery days.",
+      "workload": "Eight paired synthetic seeds compare open-loop, adaptive, threshold, PI, forecast, delegated and shadow policies.",
+      "resources": "Budget is measured in modeled open severity points; it is not a monetary or host-compute budget.",
+      "interventions": "Feedback delay and governor policy vary under repeated synthetic shocks.",
+      "limitations": "Synthetic shocks and severity points are not calibrated security exposure. Accuracy, external applicability and validated operating ranges are unknown.",
+      "basis": "spec/empirical/security-governor.md"
+    },
     "interpretation": "Two synthetic quarters. Compare delivery, open severity points and cumulative excess. Missing estimate or no predicted exhaustion is −1.",
     "metrics": ["day", "delivered", "value", "admitted", "offered", "debt", "estimate", "limit", "stock", "queue", "developmentQueue", "verified", "violations", "excess", "overshoot", "switches", "spent", "inference", "fairness", "rejected", "exhaustion", "admission", "human", "saturation", "reversals"],
     "assets": []
@@ -891,6 +1418,16 @@
     "title": "The Security Economy",
     "question": "Does buying protection reduce damage, or just move the bill?",
     "odd": "security-economy.md",
+    "fidelityProfile": {
+      "executionPath": "security-economy.js runs the synthetic quarterly protection, claims and damage model.",
+      "granularity": "Quarterly modeled protection agreements, credits, claims, damage, service and unsettled obligations.",
+      "time": "Twenty quarters (five synthetic years); no warm-up or runoff, and open claims at cutoff are not cash.",
+      "workload": "Eight paired seeds use matched synthetic demand and shock tapes across 16 protection and market-structure policies.",
+      "resources": "Credits, claims and damage use scenario quantities, not market prices or real financial loss.",
+      "interventions": "Protection purchase, risk sharing, audits, liability and portfolio concentration vary in registered arms.",
+      "limitations": "No observed claims or calibrated security rates are supplied. Accuracy, empirical applicability, validated ranges and financial transfer are unknown.",
+      "basis": "spec/empirical/security-economy.md"
+    },
     "interpretation": "Five synthetic years. Loss counts physical damage once; transferred is paid primary insurance only. Compare total welfare with producer profit. Pending claims have not settled. Selection is excess initial defects at binding. Missing ratios are omitted.",
     "metrics": ["quarter", "offered", "delivered", "loss", "annualLoss", "retained", "transferred", "pending", "investment", "profit", "riskProfit", "welfare", "uncompensated", "uninsured", "premiums", "lossRatio", "combinedRatio", "volatility", "exhausted", "withdrawn", "defaults", "supplierHHI", "insurerHHI", "bookHHI", "selection", "gap", "tailDependence", "shortfall", "small", "medium", "large", "incidents", "externality", "compensation", "recourse", "excluded", "insured", "proposals", "eligibleRisk", "insuredRisk", "certified", "falseAssurance", "switches", "entries", "exits", "bankruptcies", "opportunity", "shared", "benchmark", "disclosures", "maintenance", "claimsFiled", "reinsured", "expenses", "prevention", "detection", "investigation", "remediation", "recovery", "assurance", "compliance", "residual", "learning", "verification", "development", "diversification", "contingent"],
     "assets": []
@@ -900,6 +1437,16 @@
     "title": "The Invisible Enterprise",
     "question": "How much security debt can an enterprise estimate from incomplete evidence?",
     "odd": "invisible-enterprise.md",
+    "fidelityProfile": {
+      "executionPath": "invisible-enterprise.js runs synthetic enterprise debt estimators against the dedicated challenge, calibration and validation fixtures.",
+      "granularity": "Estimates of hidden security-debt stocks and uncertainty compared with evaluator-only synthetic truth and downstream decision outcomes.",
+      "time": "The registered recipe spans 182 daily steps; histories, observation gaps and scoring cutoffs follow the linked protocol.",
+      "workload": "Four matched seeds compare 27 estimation, audit and governor arms under synthetic incomplete-evidence regimes.",
+      "resources": "Audit spending and decision losses are simulated. Host compute cost and real security-debt valuation are unknown.",
+      "interventions": "Passive estimators, audit allocation and debt-governor strategies are separate registered arms; oracle is an evaluator benchmark.",
+      "limitations": "Synthetic recovery and calibration tests do not establish real debt accuracy. Empirical applicability and independently validated ranges are unknown.",
+      "basis": "spec/empirical/invisible-enterprise.md"
+    },
     "interpretation": "Matched synthetic 182-day histories. Compare estimation error and uncertainty with spending, remediation and decision loss. Point estimates are unsupported when identification fails.",
     "metrics": ["day", "delivered", "actualDebt", "compromised", "hidden", "backlog", "alerts", "observed", "capture", "loglinear", "weightedAudit", "bayes", "particles", "ess", "hierarchical", "estimate", "pointEstimateAvailable", "identified", "lower", "upper", "boundsFeasible", "smoothedPast", "forecast", "coverage", "independentSources", "sharedAncestry", "concentration", "audits", "measurementSpent", "repairSpent", "spent", "hours", "verified", "remediated", "introduced", "recurrences", "retired", "residualExposure", "falsePositives", "debtDays", "duplicates", "delayed", "censored", "absoluteError", "squaredError", "intervalCovered", "intervalWidth", "riskProbability", "brier", "logScore", "informationGain", "informationPerCredit", "escalations", "falseReassurance", "unnecessaryEscalations", "decisionLoss", "decisionRegret", "decision", "budgetExhausted", "prevalence", "reporting"],
     "assets": ["invisible-enterprise-challenge.js", "invisible-enterprise-calibration.json", "invisible-enterprise-validation.json", "invisible-enterprise-stress.json"]
@@ -909,6 +1456,16 @@
     "title": "The Agent Arms Race",
     "question": "Can independently verified repairs keep pace with automated delivery?",
     "odd": "agent-arms-race.md",
+    "fidelityProfile": {
+      "executionPath": "agent-arms-race.js executes the synthetic daily automation, independent verification and response model.",
+      "granularity": "Daily delivery, defects, verification, repair, open cases and workload at enterprise level.",
+      "time": "The registered 84 steps represent twelve synthetic weeks; unfinished cases remain at cutoff.",
+      "workload": "Eight matched synthetic panels keep daily automation ceilings fixed across human, development, defense and combined policies.",
+      "resources": "Credits, repair effort and incidents are simulation outputs. Host compute and real security costs are unknown.",
+      "interventions": "Verification independence, response delay, monitoring, containment and shared versus reserved capacity vary by registered arm.",
+      "limitations": "Illustrative threats and synthetic truth are not incident-rate estimates. External accuracy, applicability and validated operating ranges are unknown.",
+      "basis": "spec/empirical/agent-arms-race.md"
+    },
     "interpretation": "Synthetic 84-day panels. Compare condition-days, independent recoveries and delivered changes. Stock includes undiscovered conditions. −1 denotes an undefined rate.",
     "metrics": ["day", "delivered", "value", "introduced", "eliminated", "verified", "stock", "unseen", "perceived", "conditionDays", "exposure", "queue", "scans", "repairs", "repairWait", "repairCompute", "repairReviews", "repairDeployments", "checks", "shared", "sharedPool", "correlated", "falsePositive", "unnecessary", "incomplete", "repeated", "precision", "recall", "human", "oversight", "compute", "inference", "inferenceUnits", "spent", "securitySpend", "costPerRecovery", "saturation", "blocked", "young", "middle", "old", "incoming", "capacity", "balance"],
     "assets": []
@@ -918,6 +1475,16 @@
     "title": "The Security Marketplace",
     "question": "Does pooling a fixed security budget upstream reduce customer exposure, or just move the queue?",
     "odd": "security-marketplace.md",
+    "fidelityProfile": {
+      "executionPath": "security-marketplace.js executes the synthetic upstream security funding and queue model.",
+      "granularity": "Daily modeled risk, campaign allocation, customer exposure, repair queue and unsettled work.",
+      "time": "Thirty registered daily steps; unfinished cases contribute through the cutoff.",
+      "workload": "Twelve matched synthetic seeds use fixed 120-credit ceilings and common intake across allocation policies.",
+      "resources": "Credits and exposures are synthetic quantities, not a financial estimate or host-compute cost.",
+      "interventions": "Internal, periodic, continuous, weighted, pooled and concentrated funding allocations are the registered comparisons.",
+      "limitations": "No real incident, price or customer-exposure cohort is supplied. Independent accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/security-marketplace.md"
+    },
     "interpretation": "Synthetic 30-day research evaluation. Compare customer-days and independent recoveries, not just reports. Equal ceilings do not imply equal outlays. Times are accumulated condition-days including open cases; −1 means no denominator or no overlapping evidence.",
     "metrics": ["customerDays", "exposure", "unseen", "upstreamUnseen", "discoveryRate", "remediationRate", "reports", "duplicateRate", "invalidRate", "verified", "costPerRecovery", "participants", "concentration", "retention", "reputation", "triageLoad", "repairLoad", "backlog", "spent", "displaced", "cost", "privateBenefit", "externality", "ecosystemBenefit", "privateReturn", "socialReturn", "undiscoveredDays", "validationDays", "repairDays", "deploymentDays", "adoptionDays", "estimatedTotal"],
     "assets": []
@@ -928,6 +1495,16 @@
     "question": "Can unrelated services fail together because they share build infrastructure?",
     "interpretation": "Synthetic enterprises, 14 hours. Compare affected builds and compromised customer-minutes with outage customer-minutes, unfinished repairs and cost. Recovery times exclude censored cases. Explore an attempt to commit a response before seeing the causes.",
     "odd": "shared-build.md",
+    "fidelityProfile": {
+      "executionPath": "shared-build.js replays the synthetic cache and runner investigation through independent live schedulers.",
+      "granularity": "Build attempts, cache provenance, runner contention, affected repositories and recovery outcomes across an ecosystem.",
+      "time": "Fourteen study steps use the shared-build protocol's event calendar; unfinished recovery is censored at cutoff.",
+      "workload": "Eight paired enterprise seeds compare shared, isolated, private-cache, redundant and adaptive build-infrastructure policies.",
+      "resources": "Runner time and developer effort are simulated. Host compute cost and provider-specific build measurements are unknown.",
+      "interventions": "Cache sharing, runner and organization isolation, redundancy, witnessing and recovery policies vary by registered arm.",
+      "limitations": "Synthetic infrastructure does not establish real common-cause rates. Applicability, empirical calibration, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/shared-build.md"
+    },
     "metrics": ["repositories", "organizations", "services", "exposed", "commonCauses", "concentration", "customerMinutes", "outageMinutes", "quarantines", "unnecessaryQuarantines", "unnecessaryRebuilds", "backlog", "peakBacklog", "amplification", "recoveryMinutes", "unresolved", "verified", "utilization", "queueMinutes", "queued", "failed", "patchesPending", "patchMinutes", "ordinary", "developerHours", "infrastructureDollars", "totalDollars", "recall", "cacheHits"],
     "assets": ["shared-investigation.js"]
   },
@@ -937,6 +1514,16 @@
     "question": "Can you explain how an incident spread before deciding what to contain?",
     "interpretation": "Matched synthetic histories. Compare passive entity and causal recall separately from downstream customer-minutes under intervention. Times exclude censored investigations. Explore to investigate without the answer key.",
     "odd": "blind-investigator.md",
+    "fidelityProfile": {
+      "executionPath": "blind-investigator.js runs the synthetic investigation desk and downstream intervention twin.",
+      "granularity": "Entity and causal-link reconstruction metrics plus simulated customer-minutes under the intervention replay.",
+      "time": "Fourteen study steps; investigation duration and censored cases follow the blind-investigator protocol.",
+      "workload": "Twelve matched seeds replay immutable synthetic incident histories with complete, partial, delayed and restricted evidence.",
+      "resources": "Investigation hours and telemetry/query dollars are simulated. Host compute cost is unknown.",
+      "interventions": "Evidence completeness, retention, ingestion delay, access restrictions and adaptive containment are varied in registered arms.",
+      "limitations": "Scorer truth is synthetic and not a real incident record. Real-world reconstruction accuracy, applicability and validated operating ranges are unknown.",
+      "basis": "spec/empirical/blind-investigator.md"
+    },
     "metrics": ["entityPrecision", "entityRecall", "edgePrecision", "edgeRecall", "attribution", "blastError", "brier", "firstHypothesis", "containmentMinutes", "falseAttribution", "unnecessary", "uncertainty", "passiveMinutes", "customerMinutes", "contained", "repaired", "blocked", "telemetryDollars", "queryDollars", "hours", "totalCost", "receipts", "closedRecall", "unresolved"],
     "assets": ["blind-desk.js"]
   },
@@ -946,6 +1533,16 @@
     "question": "Does a Friday release cutoff reduce customer exposure, or delay repairs while the team is away?",
     "interpretation": "Synthetic enterprises. Exposure is in customer-minutes, delays are sums over observed cases. Check unrecovered cases, defensive minutes and displaced ordinary deployments alongside exposure. Explore to compare the same case across calendars.",
     "odd": "friday-release.md",
+    "fidelityProfile": {
+      "executionPath": "friday-release.js combines the synthetic release calendar and Monday-morning portfolio service model.",
+      "granularity": "Incident stage cohorts, customer exposure, repair and authorization delays, defensive work and displaced deployments.",
+      "time": "Two warm-up, ten measured and two follow-up weeks; the registered recipe spans 2,352 hourly steps and censors unresolved cohorts.",
+      "workload": "Ten paired synthetic enterprise seeds compare release windows, on-call schedules, monitoring and response policies.",
+      "resources": "Customer-minutes and human hours are modeled quantities. Host compute cost and real customer impact are unknown.",
+      "interventions": "Release cutoffs, staffed windows, exemptions, on-call and autonomous response change according to registered arms.",
+      "limitations": "Synthetic calendars and incidents do not calibrate production reliability. Empirical accuracy, applicability and validated operating ranges are unknown.",
+      "basis": "spec/empirical/friday-release.md"
+    },
     "metrics": ["customerMinutes", "unattended", "triggered", "detected", "detectionMinutes", "acknowledged", "acknowledgementMinutes", "contained", "containmentMinutes", "recovered", "recoveryMinutes", "authorizationMinutes", "uncontained", "unrecovered", "falseHolds", "monday", "mondayDrift", "backlogGrowth", "pending", "unreleased", "deferredFixes", "batchSize", "interruptions", "overtime", "fatigue", "recoveryDebt", "ordinaryDeployments", "displacedDeployments", "defensiveMinutes", "humanHours", "deskMinutes", "followExposure", "followPending"],
     "assets": ["friday-release-model.js", "monday-morning-model.js"]
   },
@@ -955,6 +1552,16 @@
     "question": "Did Friday's cutoff resolve the risk or move it past the observation window?",
     "interpretation": "Synthetic customer-minutes from week 2. Fixed and cohort exposure close intake at week 12. Check cohort pending before interpreting lifetime totals. Other metrics continue arrivals for 26 weeks.",
     "odd": "friday-followup.md",
+    "fidelityProfile": {
+      "executionPath": "friday-followup.js extends the synthetic Friday portfolio with a separate hourly aftermath model.",
+      "granularity": "Fixed and incident-cohort exposure, unresolved obligations, deferred repairs, debt and delivery after initial cutoff.",
+      "time": "The recipe has 26 steps: two warm-up weeks, a week-12 comparison, drained cohort analysis and a separate 26-week recurring-duty stream.",
+      "workload": "Twelve synthetic seeds compare the same arrivals at week 12 and after drain across release and response variants.",
+      "resources": "Exposure and cost are simulated. Host compute cost and real customer harm are unknown.",
+      "interventions": "Release cutoff, emergency repair, continuous monitoring, staffing, authority and fatigue alternatives are registered.",
+      "limitations": "This synthetic extension is not the original enterprise or empirical follow-up. Applicability, predictive accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/friday-followup.md"
+    },
     "metrics": ["fixedExposure", "cohortExposure", "cohortPending", "cohortWeek", "exposure", "observed", "outstanding", "unresolved", "unreleased", "dormant", "deferred", "debt", "fatigue", "delivered", "cost", "severe", "saturated"],
     "assets": ["friday-followup-model.js"]
   },
@@ -964,6 +1571,16 @@
     "question": "When does sharing staff help a migration, and what gets left behind?",
     "interpretation": "Each seed represents one organization. Compare finished work with realized value. Lost slots are part of human time spent; waiting and blocking are item-slots, not labor.",
     "odd": "coordination-tax.md",
+    "fidelityProfile": {
+      "executionPath": "coordination-tax.js builds one matched synthetic organization and advances the shared portfolio scheduler.",
+      "granularity": "Individual people, work items, reviews and shared runners across four repositories; waiting and blocking are item-slots, not labor.",
+      "time": "One step is one scheduler slot. The registered panel stops after 24 slots without warm-up or queue drain.",
+      "workload": "Each seed creates four teams and twelve people, three migration waves, routine work and a platform incident; workload is fixed before treatments.",
+      "interventions": "Staff sharing, reviewer routing, runner reservation and other bundled policies; automation changes labor, cost and failure together.",
+      "limitations": "Parameters are pedagogical rather than repository-calibrated. Independently validated workplace operating range and applicability are unknown; graph holdouts test synthetic dependency shapes only.",
+      "resources": "Human hours, runner capacity and credits are modeled; host compute and measured labor cost are unknown.",
+      "basis": "spec/empirical/coordination-tax.md"
+    },
     "metrics": ["completed", "unfinished", "value", "delivered", "switches", "lost", "spent", "credits", "wait", "runnerSlots", "blocked", "reviewWait", "outage", "restored"],
     "assets": ["coordination-tax-model.js"]
   },
@@ -974,6 +1591,16 @@
     "question": "Who keeps delivering tested contributions when the workload grows and player attention is scarce?",
     "interpretation": "Completed requires the merge, label and any required reply. Qualified also requires a passing test on the merged revision. Workflow completed includes dispatched intake; automated requires hands-off delivery. A verified fix clears the technical penalty; recovery also needs complete intake and a tested merge. Resident seconds cover review and human repair.",
     "odd": "organizational-leverage.md",
+    "fidelityProfile": {
+      "executionPath": "The organizational-leverage study advances synthetic organization towns with seeded player policies and a day-six reply workload.",
+      "granularity": "Contributions, tested merges, remaining intake, human operations, resident time, automation, maintenance and recovery by seed.",
+      "time": "The registered large condition runs 14 days with no warm-up or grace period; work pending at the cutoff is not counted as completed.",
+      "workload": "The protocol compares 13 policies on seeds 101–108; conditions and policy arms share model mechanics but may change workload.",
+      "resources": "Operations, credits and resident seconds are simulated quantities. Host compute cost and measured human effort are unknown.",
+      "interventions": "Manual, delegation, automation, player expertise and workload policies vary according to registered arms.",
+      "limitations": "Synthetic seeded towns do not establish workplace outcomes. Human applicability, independently validated ranges, empirical accuracy and host-compute costs are unknown.",
+      "basis": "spec/empirical/organizational-leverage.md"
+    },
     "metrics": ["completed","qualified","remaining","manual","delegated","workflowCompleted","automated","interventions","setup","maintenance","corrections","autonomousDays","obligations","spent","residentSeconds","failures","unresolved","verifiedRepairs","incompleteIntake","recovered","runFailures"],
     "assets": ["organization-town.js","balance-town.js"]
   },
@@ -984,6 +1611,16 @@
     "question":"Can a team accept new responsibilities without accumulating unfinished work?",
     "interpretation":"Matched synthetic players, not enjoyment. Compare extra arrivals and tested delivery with remaining work and spend. Fit and novelty are undefined (−1) without offers, leverage without operations. Recovery days include unfinished spells. See the ODD for paired contrasts.",
     "odd":"adaptive-director.md",
+    "fidelityProfile": {
+      "executionPath": "The adaptive-director study runs synthetic player and director policies in native RepoTown towns.",
+      "granularity": "Daily arrivals, tested delivery, remaining work, spend, player operations and director decisions by seed.",
+      "time": "Fourteen 600-tick days with no warm-up; the registered comparison observes the town at the stated cutoff.",
+      "workload": "Eight environment seeds pair fixed workload and player profile within each comparison; the protocol notes profile/seed confounding for subgroup claims.",
+      "resources": "Spend and operations are model outputs. Host compute costs and real team capacity are unknown.",
+      "interventions": "Fixed versus adaptive director policy and registered player profiles; the comparison is synthetic and preserves each policy's ordinary engine rules.",
+      "limitations": "Matched synthetic outcomes are not evidence of human enjoyment or organizational performance. External applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/adaptive-director.md"
+    },
     "metrics":["arrived","qualified","remaining","spent","operations","offers","applied","won","competence","fit","progression","learning","stability","recoveryDays","oscillation","frequency","novelty","diversity","leverage","sustainable","irrecoverable"],
     "assets":["director-town.js","organization-town.js","balance-town.js","organizational-leverage.json","director-worker.js"]
   },
@@ -994,6 +1631,16 @@
     "question":"When do synthetic players learn to delegate, automate and recover under fixed or adaptive workloads?",
     "interpretation":"Compare each profile across the same environments. Learning is simulated gain, not human enjoyment. Lower calibration error is better. Missing evidence, completed work or offers makes calibration error, dependence or suitability undefined (−1).",
     "odd":"adaptive-players.md",
+    "fidelityProfile": {
+      "executionPath": "adaptive-players composes the population draw, synthetic player profiles, adaptive director and native balance-town model.",
+      "granularity": "Player and environment outcomes: delivery, workload, learning, calibration, trust, delegation, recovery and sustainability.",
+      "time": "The protocol compares fixed or adaptive workloads without warm-up or drain; its declared game-day cutoff defines observed outcomes.",
+      "workload": "One stratified player-population draw is crossed with environment seeds 101–104 and workload/director factors; profiles are compared within matched environments.",
+      "resources": "Simulated operations, spend and player effort are not host compute or observed human time.",
+      "interventions": "Player learning/profile and fixed versus adaptive workload policies vary as declared in the ODD.",
+      "limitations": "Synthetic player behavior does not establish human learning transfer or enjoyment. Empirical accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/adaptive-players.md"
+    },
     "metrics":["arrived","qualified","remaining","spent","operations","automated","learning","calibrationError","observed","switches","trust","adopted","recoveries","dependence","offers","suitability","sustainable"],
     "assets":["population.js","population-town.js","player-profiles.json","director-town.js","organization-town.js","balance-town.js","organizational-leverage.json","director-worker.js"]
   },
@@ -1002,6 +1649,16 @@
     "title": "Who knows the code?",
     "question": "When a maintainer leaves, can the community keep shipping?",
     "odd": "community-resilience.md",
+    "fidelityProfile": {
+      "executionPath": "community-resilience.js runs native synthetic repository towns with maintainer departure and community response policies.",
+      "granularity": "Repository contributions, merges, defects, active maintainers, coverage, knowledge redundancy, retention and response time.",
+      "time": "The core comparison observes the registered departure scenario over its stated day-28 horizon; separate extension and reserved seeds are distinct protocols.",
+      "workload": "Eight primary synthetic seeds compare community policies after maintainer loss; extension scenarios and held-out seeds must not be pooled as independent confirmation.",
+      "resources": "Investment is simulated person-seconds. Human labor calibration and host compute cost are unknown.",
+      "interventions": "Departure, mentoring, documentation, knowledge retention and outside-contributor policy vary in the registered ODD arms.",
+      "limitations": "The synthetic repository population and seeded tasks are not measured communities. External applicability, predictive accuracy and independently validated ranges are unknown.",
+      "basis": "spec/empirical/community-resilience.md"
+    },
     "interpretation": "Synthetic trials. Coverage, redundancy, documentation, retention and trust are fractions; -1 means unavailable. Investment is person-seconds. A merge is not proof of correctness.",
     "metrics": ["merges", "early", "open", "defective", "active", "coverage", "redundancy", "invested", "trust", "retention", "documentation", "truckFactor", "outsideMerges", "abandoned", "unanswered", "responseHours"],
     "assets": ["resilience-town.js"]
@@ -1011,6 +1668,16 @@
     "title": "The Cost of Change",
     "question": "When does hiding the representation of user identity repay the cost of changing it?",
     "odd": "cost-of-change.md",
+    "fidelityProfile": {
+      "executionPath": "cost-of-change.js simulates matched identity-representation migrations in synthetic native repository towns.",
+      "granularity": "Monthly requests and merged changes, implementation and maintenance effort, verification, defects, propagation and outstanding work.",
+      "time": "The registered migration horizon is 24 months with no warm-up; compare first and later merges at equal delivery.",
+      "workload": "Eight matched seeds compare three identity implementations under identical initial functionality, residents, workload, assignments, calendar and CI capacity.",
+      "resources": "Costs and labor are modeled minutes; token-cost fields are model-specific. Host compute cost and observed engineering time are unknown.",
+      "interventions": "Identity representation and migration strategy vary; request schedules, topology and initial town are paired by seed.",
+      "limitations": "Synthetic workload and effort assumptions do not establish real software migration payback. Independent applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/cost-of-change.md"
+    },
     "interpretation": "Synthetic matched requests. Compare first and subsequent merged work in minutes at equal delivery; lower costs with open work or escaped faults are not savings. Propagation cost is structural reach, not effort.",
     "metrics": ["delivered", "open", "merges", "firstCost", "firstRequired", "firstAdapted", "firstVerification", "subsequentCost", "cost", "maintenance", "comprehension", "coordination", "verification", "reviews", "reviewMinutes", "principal", "interest", "remediation", "missed", "escaped", "failed", "requests", "amplification", "propagationCost", "added", "removed", "generated", "tokenCost"],
     "assets": ["change-town.js"]
@@ -1020,6 +1687,16 @@
     "title": "The Endless Pull Request",
     "question": "When does gathering more evidence before changing user IDs repay the cost of discussion?",
     "odd": "endless-pull-request.md",
+    "fidelityProfile": {
+      "executionPath": "endless-pull-request.js replays the synthetic identity-change deliberation and implementation protocol.",
+      "granularity": "Messages, independent evidence, beliefs, decisions, delivery, review effort, escaped faults and cumulative implementation cost.",
+      "time": "The ODD has no warm-up; its registered horizon bounds unresolved decision and first-delivery times, and open work remains visible at cutoff.",
+      "workload": "Matched synthetic towns compare deliberation policies on common seeds and topology; the archived source defines distinct search, holdout and governance panels.",
+      "resources": "Discussion and engineering effort are modeled person-time; token cost is not host execution cost or measured human time.",
+      "interventions": "Evidence gathering, RFC/deadline rules, independent review, dissent and implementation strategy vary by registered arm.",
+      "limitations": "Synthetic belief and deliberation behavior is not validated human decision-making. Empirical accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/endless-pull-request.md"
+    },
     "interpretation": "Matched synthetic towns. Effort is discussion person-seconds. Total cost adds this effort in minutes to merged work. Decision and first delivery times are capped at the observation window when unresolved. Check open demand and failures before interpreting savings.",
     "metrics": ["delivered", "open", "merges", "unresolved", "decisionMinutes", "leadMinutes", "effort", "messages", "independent", "redundant", "experiments", "dissent", "similarity", "beliefError", "interpretationAccuracy", "direct", "adapter", "encapsulate", "firstCost", "subsequentCost", "cost", "totalCost", "maintenance", "remediation", "principal", "escaped", "failed", "requests", "reviewMinutes", "verification", "tokenCost"],
     "assets": ["endless-town.js", "change-town.js"]
@@ -1029,6 +1706,16 @@
     "title": "The Price of Success",
     "question": "What happens to users and unfinished work when adoption grows faster than the team?",
     "odd": "price-of-success.md",
+    "fidelityProfile": {
+      "executionPath": "price-of-success.js runs a native town with the adoption model; only the Clear and storm arms enable the production host.",
+      "granularity": "One synthetic repository, three residents and user cohorts; users are not GitHub accounts and cohort flows are not individual user histories.",
+      "time": "One step observes a simulated board day; the registered panel runs 28 days without draining queues. Production arms sample service at quarter-hour intervals.",
+      "workload": "Eight paired seeds use synthetic roadmap work and a finite 10,000-user market; user reports and outside arrivals are distinct.",
+      "interventions": "Adoption pressure, prioritization, release cadence, documentation and other scenario policies, including separately configured production storms.",
+      "limitations": "Numerical inputs are pedagogical, not calibrated user behavior. Independently validated workplace operating range and applicability to real populations are unknown.",
+      "resources": "User cohorts, developer time and modeled cost are scenario quantities; host compute cost and real user-impact valuation are unknown.",
+      "basis": "spec/empirical/price-of-success.md"
+    },
     "interpretation": "Synthetic users, not GitHub accounts. Compare active users with cumulative acquisition and churn. Open counts issues and pull requests, debt is in minutes, investment in person-seconds. Only Clear and the storms run the production service.",
     "metrics": ["active", "acquired", "activated", "churned", "silentChurn", "reactivated", "retention", "satisfaction", "saturation", "dau", "wau", "mau", "stars", "reports", "duplicates", "contributions", "incomingIssues", "incomingPulls", "open", "merges", "releases", "deliveredValue", "realizedValue", "debt", "pressure", "unmet", "workload", "failures", "incidents", "reviewHours", "invested", "spent", "calls", "tokenCost", "cost"],
     "assets": ["success-town.js"]
@@ -1039,6 +1726,16 @@
     "question": "Do more assessments improve delivery after a maintainer leaves?",
     "interpretation": "Synthetic linear choices, not Copilot. Cost is illustrative USD; Recorded excludes creating the source trace. Completed counts delivered issues. Coverage and redundancy are fractions. Changes compare claims to unassisted rankings on the same board.",
     "odd": "npc-cognition.md",
+    "fidelityProfile": {
+      "executionPath": "npc-cognition.js combines synthetic cognition assessments with the native resilience-town repository model.",
+      "granularity": "Issue delivery, handoffs, escaped defects, review, maintainers' knowledge coverage and changes in ranked claims.",
+      "time": "The registered comparison observes six 24-hour intervals at 80 fixed steps per day with no warm-up.",
+      "workload": "Eight matched seeds add four issues each weekday and remove one maintainer; policy arms compare assessment choices on the same synthetic boards.",
+      "resources": "Token and cost values are illustrative model outputs, not current prices or host compute costs.",
+      "interventions": "Assessment frequency and evidence access vary by registered cognition policy after departure.",
+      "limitations": "Synthetic linear choices are not Copilot behavior or human cognition. Independent accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/npc-cognition.md"
+    },
     "metrics": ["merges", "completed", "tasks", "handoffs", "escaped", "reviews", "collisions", "coverage", "redundancy", "postDeparture", "changes", "flips", "fallbacks", "questions", "tokens", "cost"],
     "assets": ["cognition-town.js", "resilience-town.js"]
   },
@@ -1048,6 +1745,16 @@
     "question": "Can automated dependency updates reduce exposure without increasing downstream incidents or maintenance work?",
     "interpretation": "Synthetic package network. A published update is not a deployment. Compare exposure and recovery minutes, CI failures, incidents, remaining work and costs. One seed is one whole ecosystem.",
     "odd": "fragile-ecosystem.md",
+    "fidelityProfile": {
+      "executionPath": "fragile-ecosystem.js advances the fragile-town scenario using the ecosystem network, resolver and simulation.",
+      "granularity": "A seeded network of synthetic producers and consumers with package versions, repositories, deployments and maintenance budgets; one seed is an ecosystem.",
+      "time": "Each step observes one 1,440-minute day; the registered horizon is 14 days without queue drain.",
+      "workload": "The default panel starts 100 repositories in a seeded preferential network with scheduled synthetic release and advisory events.",
+      "interventions": "Manual and automated updates, pinning, tests, feedback and capacity policies; publication does not guarantee deployment or repair.",
+      "limitations": "Graph, event and capacity assumptions are not calibrated to a package registry. Independently validated operating range and applicability to real ecosystems are unknown.",
+      "resources": "Recovery, CI minutes and costs are simulated; host compute and measured package-maintenance effort are unknown.",
+      "basis": "spec/empirical/fragile-ecosystem.md"
+    },
     "metrics": ["exposureMinutes", "incidents", "affected", "recovered", "recoveryMinutes", "usersAtRisk", "lag", "unsupported", "fragmentation", "opened", "merged", "failed", "backlog", "peakOpen", "blocked", "releases", "consumers", "deployments", "issues", "contributions", "developerMinutes", "ciMinutes", "cost", "lagMinutes", "missedFixes", "migrations", "maxCascade", "automation", "exposed", "potential", "maintenancePerConsumer", "successRate", "timeToUpgrade", "replacementCost", "downstreamUsers"],
     "assets": ["fragile-town.js"]
   },
@@ -1057,6 +1764,16 @@
     "question": "When does shared reporting protect more people than individual training, and when does the investigation queue saturate?",
     "interpretation": "Synthetic only. Delays average campaigns reaching each milestone; compare counts too. Precision excludes runs without reports. False suspicion counts distinct reported cases in a benign twin. Explore to trace witnesses, warnings and customer exposure.",
     "odd": "phishing-epidemic.md",
+    "fidelityProfile": {
+      "executionPath": "phishing-epidemic.js runs the synthetic incident investigation model with paired benign and malicious scenario twins.",
+      "granularity": "Campaign and report events, evidence sufficiency, recognition, containment, queue load, customer exposure and clean-twin false suspicion.",
+      "time": "The registered base panel has a 14-day horizon without warm-up; event deadlines and unresolved cases are retained at cutoff.",
+      "workload": "The protocol freezes 16 arms across eight ordered seeds; the separate overload panel changes the capacity question and must not be pooled.",
+      "resources": "Investigator and employee minutes and exposure are simulated. Host compute and measured operational staffing costs are unknown.",
+      "interventions": "Training, shared reporting, witness/evidence flow, investigation capacity and response policy vary in the registered arms.",
+      "limitations": "Synthetic campaigns and benign twins do not calibrate phishing prevalence or incident effectiveness. Empirical accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/phishing-epidemic.md"
+    },
     "metrics": ["customerMinutes", "affected", "campaigns", "reported", "sufficient", "recognized", "contained", "firstReportMinutes", "sufficientMinutes", "recognitionMinutes", "containmentMinutes", "reports", "duplicates", "precision", "pending", "unresolved", "utilization", "investigatorMinutes", "employeeMinutes", "warnings", "trust", "falseSuspicion", "falseWarnings", "falseHolds", "cleanMinutes", "cleanTrust", "recoveries"],
     "assets": ["epidemic-investigation.js"]
   },
@@ -1065,6 +1782,16 @@
     "title": "Predictive runner provisioning",
     "question": "When is it worth warming runners before Monday’s scheduled workflows?",
     "odd": "runner-provisioning.md",
+    "fidelityProfile": {
+      "executionPath": "runner-provisioning uses the shared runner commons, synthetic workload generator and surge exercise.",
+      "granularity": "Runner startup, queue wait, workload shortfall, idle capacity, utilization, cost and downstream review/integration queues.",
+      "time": "The source includes a one-hour shift and distinct warm-reserve and multi-regime panels; each panel's horizon is specified in its ODD.",
+      "workload": "Synthetic scheduled workflows, Monday demand and burst regimes are replayed on matched workload seeds.",
+      "resources": "Runner-seconds, startup delay and scenario cost are modeled; current provider prices and host compute costs are unknown.",
+      "interventions": "Reactive versus forecast-based warming, reserve size and compatible pool capacity vary in registered provisioning policies.",
+      "limitations": "Synthetic demand and startup/failure draws are not calibrated provider traces. Accuracy, external applicability and validated provisioning ranges are unknown.",
+      "basis": "spec/empirical/runner-provisioning.md"
+    },
     "metrics": ["p95", "violations", "startup", "shortfall", "idle", "utilization", "infrastructure", "execution", "cost", "coverage", "error", "jain", "value", "reviewQueue", "integrationQueue"],
     "assets": ["runner-commons.js", "provisioning-workload.js", "surge-exercise.js"]
   },
@@ -1074,6 +1801,16 @@
     "question": "As more teams adopt agent workflows, which runner groups and budgets help Payments meet deadlines without leaving another organization behind?",
     "interpretation": "Paired synthetic enterprise. Billing counts GitHub-hosted minutes at scenario prices, never current list prices. Infrastructure is internal showback of self-hosted runner-minutes. Reservations, organization fair share, hardware caps and chargeback are hypothetical policies, not GitHub features. Worst and growth ratios are delivered over offered value per organization.",
     "odd": "enterprise-capacity.md",
+    "fidelityProfile": {
+      "executionPath": "enterprise-capacity combines enterprise workload generation, shared runner commons and enterprise scenario policies.",
+      "granularity": "Organization-level accepted value, spend, runner infrastructure, queue latency, budget exhaustion and fairness across teams.",
+      "time": "The study's registered regimes define separate enterprise horizons and cutoffs; the recipe comparison is not one universal duration.",
+      "workload": "Paired synthetic enterprise trials compare 12 policies across seven regimes; separate six-seed results and catalog seeds are distinct evidence panels.",
+      "resources": "Scenario prices, credits and internal runner showback are model quantities, not current GitHub prices or host compute cost.",
+      "interventions": "Runner groups, budget limits, reservations, fair-share and chargeback policies are hypothetical scenario choices.",
+      "limitations": "Synthetic enterprise demand does not establish production capacity or service guarantees. Independent accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/enterprise-capacity.md"
+    },
     "metrics": ["value", "costPerAccepted", "cost", "billed", "infrastructure", "utilization", "p95", "criticalMisses", "worst", "growthRatio", "jain", "interference", "budgetExhausted", "gpuWait", "reviewQueue", "rework"],
     "assets": ["enterprise-workload.js", "runner-commons.js", "enterprise-exercise.js"]
   },
@@ -1087,6 +1824,9 @@
       "granularity": "Individual workflows and jobs share configured runner capacity. The registered synthetic arms compare two and four Linux runners across eight repositories; variants may change these settings.",
       "time": "Synthetic trials observe four 30-minute steps without draining. Imported replay uses one worker step, observes at the workload's horizonSeconds, then drains selected arrivals for completion metrics.",
       "workload": "The default workload uses seeded synthetic arrivals. An imported workload supplies fixed-duration attempts and dependencies; runner service excludes source queue, pickup and embedded inference time.",
+      "resources": "Runner service and modeled credits are distinct; host compute cost, imported queue time and missing external usage remain unknown.",
+      "interventions": "Synthetic runner capacity or fixed imported attempts/dependencies vary by workload mode; offline replay does not generate endogenous workflows.",
+      "limitations": "Synthetic and imported workload paths answer different questions; replayed fixed attempts do not establish adoption or production scheduling accuracy. Applicability and validated ranges are unknown.",
       "basis": "spec/empirical/actions.md"
     },
     "metrics": ["backlog", "p95", "success", "cancellations", "wasted", "cost", "inference", "utilization", "violations", "workflowElapsed", "agentStartDelay", "runnerSeconds", "knownCredits", "missingCreditAttempts"],
@@ -1107,6 +1847,16 @@
     "question": "Can organizational changes reduce customer exposure more than requiring release evidence, without excluding legitimate contributors?",
     "interpretation": "Matched synthetic incident and clean twins. Attributed counts correctly identified impersonations. False suspicion, exclusion and clean costs come from the clean twin. Minutes include committed work; compare delivery and backlog. No calibrated incident rates.",
     "odd": "trusted-maintainer.md",
+    "fidelityProfile": {
+      "executionPath": "trusted-maintainer.js executes paired synthetic incident and clean-traffic twins in the repository ecosystem model.",
+      "granularity": "Incident exposure, attribution, verification, maintainer effort, releases and parallel clean-twin exclusion and delivery outcomes.",
+      "time": "The protocol starts with empty queues and one owner, has no warm-up and observes a 14-day incident window.",
+      "workload": "Eight ordered seeds compare 13 arms; each incident trial has a matched clean twin, and the twins must be interpreted together.",
+      "resources": "Modeled minutes and contributor outcomes are scenario quantities. Real incident rates, human labor and host compute costs are unknown.",
+      "interventions": "Organizational changes, maintainer evidence and release gates vary; some registered policies retain the evidence gate rather than replace it.",
+      "limitations": "The incident generator is synthetic and explicitly uncalibrated. Applicability, empirical accuracy and validated operating ranges are unknown.",
+      "basis": "spec/empirical/trusted-maintainer.md"
+    },
     "metrics": ["customerMinutes", "exposureMinutes", "verificationRate", "attributed", "attributionAccuracy", "falseSuspicion", "excluded", "retained", "maintainerMinutes", "merged", "backlog", "cleanMinutes", "cleanMerged", "cleanRetained", "cleanBacklog", "cleanHeld", "requests", "opportunities", "verified", "independent", "reported", "abstained", "concentration", "fatigue", "residual", "recovered", "releases", "developerMinutes"],
     "assets": []
   },
@@ -1115,6 +1865,16 @@
     "title": "Developer playbooks",
     "question": "How do review rewards, staffing and agent access change delivery and waiting?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "A historical synthetic playbook trial is resolved through the legacy archive adapter and the original playbook simulation.",
+      "granularity": "Whole-town merged, open and unsubmitted work, escaped defects, review activity, incentives and capped developer hours.",
+      "time": "One Studies worker step executes a complete trial; playbook calendars normally run Monday 09:00 to Saturday 09:00 with no post-cutoff work counted.",
+      "workload": "The catalog links the paired-policy record without its retired noFlowBonus arm; a trial is a synthetic town, not an individual PR.",
+      "resources": "Paid amounts and capped hours are simulated. Host compute and measured developer time are unknown.",
+      "interventions": "Review rewards, staffing and agent access vary in the historical policy comparison.",
+      "limitations": "Historical synthetic policy evidence is not calibrated to real teams; current-engine reruns can differ from archived records. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "review-simulation.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1126,6 +1886,16 @@
     "title": "One setting at a time",
     "question": "Which incentives, working habits and coordination settings change delivery relative to their own control?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs separate historical synthetic playbook setting comparisons using their original trial functions.",
+      "granularity": "Within-setting control contrasts of merges, backlog, unsubmitted work, escapes, spending, capped hours, reviews and collisions.",
+      "time": "Each worker step executes a complete trial; calendar horizon and cutoff are setting-specific and are not pooled across records.",
+      "workload": "Aging, briefing, conflicts, flakes, meetings, priority, retention, setup and sharing each use their own reference and seed panel.",
+      "resources": "Spending and hours are model outputs. Host compute cost and measured labor are unknown.",
+      "interventions": "One declared playbook setting changes relative to its own matched control in each historical comparison.",
+      "limitations": "Separate settings and historical engine revisions are not a common randomized panel. External applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "experiments",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1137,6 +1907,16 @@
     "title": "Review reward candidates",
     "question": "How do the original training candidates trade delivery against spending and waiting?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The archived training-candidate recipe runs synthetic playbook trials through the legacy Studies adapter.",
+      "granularity": "Candidate policy delivery, waiting work, escaped defects, review, spending and capped developer hours.",
+      "time": "Each worker step executes one complete town trial; the source candidate panel's own calendar and cutoff apply.",
+      "workload": "Original candidate policies are compared within their training workload and seeds; these observations are selection data, not holdout validation.",
+      "resources": "Spending and capped hours are synthetic model measures; host compute and observed labor costs are unknown.",
+      "interventions": "Review-reward and playbook candidates vary under the training protocol.",
+      "limitations": "Candidate selection results are not independent confirmation and are historical synthetic evidence. Applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "npc-tuning.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1148,6 +1928,16 @@
     "title": "Review reward holdouts",
     "question": "Do the frozen finalists behave differently with manual coding, delayed reviewers or slow CI?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The archived finalist holdout recipe runs frozen synthetic playbook policies through the legacy Studies adapter.",
+      "granularity": "Merged and open work, escapes, reviews, spending and capped hours under each holdout workload.",
+      "time": "Each worker step executes one complete trial; the selected holdout's calendar and cutoff remain distinct.",
+      "workload": "Frozen finalists are evaluated with manual coding, delayed reviewers or slow CI; compare within each holdout, not against training as if independent.",
+      "resources": "Hours and spending are synthetic measures, not measured labor or host compute costs.",
+      "interventions": "Holdout workload conditions change while finalist policy settings stay frozen.",
+      "limitations": "Synthetic holdouts do not validate real-world transfer, and historical engine versions may differ from current reruns. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "npc-tuning.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1159,6 +1949,16 @@
     "title": "Review policy follow-ups",
     "question": "What changes when priority, payroll and coverage increase in sequence?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "Historical follow-up trials use the legacy archive adapter and synthetic playbook workloads.",
+      "granularity": "Merged, open and unsubmitted work plus change collisions in each follow-up policy scenario.",
+      "time": "One worker step executes each complete trial; the three archived scenario records retain their own horizon and cutoff.",
+      "workload": "Three follow-up records compare standard, delayed/slow and burst workloads.",
+      "resources": "Workload and outcomes are synthetic; host compute and human labor costs are not measured.",
+      "interventions": "Priority, payroll and coverage are changed in sequence within the registered follow-up scenarios.",
+      "limitations": "Historical synthetic follow-ups are not calibrated and should not be pooled as a single treatment panel. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "experiments",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1170,6 +1970,16 @@
     "title": "Optional delegation",
     "question": "How does optional agent delegation compare with developer-only coding under ten workloads?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter replays synthetic playbook trials for the optional-delegation policy.",
+      "granularity": "Developer and mixed-policy submissions, merges, backlog, escaped defects, spending, review and capped hours.",
+      "time": "Each worker step executes a complete trial; compare within each registered workload and its own simulated horizon.",
+      "workload": "Developer-only and optional-delegation policies are paired across ten synthetic workloads.",
+      "resources": "Agent and developer hours and spending are model quantities, not observed labor or host compute costs.",
+      "interventions": "Optional access to delegated agent coding is compared with developer-only coding.",
+      "limitations": "The ten synthetic workloads do not establish productivity effects in real teams. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "experiments",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1181,6 +1991,16 @@
     "title": "Earlier review bonuses",
     "question": "Does paying the bonus earlier change the effect of delegation under two required reviews?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The archived bonus-timing comparison runs the synthetic playbook worker through the legacy adapter.",
+      "granularity": "Delegation, review counts, merges, open work, escaped defects, spending and capped hours.",
+      "time": "Each worker step executes a complete trial; horizon and cutoff follow the matched two-review workload.",
+      "workload": "The policy comparison pairs delegation conditions under the same two-required-review setup.",
+      "resources": "Bonus, capped hours and spending are simulated units; no measured payroll or execution cost is available.",
+      "interventions": "The timing of the review bonus changes while the delegation policy and two-required-review workload are fixed.",
+      "limitations": "A synthetic historical comparison does not estimate real compensation effects. Applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "experiments",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1192,6 +2012,16 @@
     "title": "Waypoint placement",
     "question": "How does waiting for Waypoint to place issues affect first-day submissions and delivery?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter executes the historical Waypoint placement trial in the synthetic playbook model.",
+      "granularity": "First-day submissions, total merges, backlog, escaped defects, reviews and capped hours.",
+      "time": "Each worker step executes one complete trial; the original playbook calendar and cutoff determine first-day and total outcomes.",
+      "workload": "Matched synthetic trials compare preplaced issues with backlog placement.",
+      "resources": "Developer hours and spending are model quantities; host compute and measured human effort are unknown.",
+      "interventions": "Issue placement timing is the registered contrast; it does not imply Waypoint is a real external service.",
+      "limitations": "Synthetic issue placement does not establish real planning or delivery effects. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "experiments",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1203,6 +2033,16 @@
     "title": "Change bursts",
     "question": "How do burst strength, distributed regions and stronger tests affect scheduled and live merges?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The historical change-bursts worker uses the synthetic playbook/change-risk trial through the legacy archive adapter.",
+      "granularity": "Change risk, scheduled and live merge outcomes, managed or defective merges, escapes and remaining work.",
+      "time": "Each worker step executes one complete town trial; burst protocols add a warm-up week and use their registered cutoff.",
+      "workload": "Seeded synthetic burst, distributed-region and test-strength variants are compared within their protocol-defined panels.",
+      "resources": "Change and review outcomes are simulated; host compute and observed engineering cost are unknown.",
+      "interventions": "Burst strength, regional distribution and test policy vary across registered scheduled and live conditions.",
+      "limitations": "Synthetic change arrival and risk assumptions are not production incident data. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "change-risk.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1214,6 +2054,16 @@
     "title": "Quality and test coverage",
     "question": "What survives testing and human review under different quality and debt policies?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The historical quality-path recipe runs the synthetic review-simulation trial through the legacy archive adapter.",
+      "granularity": "Merged changes, initial and surviving defects, test results, escaped issues, pending work, retries and debt.",
+      "time": "One worker step runs a complete trial; the historical recipe's own calendar and observation cutoff apply.",
+      "workload": "Registered quality and debt policies share synthetic task conditions; report the tested workload rather than treating arms as universal.",
+      "resources": "Debt principal and work measures are model units. Host compute and measured labor cost are unknown.",
+      "interventions": "Testing, human review, quality policy and technical-debt settings vary among registered arms.",
+      "limitations": "Synthetic quality and defect generation do not validate real defect detection. Applicability, empirical accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "review-simulation.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1225,6 +2075,16 @@
     "title": "Developer flow",
     "question": "How do interruptions, ownership and review batching change focus and delivery?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs the synthetic developer-flow trial using the flow-study simulation.",
+      "granularity": "Merges, clean outcomes, escapes, submissions, capped hours, focus/flow, interruptions and recovery time.",
+      "time": "The source protocol has a 23-policy panel and separate 12-day rotation/random-responder variants; calendar and cutoff are panel-specific.",
+      "workload": "The catalog links the 23-policy study and five Clover variants; paired Clover contrasts share 16 seeds only.",
+      "resources": "Hours and flow metrics are synthetic; no measured human attention or host compute costs are available.",
+      "interventions": "Interruptions, ownership, reviewer rotation and batching policies vary by the registered flow arms.",
+      "limitations": "Synthetic attention and flow are not human-subject measurements. Applicability, predictive accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "developer-flow.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1236,6 +2096,16 @@
     "title": "Recovery after failed checks",
     "question": "How does retry policy affect CI work, unresolved failures and clean delivery?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter resolves the recovery-policy recipe and runs the synthetic CI/recovery trial.",
+      "granularity": "CI attempts, retries, execution, unresolved failures, clean merges, escaped defects and remaining work.",
+      "time": "One worker step executes a complete synthetic trial; horizons and stopping rules are those of the cited recovery protocol.",
+      "workload": "Policies are compared within runner and failure-profile strata; matched trial seeds, not retry attempts, are the replication units.",
+      "resources": "CI execution and retries are simulated; host runner cost and production failure rates are unknown.",
+      "interventions": "Retry policy varies under registered CI failure profiles and runner conditions.",
+      "limitations": "Synthetic failure and retry mechanisms are not calibrated CI traces. External applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "empirical/recovery-policy.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1247,6 +2117,16 @@
     "title": "Splitting the work",
     "question": "When does splitting objectives improve delivered value under deadline or compute limits?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs synthetic decomposition trials under deadline or compute-limited task policies.",
+      "granularity": "Delivered objectives and value, child tasks, handoffs, compute use, merges and escaped defects.",
+      "time": "Each worker step executes a complete trial; deadline and compute panels retain separate protocol horizons.",
+      "workload": "Synthetic objectives are compared within the registered deadline or compute condition and its own reference.",
+      "resources": "Compute is a scenario budget and model quantity, not host CPU time or provider spend.",
+      "interventions": "Task splitting and handoff policy vary under fixed deadline or compute constraints.",
+      "limitations": "Synthetic objectives and task decomposition do not establish general productivity effects. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "empirical/decomposition.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1258,6 +2138,16 @@
     "title": "Progressive rollouts",
     "question": "Which release gates reduce affected deployments without losing value across five services?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter replays synthetic rollout policies through the registered rollout-trial model.",
+      "granularity": "Five-service objectives, delivered value, exposed and affected deployments, failures, backlog and modeled cost.",
+      "time": "One worker step executes the full rollout trial; service-specific horizons and deployment cutoffs follow the rollout protocol.",
+      "workload": "Synthetic deployments across five services are compared within matched seeds and service conditions.",
+      "resources": "Cost and service exposure are model units; host compute, real financial loss and production incident rates are unknown.",
+      "interventions": "Progressive release gates and rollout policies vary across registered service scenarios.",
+      "limitations": "Synthetic deployment failures do not calibrate release risk. Accuracy, applicability and validated operating ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "empirical/rollout-policy.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1269,6 +2159,16 @@
     "title": "Repair effort",
     "question": "How do change size, quality, experience, interruptions and agent coverage affect rework?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter invokes the synthetic repair/task-flow trial for each registered configuration.",
+      "granularity": "Merges, clean merges, escaped defects, open work, active minutes and human/agent repair time.",
+      "time": "The 42-arm current panel uses its own task-flow horizon; five-day and 19-day totals are not interchangeable comparisons.",
+      "workload": "The catalog family matches the task-flow panel; the older noRecovery arm and validation panel are not substituted.",
+      "resources": "Human and agent minutes are modeled; host compute and measured repair labor are unknown.",
+      "interventions": "Change size, quality, experience, interruptions and agent coverage vary across the current registered arms.",
+      "limitations": "Synthetic repair trajectories do not estimate real rework rates. Independent applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "repair-study.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1280,6 +2180,16 @@
     "title": "Production reliability",
     "question": "How do debt, quality, weather and response policy affect a week on call?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs the synthetic production-reliability scenarios and their incident/response trial logic.",
+      "granularity": "Deployments, failures, incidents, unresolved events, service freeze, operational and feature hours, and night pages.",
+      "time": "The historical panel includes 34 one-week scenarios and eight longer arms; compare within each registered horizon.",
+      "workload": "Seeded synthetic on-call scenarios vary debt, quality, incident weather and response policy.",
+      "resources": "Operational hours and incident counts are simulated. Host compute, customer loss and measured on-call labor are unknown.",
+      "interventions": "Technical debt, release quality, scenario weather and incident response policies vary across registered arms.",
+      "limitations": "Synthetic incidents and service effects are not calibrated production reliability data. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "production-study.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1291,6 +2201,16 @@
     "title": "Maintenance and delivery",
     "question": "How does debt repayment change delivery and on-call work at each team size?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs production-feedback scenarios using the synthetic production-study model.",
+      "granularity": "Delivered work, debt and maintenance, output, failures, frozen service hours and night pages by team size.",
+      "time": "The cited protocol compares debt repayment over eight weeks; use matched team-size arms and the same cutoff.",
+      "workload": "Synthetic teams of different sizes receive matched task and incident conditions within their scenario.",
+      "resources": "Delivery and operational hours are model quantities, not measured labor or host compute costs.",
+      "interventions": "Debt repayment policy varies by team size; longer scenarios and unmatched total horizons are not interchangeable.",
+      "limitations": "Synthetic production-feedback results do not establish real maintenance payback. Applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "production-study.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1302,6 +2222,16 @@
     "title": "Merge queue capacity",
     "question": "How does queue concurrency compare with direct integration?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs selected synthetic integration contrasts defined by extension-design.js.",
+      "granularity": "Merges, clean outcomes, escapes, open work and review activity under direct integration or queue policies.",
+      "time": "One worker step executes a full trial; each selected extension contrast retains its own integration horizon and cutoff.",
+      "workload": "Selected contrasts from the extension design are not the complete factorial grid.",
+      "resources": "Review and integration outcomes are simulated. Host CPU timing and measured engineering cost are unknown.",
+      "interventions": "Merge-queue concurrency is compared with direct integration under selected matched conditions.",
+      "limitations": "Synthetic queue policies do not establish GitHub merge-queue capacity. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "simulation-extensions.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1313,6 +2243,16 @@
     "title": "Overlapping changes",
     "question": "Does coordination or a different conflict model reduce collisions?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter executes selected synthetic overlap contrasts defined by extension-design.js.",
+      "granularity": "Merges, clean outcomes, escaped changes, remaining work and modeled change collisions.",
+      "time": "One worker step executes one complete trial; comparison cutoff follows the selected extension recipe.",
+      "workload": "The catalog contains selected extension contrasts rather than the full overlap/conflict factorial design.",
+      "resources": "Collisions and work are simulated; host compute and observed coordination time are unknown.",
+      "interventions": "Coordination policy and conflict-resolution model vary in the selected registered contrasts.",
+      "limitations": "Synthetic change overlap does not calibrate real repository conflict rates. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "simulation-extensions.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1324,6 +2264,16 @@
     "title": "Routing agent reviews",
     "question": "How does agent review routing affect human effort with one required reviewer?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs selected synthetic agent-review routing trials from extension-design.js.",
+      "granularity": "Merges, clean results, escapes, open work, bot posts and modeled human/bot review time.",
+      "time": "One worker step executes the full trial; its review response and cutoff rules are those of the selected extension recipe.",
+      "workload": "Selected extension contrasts model agent routing with one required human reviewer; the catalog is not the full routing grid.",
+      "resources": "Review seconds are modeled quantities. Host CPU time, actual bot inference cost and measured human effort are unknown.",
+      "interventions": "Agent review routing changes while the single required human reviewer remains part of the treatment context.",
+      "limitations": "Synthetic review timing and routing do not establish real agent-review effectiveness. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "simulation-extensions.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1335,6 +2285,16 @@
     "title": "Choosing a reviewer",
     "question": "Does assignment by expertise or load change review outcomes?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs selected synthetic reviewer-assignment contrasts defined by extension-design.js.",
+      "granularity": "Merges, clean outcomes, escaped defects, open work and reviews by synthetic assignment condition.",
+      "time": "One worker step executes a complete trial; the selected extension recipe defines reviewer calendar and cutoff.",
+      "workload": "Selected contrasts compare expertise-based or load-based reviewer assignments on matched synthetic work.",
+      "resources": "Reviews are modeled events; host compute and measured review labor are unknown.",
+      "interventions": "Reviewer assignment by expertise or load changes across the registered comparisons.",
+      "limitations": "Synthetic expertise and load do not calibrate real reviewer behavior. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "simulation-extensions.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1346,6 +2306,16 @@
     "title": "Synthetic review timing",
     "question": "What changes when a synthetic scan uses human, pooled or mixture response times?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs synthetic review-recipe trials from extension-design.js.",
+      "granularity": "Merges, clean outcomes, escapes, open work and review observations from a synthetic scan.",
+      "time": "One worker step executes the full synthetic scan; response-time distributions and horizon follow the selected recipe.",
+      "workload": "Human, pooled and mixture review-time alternatives are simulated; this catalog entry does not contain real response-time data.",
+      "resources": "Synthetic elapsed and review events are not host CPU timings or measured personnel time.",
+      "interventions": "The response-time distribution changes among the registered human, pooled or mixture alternatives.",
+      "limitations": "Synthetic review timings are not validated against real service distributions. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "simulation-extensions.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1357,6 +2327,16 @@
     "title": "Explaining decisions",
     "question": "What evidence is retained when an observer falls behind?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter executes selected observer/explanation trials defined in extension-design.js.",
+      "granularity": "Synthetic review decisions and retained observation samples/bytes as the observer's processing queue falls behind.",
+      "time": "One worker step executes the trial; observation cutoff and sampling schedule are defined by the selected extension recipe.",
+      "workload": "Selected synthetic observer-load conditions are compared; byte and sample counts are not benchmark timings.",
+      "resources": "Reported retained bytes are logical modeled observations, not process memory or host storage measurements.",
+      "interventions": "Observer load and explanation/retention policy vary in selected extension contrasts.",
+      "limitations": "The study reports synthetic evidence retention, not actual host CPU, memory or storage performance. Applicability, accuracy and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "simulation-extensions.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1368,6 +2348,16 @@
     "title": "Review demand and dispatch",
     "question": "How does limiting dispatch affect a team at baseline demand and two runner slots?",
     "odd": "older-experiments.md",
+    "fidelityProfile": {
+      "executionPath": "The legacy archive adapter runs selected synthetic review-capacity trials defined by extension-design.js.",
+      "granularity": "Review arrivals, dispatch, merges, clean outcomes, escapes, open work and review service time.",
+      "time": "One worker step runs a complete trial; the selected extension recipe sets its simulation horizon and cutoff.",
+      "workload": "The capacity comparison fixes baseline demand and two runner slots; it is not a general demand/capacity sweep.",
+      "resources": "Runner slots and review seconds are simulated. Host compute and measured reviewer labor are unknown.",
+      "interventions": "Dispatch limits change under the fixed baseline workload and two-runner configuration.",
+      "limitations": "Synthetic demand and dispatch do not establish production review capacity. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "simulation-extensions.md",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1379,6 +2369,16 @@
     "title": "The Silent Dependency",
     "question": "How do admission evidence, deployment holds and observation gaps change exposure and reconstruction?",
     "odd": "silent-dependency.md",
+    "fidelityProfile": {
+      "executionPath": "The silent-dependency recipe runs the synthetic dependency incident fixture through its archived study adapter.",
+      "granularity": "Dependency breadth, observed breadth, residual exposure, merges and deployments over a seeded package incident.",
+      "time": "The fixture stops at step 2,880 without draining unfinished work; there is no warm-up.",
+      "workload": "Matched policy trials use identical ordered seeds and synthetic customer counts, discovery delays and incident draws.",
+      "resources": "Customer exposure minutes and modeled remediation are scenario outputs; actual customer impact and host compute cost are unknown.",
+      "interventions": "Admission evidence, deployment holds, inspection and observation gaps vary across the five registered policies.",
+      "limitations": "The dependency incident is synthetic and not calibrated to a real supply-chain event. Empirical accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/silent-dependency.md"
+    },
     "historicalDoc": "empirical/silent-dependency.json",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1390,6 +2390,16 @@
     "title": "Investigation desk capacity",
     "question": "With high participation and no reporting friction, how much response capacity is enough?",
     "odd": "phishing-epidemic.md",
+    "fidelityProfile": {
+      "executionPath": "The corrected phishing-overload record is replayed through the synthetic epidemic investigation model and legacy archive adapter.",
+      "granularity": "Reports, recognition, containment, pending cases, investigator minutes, customer exposure and clean-twin false suspicion.",
+      "time": "The corrected historical capacity panel uses its recorded 14-day synthetic horizon and cutoff.",
+      "workload": "Four corrected overload arms use high participation and no reporting friction; this panel is distinct from the 16-arm general study.",
+      "resources": "Investigator and employee capacity are simulated; no real staffing or host compute costs are measured.",
+      "interventions": "Investigation desk capacity varies under the corrected panel's fixed high-participation reporting conditions.",
+      "limitations": "This is a corrected historical synthetic panel, not an independent prevalence or incident-response validation. Accuracy, applicability and validated ranges are unknown.",
+      "basis": "spec/empirical/older-experiments.md"
+    },
     "historicalDoc": "experiments/2026-12-28-phishing-overload-corrected.json",
     "exploreMode": "snapshot",
     "singleStepTrial": true,
@@ -1583,6 +2593,22 @@
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",
     "odd": "studies.md#dummy-odd-review-capacity",
+    "fidelityProfile": {
+      "executionPath": "The dummy Studies template executes a toy review-capacity queue for schema and planner exercises.",
+      "granularity": "Synthetic arrivals, dispatch, completion and queue depth in a deliberately minimal review model.",
+      "time": "A single toy trial follows the dummy ODD's small fixed horizon; it is not a production workload.",
+      "workload": "The workload exists as a test/example template and does not represent a calibrated repository or review team.",
+      "resources": "The planner uses a small fixed worker-memory estimate; actual host runtime and scientific resource costs are not measured.",
+      "interventions": "Toy review budget and arrival settings exercise planner behavior only.",
+      "limitations": "This template is not a scientific candidate for empirical questions; applicability, accuracy and validated ranges are unsupported.",
+      "basis": "spec/empirical/studies.md#dummy-odd-review-capacity"
+    },
+    "limitations": [{
+      "id": "toy-review-workload",
+      "classification": "unidentifiable",
+      "quantity": "Workplace review performance",
+      "basis": "The example is a synthetic toy queue, not a calibrated or independently validated workplace model."
+    }],
     "metrics": ["arrived", "reviewed", "waiting"],
     "assets": ["dummy.html"]
   }

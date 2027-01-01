@@ -93,6 +93,5 @@ export function nearestRank(xs, p) {
 
 export function series(values) {
   const sorted = [...values].sort((a, b) => a - b), n = sorted.length;
-  const quantile = q => n ? sorted[Math.ceil(q * n / 100) - 1] : null;
-  return { n, p50: quantile(50), p75: quantile(75), p90: quantile(90) };
+  return { n, p50: nearestRank(sorted, .5), p75: nearestRank(sorted, .75), p90: nearestRank(sorted, .9) };
 }

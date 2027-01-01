@@ -2,9 +2,10 @@
 import { mean, percentile } from "./experiment-statistics.js";
 import { scenarioReferences } from "./gameplay-graders.js";
 import { adoptionEffect, adoptionReport } from "./adoption-report.js";
+import { assertContinuationReplication } from "./study-lineage.js";
 import {
   bootstrapMeanCi95, GUARDRAIL_METRICS, isGuardrailMetric,
-  metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus,
+  metricDefinition, metricDenominator, metricDependencyGraphStatus, metricDirection, metricEpistemicStatus, metricLimitations,
   metricLabel, metricUnit, normalizeDirection, seededPrng, sortedQuantile,
   STUDY_DIRECTION_OVERRIDES, STUDY_MISSING_RULES, studyMetricValue,
 } from "../../public/study-metrics.js";
@@ -42,6 +43,49 @@ export const DECISION_META = Object.freeze({
 });
 
 /**
+ * Project study declarations onto selected metrics without inferring dependencies.
+ * @param {any} entry
+ * @param {readonly string[]} metrics
+ * @param {string} [source]
+ * @param {readonly string[]} [guardrails]
+ * @param {readonly string[]} [decisionMetrics]
+ */
+export function studyLimitations(entry, metrics, source = "study catalog", guardrails = [], decisionMetrics = []) {
+  const declarations = Array.isArray(entry?.limitations) ? entry.limitations : [];
+  return declarations.flatMap(declaration => {
+    if (!Array.isArray(declaration.measurements)) {
+      return [{ source, scope: "study", declaration, appliesTo: [] }];
+    }
+    const appliesTo = [...new Set([...metrics, ...guardrails, ...decisionMetrics])].flatMap(metric => {
+      if (entry.restrictToKnownMetrics && !entry.metrics.includes(metric)) return [];
+      const match = metricLimitations({ ...entry, limitations: [declaration] }, metric)[0];
+      return match ? [{
+        metric,
+        ...(guardrails.includes(metric) && { role: "guardrail" }),
+        ...(!guardrails.includes(metric) && decisionMetrics.includes(metric) && { role: "decision input" }),
+        ...(match.propagatedFrom && { propagatedFrom: match.propagatedFrom }),
+      }] : [];
+    });
+    return appliesTo.length ? [{ source, scope: "measurement", declaration, appliesTo }] : [];
+  });
+}
+
+/** @param {any[]} limitations @param {string} studyId */
+export function formatStudyLimitations(limitations, studyId) {
+  return limitations.map(({ source, scope, declaration, appliesTo }) => {
+    const target = scope === "study" ? "study-wide" : appliesTo.map(({ metric, propagatedFrom, role }) =>
+      `${metric}${propagatedFrom?.length ? ` (via ${propagatedFrom.join(", ")})` : ""}${role ? ` [${role}]` : ""}`).join(", ");
+    const details = [
+      `source: ${studyId}/${declaration.id} (${source})`,
+      `scope: ${target}`,
+      declaration.measurements?.length ? `declared measurements: ${declaration.measurements.join(", ")}` : "",
+      declaration.applicability ? `applicability: ${JSON.stringify(declaration.applicability)}` : "",
+    ].filter(Boolean).join("; ");
+    return `Limitation (${details}): ${declaration.classification}: ${declaration.quantity} — ${declaration.basis}`;
+  });
+}
+
+/**
  * Summarize finite observed values with deterministic bootstrap 95% CI.
  * @param {readonly number[]} values
  * @param {string | number} [seedKey]
@@ -65,13 +109,14 @@ export function summarizeObservations(values, seedKey = "study-ci", draws = 1000
 
 /**
  * Summarize per-arm observations across study metrics, preserving missing/censored counts.
- * @param {{ entry: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
+ * @param {{ entry: any, limitationEntry?: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
  * @param {readonly any[]} rows
  * @param {{ allowPartial?: boolean, draws?: number, metrics?: readonly string[] }} [options]
  */
 export function summarizeStudyRun(study, rows, { allowPartial = false, draws = 1000, metrics: selected } = {}) {
   const { entry, design } = study;
   const templateId = entry.template ?? entry.id;
+  assertContinuationReplication(templateId, rows);
   const metrics = selected?.length ? [...selected] : [...entry.metrics];
   const arms = Object.keys(design.arms);
   return arms.map(arm => {
@@ -226,7 +271,7 @@ export function evaluateStudyDecision(comparison, {
 
 /**
  * Compare candidate arm(s) against a reference arm using matched seed pairing and bootstrap CIs.
- * @param {{ entry: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
+ * @param {{ entry: any, limitationEntry?: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
  * @param {readonly any[]} rows
  * @param {{
  *   referenceArm?: string,
@@ -244,6 +289,10 @@ export function evaluateStudyDecision(comparison, {
  */
 export function compareStudyArms(study, rows, options = {}) {
   const { entry, design } = study;
+  const limitationEntry = study.limitationEntry ?? entry;
+  const scopedLimitations = limitationEntry.limitations?.some(limitation => Array.isArray(limitation.measurements));
+  const graphUnqualified = limitationEntry.limitationDeclarationsKnown === false ||
+    (scopedLimitations && metricDependencyGraphStatus(limitationEntry) !== "complete");
   const allArms = Object.keys(design.arms);
   if (!allArms.length) throw new Error("Study has no arms to compare.");
   const referenceArm = options.referenceArm ?? allArms[0];
@@ -356,6 +405,13 @@ export function compareStudyArms(study, rows, options = {}) {
       if (effect?.ci95) {
         Object.assign(decision, DECISION_META.inconclusive, {
           rationale: `${adoption.headline} Descriptive contrast: ${effect.decision}. No policy recommendation.`,
+        });
+      }
+      if (graphUnqualified) {
+        Object.assign(decision, DECISION_META.abstain, {
+          rationale: limitationEntry.limitationDeclarationsKnown === false
+            ? "Recorded limitation declarations are unavailable."
+            : "Measurement-scoped limitations are present, but the metric dependency graph is unknown or incomplete.",
         });
       }
       const refMean = refSummary?.mean ?? null;
@@ -488,6 +544,8 @@ export function compareStudyArms(study, rows, options = {}) {
       primaryMetric: separateEndpoints ? null : primary.metric,
       decision: overallDecision,
       guardrailViolations,
+      evaluatedGuardrails: allMetricResults.filter(m => isGuardrailMetric(m.metric, m === primary)).map(m => m.metric),
+      implicitDecisionMetrics: requestedSet.has(primary.metric) ? [] : [primary.metric],
       metrics: requestedResults,
     };
   });
@@ -563,6 +621,8 @@ export function compareStudyArms(study, rows, options = {}) {
     referenceArm,
     bestCandidateArm,
     selectedMetrics: requestedMetrics,
+    evaluatedGuardrails: [...new Set(comparisons.flatMap(c => c.evaluatedGuardrails))],
+    implicitDecisionMetrics: [...new Set(comparisons.flatMap(c => c.implicitDecisionMetrics))],
     arms: armSummaries,
     comparisons,
     guardrailViolations: comparisons.flatMap(c => c.guardrailViolations ?? []),
@@ -573,7 +633,7 @@ export function compareStudyArms(study, rows, options = {}) {
 
 /**
  * Produce a concise, scientifically faithful explanation of a study's results and decision status.
- * @param {{ entry: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
+ * @param {{ entry: any, limitationEntry?: any, limitationSource?: string, limitationNotice?: string | null, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
  * @param {readonly any[]} rows
  * @param {Parameters<typeof compareStudyArms>[2] & { incomplete?: { status: string, completedTrials: number, totalTrials: number } }} [options]
  */
@@ -601,6 +661,8 @@ export function explainStudyResult(study, rows, options = {}) {
       lines.push(`- ${comp.candidateArm} vs ${comp.referenceArm}: ${top.join(" · ")}`);
     }
     if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
+    if (study.limitationNotice) lines.push(`Note: ${study.limitationNotice}`);
+    lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails, report.implicitDecisionMetrics), study.entry.id));
     lines.push(report.scopeNote);
     return {
       report: { ...report, decision: abstainDecision },
@@ -623,6 +685,8 @@ export function explainStudyResult(study, rows, options = {}) {
   }
   for (const caveat of decision.caveats) lines.push(`Note: ${caveat}`);
   if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
+  if (study.limitationNotice) lines.push(`Note: ${study.limitationNotice}`);
+  lines.push(...formatStudyLimitations(studyLimitations(study.limitationEntry ?? study.entry, report.selectedMetrics, study.limitationSource, report.evaluatedGuardrails, report.implicitDecisionMetrics), study.entry.id));
   lines.push(report.scopeNote);
   return { report, text: lines.join("\n") };
 }

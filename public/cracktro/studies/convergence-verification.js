@@ -14,7 +14,7 @@ const ratio = (n, d) => Number.isFinite(n) && d > 0 ? n / d : null;
 
 // Capture the keyed intake before closed issues can be evicted. The author
 // strategy, additional reviewers and probe settings are treatments, not keys.
-export function adoptionInputs(seed, { data, game, playbooks }) {
+export function adoptionInputs(seed, { data, game, playbooks }, horizonDays = days) {
   const { developers, weeklyCoins, flakePercent, repair, testing, meetings, aiTrust } = game.simulation;
   const reviewers = playbooks.find(p => p.manifest === "town.review").developers.slice(0, baseReviewers);
   const profiles = Object.fromEntries([...authors, ...reviewers].map(id => {
@@ -22,7 +22,7 @@ export function adoptionInputs(seed, { data, game, playbooks }) {
     delete profile.interactionStrategy;
     return [id, profile];
   }));
-  const demand = Array.from({ length: days }, (_, day) => (day ? arrivals(seed, day, 1) : data.issues)
+  const demand = Array.from({ length: horizonDays }, (_, day) => (day ? arrivals(seed, day, 1) : data.issues)
     .map(({ id, work }) => [id, work.assigneeId, work.domain, work.priority, ...work.regions]));
   return { seed, demand, profiles, domains: aiTrust.domains, repairerIds: reviewers, weeklyCoins, flakePercent, repair, testing, meetings,
     quality: game.quality, workflows: data.runs, verificationMinutes: aiTrust.verificationMinutes };
@@ -140,7 +140,8 @@ function observe(world, demand) {
 
 export function run(seed, requested, options = null, workTransition = null, prepare = null) {
   const scenario = aiTrustTown(seed, requested);
-  const matchedInputs = structuredClone(adoptionInputs(seed, scenario));
+  const horizonDays = prepare ? requested.horizonDays : days;
+  const matchedInputs = structuredClone(adoptionInputs(seed, scenario, horizonDays));
   const intervention = prepare?.(seed, scenario, requested);
   const { data, game, playbooks } = scenario;
   const intendedReviewers = [...playbooks.find(p => p.manifest === "town.review").developers];
@@ -165,7 +166,7 @@ export function run(seed, requested, options = null, workTransition = null, prep
     return [id, game.simulation.developers[id].team];
   }));
   const finish = options && observeReviewerService(world, intendedReviewers, teams, options);
-  for (let day = 0; day < days; day++) {
+  for (let day = 0; day < horizonDays; day++) {
     if (intervention) intervention.advance(town, world, day);
     else advanceTrust(town, world, seed, requested, day);
   }

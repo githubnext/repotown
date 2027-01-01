@@ -56,6 +56,73 @@ different towns. Keep keyed common shocks and generator positions, not
 post-intervention outcomes. No real participants, external inference or
 calibration. Three synthetic seeds are insufficient evidence for advice.
 
+## Additional live-state verification
+
+`test/continuation-state.test.mjs` verifies exact JSON-restored suffixes and
+random-stream positions with explicit live-state preconditions. Native
+fixtures include open-pull review requests, payroll reservations, active
+delegate editing, unfinished verification and clarification phases, and an
+active repair assignment traveling toward a pull with a linked confirmed
+defect. The repair cut does not show that productive repair has begun.
+A separate Actions fixture includes one running and one capacity-queued job.
+Workshop branches record the same parent checkpoint and their exact
+intervention identities.
+
+An interrupted-review fixture cuts while the reviewer answers a delegate's
+clarification and retains a review job traveling toward its pull. Both
+trajectories resume that review and produce identical checkpoints; productive
+review had not begun at the cut, so preservation of already-delivered effort
+is not established by this fixture. A second fixture cuts during a scheduled
+meeting after productive review has begun; the restored review resumes with
+its prior work retained and matches the uninterrupted checkpoints. This does
+not cover every interruption source or schedule. A separate command-boundary
+fixture preserves a pending organizational vote and decision gate, records
+the same explicit decision after restore, and compares the subsequent
+evaluated decision and full checkpoint.
+
+A blocked-steering fixture cuts a native Study J town while a verification
+request is waiting for its busy supervisor. After restoration, both
+trajectories service the request, record the same positive steering delay and
+clear the blocked count; their full checkpoints match at the next frame and
+after 80 frames. This covers one verification request, not blocked brief or
+clarification requests, other schedules or cross-host transport.
+
+These are implementation checks, not empirical validation. Other interruption
+and governance protocols remain unverified at explicit live cuts. Other
+checkpoint boundaries remain limited to the cases and steps in the table above.
+Branches with a shared prefix are paired descendants, not independent
+replications; fresh seeds supply the replication
+units.
+
+## Replication-lineage guard and limits
+
+The host Studies reducer and browser/Clover summary and comparison paths
+check the recorded week-four `workshop/1` parent in each continuation
+receipt before calculating statistics. Siblings in different arms may
+share a parent **within** a seed; a parent reused under different seeds,
+different parents within a seed, or a duplicate seed/arm cell is rejected.
+Missing or malformed parent evidence fails with lineage **unknown**, not an
+independence claim. Partial valid blocks can still be inspected. This check
+does not change existing trial receipts or valid historical calculations.
+When comparing two runs of this Study, the host also checks their receipts
+together before pairing: matching seeds must identify the same parent and a
+parent cannot be assigned to different seeds across runs. Identically named
+arms in separate runs are distinct cells, not duplicate receipts.
+
+The scope is the immediate parent recorded by this specific Study, not a
+general ancestry proof. Checkpoint IDs are short corruption checks, not
+authenticated or collision-resistant identities; distinct IDs do not
+prove independent origins, and a collision may reject valid data. Native
+town and campaign-portfolio continuation cuts do not record a parent on
+restore. Twin and Workshop intervention cuts record an immediate parent,
+but unmodified restores and deeper ancestors cannot be reconstructed from
+that field alone. Those paths do not supply a general replication-lineage
+contract to the statistical reducers; their ancestry is **unknown**, not
+independent. Standalone numerical helpers receiving only values or seed
+maps cannot audit ancestry. Other Studies retain their historical protocols
+and must establish replication units separately; this guard does not validate
+their independence.
+
 ## Reproduction
 
 Build with `npm run build`, then use `./repotown studies describe

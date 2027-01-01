@@ -2,11 +2,8 @@
 // is one independent observation.
 import assert from "node:assert/strict";
 import { feedback, roster, run, scenarios } from "../src/engine/studies/production-study.js";
+import { mean, nearestRank, sum } from "../src/engine/experiment-statistics.js";
 export { feedback, run };
-
-const sum = values => values.reduce((a, b) => a + b, 0);
-const mean = values => values.length ? sum(values) / values.length : null;
-const quantile = (sorted, p) => sorted[Math.ceil(sorted.length * p) - 1];
 
 export function summarize(values) {
   const sorted = values.filter(v => v != null).sort((a, b) => a - b);
@@ -16,7 +13,7 @@ export function summarize(values) {
   const average = mean(sorted);
   const sd = n > 1 ? Math.sqrt(sum(sorted.map(v => (v - average) ** 2)) / (n - 1)) : null;
   const margin = sd == null ? null : 1.96 * sd / Math.sqrt(n);
-  return { n, mean: average, sd, median: quantile(sorted, .5), p95: quantile(sorted, .95),
+  return { n, mean: average, sd, median: nearestRank(sorted, .5), p95: nearestRank(sorted, .95),
     ci95: margin == null ? null : [average - margin, average + margin] };
 }
 

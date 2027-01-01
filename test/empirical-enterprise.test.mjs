@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import recipe from "../public/cracktro/studies/calibrated-enterprise.json" with { type: "json" };
 import { enterprise } from "../public/cracktro/studies/calibrated-enterprise-model.js";
@@ -9,7 +12,8 @@ import { classifier, joint, survival, temporal } from "../scripts/empirical/disc
 import { aggregate, calibrateCLI, calibrateEnterprise, forecastInput, historicalBenchmark, reference } from "../scripts/empirical/enterprise.mjs";
 import { simulate, simulator } from "../scripts/empirical/enterprise-model.mjs";
 import { averageOwnership, recoveryPanel, recoverySummary } from "../scripts/empirical/enterprise-recovery.mjs";
-import { partitions } from "../scripts/empirical/enterprise-validation.mjs";
+import { EVENT_IDENTITY_PROTOCOL, holdoutsForPlan, partitions, usedPartitionIds,
+  usedProvenanceFingerprints, usedWholePartitionFingerprints } from "../scripts/empirical/enterprise-validation.mjs";
 import { abc, historyMatch, objectives, parameterSpace, propose, shard, simulationCalibration } from "../scripts/empirical/inference.mjs";
 import { compareEffects, estimate } from "../scripts/empirical/interventions.mjs";
 import { freezePolicy, interveneCLI, policyPair, scorePolicy } from "../scripts/empirical/policy-rollout.mjs";
@@ -186,6 +190,8 @@ test("weekly recovery is independent of worker count, retains failures and exclu
   const run = await recoveryPanel(design, 2);
   assert.deepEqual(await recoveryPanel(design, 2, false, 2), run);
   assert.equal(run.trainingHours, 168);
+  assert.deepEqual(Object.keys(run), ["version", "study", "source", "protocol", "design", "windows", "trainingHours",
+    "summary", "rows", "limitations"]);
   assert.equal(new Set(run.rows.flatMap(r => r.seeds)).size, 8);
   assert.equal(run.summary.completed, 2);
   const summary = recoverySummary([...run.rows, { status: "empty", truth: { base: 1, borrowed: 1 } }], design);
@@ -193,12 +199,26 @@ test("weekly recovery is independent of worker count, retains failures and exclu
   assert.equal(summary.byCapacity[2].empty, 1);
   assert.ok("measures" in summary);
   assert.equal(summary.measures.total.ranks.histogram.reduce((a, b) => a + b), 2);
+  assert.ok(!Object.hasOwn(run, "identifiability"));
+  const control = await recoveryPanel(design, 2, false, 2, { misspecified: true });
+  assert.equal(control.identifiability.status, "unsupported");
+  assert.deepEqual(control.identifiability.parameters, ["base", "borrowed"]);
+  assert.equal(control.misspecifiedControl.mechanism,
+    "Daily upkeep tasks enabled in generated observations and omitted from the fitted model");
+  assert.equal(control.misspecifiedControl.summary.trials, 2);
+  assert.equal(control.misspecifiedControl.paired.trials, 2);
+  for (const [i, row] of control.rows.entries()) {
+    assert.deepEqual(row.truth, control.misspecifiedControl.rows[i].truth);
+    assert.equal(row.seed, control.misspecifiedControl.rows[i].seed);
+  }
   const failed = await recoveryPanel({ ...design, budget: 1 }, 1, true);
   assert.equal(failed.summary.completed, 0);
   assert.equal(failed.summary.outcomes["budget exhausted"], 1);
   assert.ok(!("rows" in failed) && !("intervention" in failed));
   await assert.rejects(calibrateCLI(["calibrated-enterprise", "--sbc", "1", "--used", "protected.json"]), /SBC requires/);
   await assert.rejects(calibrateCLI(["calibrated-enterprise", "--sbc", "0"]), /trial count/);
+  await assert.rejects(calibrateCLI(["calibrated-enterprise", "--sbc", "0", "--misspecified"]), /trial count/);
+  await assert.rejects(calibrateCLI(["calibrated-enterprise", "--misspecified"]), /requires --sbc/);
 });
 
 test("averaging ownership preserves fitted total and service mass with nonuniform prior splits", () => {
@@ -213,10 +233,222 @@ test("immutable partitions fail closed on reused data, pre-period overlap and pr
   const input = { version: 1, calibration: [raw] };
   const plan = partitions(input);
   assert.ok(Object.isFrozen(plan.training));
+  assert.deepEqual(Object.keys(plan), ["start", "end", "training", "validation", "intervention", "protectedPatterns"]);
+  assert.ok(!Object.hasOwn(plan, "contamination"));
   assert.throws(() => partitions(input, plan.training), /Repeated/);
   assert.throws(() => partitions({ ...input, calibration: [{ ...raw, events: raw.events.toReversed() }] }, plan.training), /Repeated/);
-  for (const role of ["team", "future", "repository", "regime", "enterprise"])
-    assert.throws(() => partitions({ ...input, holdouts: [{ role, log: raw }] }), /Overlapping/);
+  for (const role of ["team", "repository", "regime", "enterprise"])
+    assert.throws(() => partitions({ ...input, holdouts: [{ role, log: { ...raw,
+      events: [event(`holdout-${role}`, 4, "arrive", "three")] } }] }), /Overlapping/);
+  const duplicated = partitions({ ...input, holdouts: [{ role: "future", log: raw }] });
+  assert.deepEqual(duplicated.validation, []);
+  assert.equal(duplicated.contamination[0].reason, "Previously registered calibration or confirmation data");
+  const temporalOverlap = { ...raw, events: [event("other", 4, "arrive", "three")] };
+  assert.throws(() => partitions({ ...input, holdouts: [{ role: "future", log: temporalOverlap }] }), /Overlapping/);
+});
+
+test("reused and duplicate confirmation partitions are recorded and excluded from scoring inputs", () => {
+  const futureEvent = { ...event("future", 30, "arrive", "three"), exposure: null };
+  const future = { ...raw, start: 24, end: 48, events: [futureEvent] };
+  const input = { version: 1, calibration: [raw], holdouts: [{ role: "future", log: future }] };
+  const clean = partitions(input);
+  assert.deepEqual(holdoutsForPlan(input, clean), input.holdouts);
+
+  const reused = partitions(input, [clean.validation[0].id]);
+  assert.deepEqual(reused.validation, []);
+  assert.deepEqual(reused.contamination, [{ role: "future", id: clean.validation[0].id,
+    reason: "Previously registered calibration or confirmation data", copies: 1 }]);
+  assert.deepEqual(holdoutsForPlan(input, reused), []);
+  const used = usedPartitionIds(reused);
+  assert.deepEqual(used, [...reused.training, clean.validation[0].id]);
+  assert.throws(() => partitions({ version: 1, calibration: [future] }, used), /Repeated/);
+  const report = result => aggregate({ version: 1, study: "fixture", status: "unsupported", source: "synthetic",
+    dataset: "fixture", revision: "fixture", limitations: [], sensitivity: null, predictive: null, evidence: null,
+    recovery: null, partitions: result, design: { boundary: { mode: "generative" } } });
+  assert.deepEqual(report(reused).contamination, reused.contamination);
+  assert.ok(!Object.hasOwn(report(clean), "contamination"));
+
+  const duplicateInput = { ...input, holdouts: [...input.holdouts, structuredClone(input.holdouts[0])] };
+  const duplicate = partitions(duplicateInput);
+  assert.deepEqual(duplicate.validation, []);
+  assert.equal(duplicate.contamination.length, 2);
+  assert.ok(duplicate.contamination.every(row => row.reason === "Duplicate holdout fingerprints"));
+  assert.deepEqual(holdoutsForPlan(duplicateInput, duplicate), []);
+
+  const interventionInput = { ...input, intervention: { origin: 0, period: 1, units: future.events } };
+  const interventionPlan = partitions(interventionInput);
+  assert.deepEqual(interventionPlan.validation, []);
+  assert.ok(interventionPlan.contamination.some(row =>
+    row.reason === "Fingerprint also assigned to the intervention"));
+  assert.ok(interventionPlan.intervention);
+
+  const previouslyUsedIntervention = partitions({ ...input, intervention: interventionInput.intervention },
+    [interventionPlan.intervention]);
+  assert.equal(previouslyUsedIntervention.intervention, null);
+  assert.ok(previouslyUsedIntervention.contamination.some(row =>
+    row.role === "intervention" && row.reason === "Previously registered calibration or confirmation data"));
+
+  const priorTraining = partitions({ version: 1, calibration: [raw] });
+  const trainingIds = usedPartitionIds(priorTraining);
+  assert.deepEqual(trainingIds, priorTraining.training);
+  const nextTraining = { ...raw, events: [event("next-training", 5, "arrive", "three")] };
+  const priorTrainingAsHoldout = partitions({ version: 1, calibration: [nextTraining],
+    holdouts: [{ role: "future", log: { ...raw, start: 24, end: 48 } }] }, trainingIds);
+  assert.deepEqual(priorTrainingAsHoldout.validation, []);
+  assert.ok(priorTrainingAsHoldout.contamination.some(row =>
+    row.reason === "Previously registered calibration or confirmation data"));
+  const priorTrainingAsIntervention = partitions({ version: 1, calibration: [nextTraining],
+    intervention: { origin: 0, period: 1, units: raw.events } }, trainingIds);
+  assert.equal(priorTrainingAsIntervention.intervention, null);
+  assert.ok(priorTrainingAsIntervention.contamination.some(row =>
+    row.role === "intervention" && row.reason === "Previously registered calibration or confirmation data"));
+});
+
+test("opt-in source identities detect partial overlap and require provenance across --used fits", async () => {
+  const taggedEvent = (id, at, enterprise) => ({ ...event(id, at, "arrive", id), enterprise, exposure: null });
+  const sourceLog = (provenanceNamespace, events) => ({ ...raw, provenanceNamespace, events });
+  const training = sourceLog("archive-training", [taggedEvent("shared", 2, "calibration")]);
+  const changedCopy = taggedEvent("shared", 2, "holdout");
+  const holdout = sourceLog("archive-training", [changedCopy, taggedEvent("holdout-only", 4, "holdout")]);
+  const design = { version: 1, eventIdentity: EVENT_IDENTITY_PROTOCOL, boundary: {}, lens };
+  const input = { version: 1, design, calibration: [training],
+    holdouts: [{ role: "enterprise", log: holdout }] };
+  const plan = partitions(input);
+  assert.deepEqual(plan.validation, []);
+  assert.deepEqual(plan.contamination.map(({ reason, sharedRecords }) => [reason, sharedRecords]),
+    [["Shared provenance IDs with calibration data", 1]]);
+  assert.ok(!JSON.stringify(plan).includes("archive-training"));
+
+  const independentInput = { ...input,
+    holdouts: [{ role: "enterprise", log: sourceLog("independent-seed", holdout.events) }] };
+  const independent = partitions(independentInput);
+  assert.equal(independent.validation.length, 1);
+  assert.deepEqual(holdoutsForPlan(independentInput, independent), independentInput.holdouts);
+  const repeatedBaselineRow = taggedEvent("shared-baseline", 6, "same");
+  const seededBaseline = partitions({ version: 1, design, calibration: [
+    sourceLog("seed-one", [repeatedBaselineRow]), sourceLog("seed-two", [repeatedBaselineRow]),
+  ] });
+  assert.equal(seededBaseline.training.length, 2);
+  assert.notEqual(seededBaseline.training[0], seededBaseline.training[1]);
+  const defaultPlan = partitions({ version: 1, calibration: [training], holdouts: input.holdouts });
+  assert.equal(defaultPlan.validation.length, 1);
+  assert.ok(!Object.hasOwn(defaultPlan, "eventIdentity"));
+  assert.ok(!Object.hasOwn(defaultPlan, "provenanceFingerprints"));
+  assert.ok(!Object.hasOwn(defaultPlan, "lineageIntegrity"));
+  assert.throws(() => partitions({ version: 1, design, calibration: [raw] }), /provenanceNamespace/);
+
+  const common = taggedEvent("common-holdout", 30, "three");
+  const holdoutA = sourceLog("holdout-source", [common, taggedEvent("holdout-a", 31, "three")]);
+  const holdoutB = sourceLog("holdout-source", [common, taggedEvent("holdout-b", 32, "three")]);
+  const pairPlan = partitions({ version: 1, design, calibration: [training], holdouts: [
+    { role: "future", log: { ...holdoutA, start: 24, end: 48 } },
+    { role: "future", log: { ...holdoutB, start: 24, end: 48 } },
+  ] });
+  assert.deepEqual(pairPlan.validation, []);
+  assert.ok(pairPlan.contamination.every(row =>
+    row.reason === "Shared provenance IDs with another holdout" && row.sharedRecords === 1));
+
+  const interventionPlan = partitions({ version: 1, design, calibration: [training],
+    intervention: { provenanceNamespace: "archive-training", origin: 0, period: 1,
+      units: [{ id: "shared", exposure: null }, { id: "treatment-only", exposure: null }] } });
+  assert.equal(interventionPlan.intervention, null);
+  assert.ok(interventionPlan.contamination.some(row => row.role === "intervention" &&
+    row.reason === "Shared provenance IDs with calibration data" && row.sharedRecords === 1));
+
+  const priorPlan = partitions({ version: 1, design, calibration: [
+    sourceLog("archive-prior", [taggedEvent("prior-a", 2, "prior"), taggedEvent("prior-b", 4, "prior")]),
+  ] });
+  const priorProvenance = { identity: EVENT_IDENTITY_PROTOCOL,
+    fingerprints: usedProvenanceFingerprints(priorPlan, EVENT_IDENTITY_PROTOCOL),
+    partitionFingerprints: priorPlan.partitionFingerprints, integrity: priorPlan.lineageIntegrity };
+  assert.throws(() => partitions({ version: 1, calibration: [
+    sourceLog("archive-prior", [taggedEvent("prior-a", 2, "prior"), taggedEvent("prior-b", 4, "prior")]),
+  ] }, usedPartitionIds(priorPlan)), /Repeated/);
+  const nextTraining = sourceLog("next-fit", [taggedEvent("next-training", 2, "current")]);
+  const reusedHoldout = sourceLog("archive-prior",
+    [taggedEvent("prior-a", 2, "held"), taggedEvent("next-holdout", 4, "held")]);
+  const priorHoldoutOverlap = partitions({ version: 1, design, calibration: [nextTraining],
+    holdouts: [{ role: "enterprise", log: reusedHoldout }] },
+  usedPartitionIds(priorPlan, EVENT_IDENTITY_PROTOCOL), priorProvenance);
+  assert.deepEqual(priorHoldoutOverlap.validation, []);
+  assert.ok(priorHoldoutOverlap.contamination.some(row =>
+    row.reason === "Shared provenance IDs with previously registered data" && row.sharedRecords === 1));
+
+  const directory = mkdtempSync(join(tmpdir(), "repotown-provenance-"));
+  try {
+    const priorPath = join(directory, "prior.json");
+    const inputPath = join(directory, "input.json");
+    writeFileSync(priorPath, JSON.stringify({ partitions: priorPlan }));
+    writeFileSync(inputPath, JSON.stringify({ version: 1, design: { version: 1, ...design, boundary: {} },
+      calibration: [sourceLog("archive-prior",
+        [taggedEvent("prior-a", 2, "current"), taggedEvent("cli-training", 4, "current")])] }));
+    await assert.rejects(calibrateCLI([inputPath, "--used", priorPath]),
+      /Overlapping calibration or previously registered provenance IDs/);
+    writeFileSync(priorPath, JSON.stringify({ partitions: partitions({ version: 1, calibration: [raw] }) }));
+    await assert.rejects(calibrateCLI([inputPath, "--used", priorPath]), /compatible event identity provenance/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("prior lineage rejects missing, empty and truncated history before admitting reused holdouts", async () => {
+  const sourceLog = (provenanceNamespace, events) => ({ ...raw, provenanceNamespace, events });
+  const design = { version: 1, eventIdentity: EVENT_IDENTITY_PROTOCOL, boundary: { mode: "historical",
+    exogenous: ["arrive"], endogenous: ["work", "ci", "approve", "complete"], origin: 0 }, lens, seed: 7 };
+  const prior = partitions({ version: 1, design, calibration: [sourceLog("prior",
+    [event("prior-a", 2, "arrive", "one"), event("prior-b", 4, "arrive", "two")])],
+  holdouts: [{ role: "future", log: { ...sourceLog("prior-future", [event("future", 30, "arrive", "three")]),
+    start: 24, end: 48 } }] });
+  const input = { version: 1, design, calibration: [sourceLog("next", [event("next", 2, "arrive", "four")])],
+    holdouts: [{ role: "future", log: { ...sourceLog("prior",
+      [event("prior-a", 30, "arrive", "one"), event("new", 32, "arrive", "five")]), start: 24, end: 48 } }] };
+  const directory = mkdtempSync(join(tmpdir(), "repotown-lineage-"));
+  try {
+    const priorPath = join(directory, "prior.json");
+    const inputPath = join(directory, "input.json");
+    const outputPath = join(directory, "output.json");
+    writeFileSync(inputPath, JSON.stringify(input));
+    writeFileSync(priorPath, JSON.stringify({ partitions: prior }));
+    await calibrateCLI([inputPath, "--used", priorPath, "--out", outputPath]);
+    const intact = JSON.parse(readFileSync(outputPath, "utf8"));
+    assert.deepEqual(intact.partitions.validation, []);
+    assert.equal(intact.partitions.contamination[0].sharedRecords, 1);
+    for (const field of ["provenanceFingerprints", "partitionFingerprints"]) {
+      for (const value of [undefined, null, [], ["invalid"], [prior[field][0], prior[field][0]],
+        prior[field].slice(1)]) {
+        const damaged = { ...prior, [field]: value };
+        const malformed = /complete event identity provenance|lineage integrity/;
+        assert.throws(() => usedPartitionIds(damaged, EVENT_IDENTITY_PROTOCOL), malformed);
+        assert.throws(() => usedPartitionIds(damaged), malformed);
+        assert.throws(() => usedProvenanceFingerprints(damaged, EVENT_IDENTITY_PROTOCOL), malformed);
+        assert.throws(() => usedWholePartitionFingerprints(damaged), malformed);
+        writeFileSync(priorPath, JSON.stringify({ partitions: damaged }));
+        await assert.rejects(calibrateCLI([inputPath, "--used", priorPath]), malformed);
+      }
+    }
+    for (const integrity of [undefined, {}, { ...prior.lineageIntegrity, records: 1 }]) {
+      writeFileSync(priorPath, JSON.stringify({ partitions: { ...prior, lineageIntegrity: integrity } }));
+      await assert.rejects(calibrateCLI([inputPath, "--used", priorPath]), /lineage integrity/);
+    }
+    const truncated = { ...prior, provenanceFingerprints: prior.provenanceFingerprints.slice(1),
+      lineageIntegrity: { ...prior.lineageIntegrity, records: prior.lineageIntegrity.records - 1 } };
+    writeFileSync(priorPath, JSON.stringify({ partitions: truncated }));
+    await assert.rejects(calibrateCLI([inputPath, "--used", priorPath]), /lineage integrity/);
+    const substituted = { ...prior,
+      provenanceFingerprints: ["0".repeat(64), ...prior.provenanceFingerprints.slice(1)] };
+    writeFileSync(priorPath, JSON.stringify({ partitions: substituted }));
+    await assert.rejects(calibrateCLI([inputPath, "--used", priorPath]), /lineage integrity/);
+    assert.throws(() => partitions(input, [], { identity: EVENT_IDENTITY_PROTOCOL, fingerprints: [],
+      partitionFingerprints: [], integrity: prior.lineageIntegrity }), /complete event identity provenance/);
+    const next = partitions(input, usedPartitionIds(prior, EVENT_IDENTITY_PROTOCOL), {
+      identity: EVENT_IDENTITY_PROTOCOL, fingerprints: prior.provenanceFingerprints,
+      partitionFingerprints: prior.partitionFingerprints, integrity: prior.lineageIntegrity });
+    assert.ok(prior.provenanceFingerprints.every(value => next.provenanceFingerprints.includes(value)));
+    assert.ok(prior.partitionFingerprints.every(value => next.partitionFingerprints.includes(value)));
+    assert.doesNotThrow(() => usedPartitionIds(next, EVENT_IDENTITY_PROTOCOL));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("aggregate-only studies distinguish empty support, rejected designs and budget exhaustion", async () => {

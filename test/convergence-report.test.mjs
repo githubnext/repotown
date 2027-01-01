@@ -8,9 +8,52 @@ import { TESTING_VALIDATION_DISCREPANCIES } from "../src/engine/testing-validati
 import { compareStudyArms } from "../src/engine/study-semantics.js";
 import { spatialProtocol } from "../src/engine/convergence-spatial.js";
 import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
-import { convergenceReport } from "../src/studies/convergence-report.mjs";
+import { completionComparability, convergenceReport } from "../src/studies/convergence-report.mjs";
+import { compareConvergence } from "../src/studies/convergence.mjs";
 import { validateAndResolveStudy } from "../src/studies/definitions.mjs";
 import { buildMetricsMetadata, explainStudyResults, reduceStudyResults } from "../src/studies/semantics.mjs";
+
+test("completion comparability separates semantic, numerical and policy evidence", () => {
+  const compare = (models, count = 4) => {
+    const rows = Object.entries(models).flatMap(([model, values]) => values.flatMap((value, index) =>
+      Array.from({ length: count }, (_, seed) => ({
+        seed, model, arm: "ABCD"[index], mode: "fixed", digest: `cohort-${seed}`,
+        values: { completed: typeof value === "function" ? value(seed) : value },
+      }))));
+    const fixed = compareConvergence(rows, { completed: { tolerance: .25, direction: "higher" } });
+    return { fixed, view: completionComparability(fixed) };
+  };
+  const reversal = compare({ a: [0, 4, 2, 6], b: [0, 2, 4, 6] });
+  const [pair] = reversal.view.comparisons;
+  assert.equal(reversal.view.semantic.status, "conditional-proxy");
+  assert.equal(reversal.fixed.metrics.completed.comparisons[0].arms.A.exact, true);
+  assert.equal(pair.numerical.status, "outside-margin");
+  assert.deepEqual(pair.policy.contrasts["B-C"], { status: "reversal", reference: "B", candidate: "C" });
+  assert.equal(reversal.fixed.reversals[0].contrast, "B-C");
+
+  const offset = compare({ a: [0, 2, 4, 6], b: [10, 12, 14, 16] }).view.comparisons[0];
+  assert.equal(offset.numerical.status, "outside-margin");
+  assert.equal(offset.policy.contrasts["B-A"].status, "agreement");
+  const exact = compare({ a: [0, 2, 4, 6], b: [0, 2, 4, 6] }).view.comparisons[0];
+  assert.equal(exact.numerical.status, "observed-exact");
+  assert.equal(exact.policy.contrasts["B-A"].status, "agreement");
+  assert.equal(compare({ a: [0, 0, 4, 6], b: [0, 0, 4, 6] }).view.comparisons[0]
+    .policy.contrasts["B-A"].status, "inconclusive");
+  assert.equal(compare({ a: [0, 2, 4, 6], b: [.1, 2.1, 4.1, 6.1] }).view.comparisons[0]
+    .numerical.status, "within-margin");
+  assert.equal(compare({ a: [0, 2, 4, 6], b: [0, 2, 4, 6] }, 2).view.comparisons[0].numerical.status, "inconclusive");
+  const missing = compare({ a: [null, 4, 2, 6], b: [null, 2, 4, 6] }).view.comparisons[0];
+  assert.equal(missing.numerical.status, "unsupported");
+  assert.equal(missing.policy.contrasts["B-A"].status, "unsupported");
+  assert.equal(missing.policy.contrasts["B-C"].status, "reversal");
+  const partial = compare({ a: [seed => seed ? 0 : null, 4, 2, 6], b: [0, 2, 4, 6] }).view.comparisons[0];
+  assert.equal(partial.numerical.status, "inconclusive");
+  assert.equal(partial.policy.contrasts["B-A"].status, "inconclusive");
+  assert.equal(partial.policy.contrasts["B-C"].status, "reversal");
+  const noisy = compare({ a: [10, 4, 2, 6], b: [seed => seed % 2 ? 20 : 0, 4, 2, 6] });
+  assert.equal(noisy.fixed.metrics.completed.comparisons[0].arms.A.delta, 0);
+  assert.equal(noisy.view.comparisons[0].numerical.status, "inconclusive");
+});
 
 test("browser and host reject relabeled convergence treatments, including omitted masks", async () => {
   const spec = { id: "convergence-variant", template: matrix.study, seeds: [7] };
@@ -43,6 +86,8 @@ test("host and browser pin spatial work to v2 and leave archived worker inputs u
   assert.equal(Object.hasOwn(report, "spatial"), false);
   assert.ok("diagnostics" in report);
   assert.equal(report.diagnostics.economics.status, "unsupported");
+  assert.equal(report.completionComparability.semantic.status, "conditional-proxy");
+  assert.ok(report.completionComparability.comparisons.every(c => c.numerical.status === "inconclusive"));
   assert.deepEqual(report, JSON.parse(JSON.stringify(report)));
   const mismatch = { ...archived, arms: { A: { mask: 0, measurementVersion: 2 } } };
   await assert.rejects(resolveStudy(mismatch), /measurement version/);

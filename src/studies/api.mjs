@@ -11,7 +11,9 @@ import { isDeepStrictEqual } from "node:util";
 import { catalog, shareLink, versionedStudy } from "../../public/studies.js";
 import games from "../engine/gameplay.contributes.json" with { type: "json" };
 import { isObject } from "../engine/util.js";
+import { assertContinuationComparison } from "../engine/study-lineage.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
+import { phase2gCohort } from "./adoption-cohort.mjs";
 import {
   buildStudyJsonSchema,
   conflictStudyError,
@@ -25,9 +27,10 @@ import {
   validationStudyError,
 } from "./definitions.mjs";
 import { STUDY_EVENT_TYPES } from "./events.mjs";
-import { buildStudyExecutionPlan } from "./planner.mjs";
+import { assessFidelitySelection, buildStudyExecutionPlan, FIDELITY_SELECTION_SCHEMA } from "./planner.mjs";
 import {
   createSanitizedBundle,
+  METRIC_DEPENDENCY_GRAPH_VERSION,
   sha256File,
   sha256Hex,
   studyDefinitionFingerprint,
@@ -40,6 +43,7 @@ import {
   evaluateScientificOutcome,
   explainStudyResults,
   extractMetricSeries,
+  metricSemanticMismatches,
   reduceStudyResults,
 } from "./semantics.mjs";
 import {
@@ -85,6 +89,43 @@ function projectAdoption(report, metrics) {
   if (!metrics || !report.metrics) return report;
   const { patterns, ...summary } = report;
   return { ...summary, metrics: projectFields(report.metrics, [...metrics]) };
+}
+
+/**
+ * Compare the exogenous input tapes after each run's adoption audit has
+ * established complete blocks and within-run matching.
+ * @param {Array<any>} left
+ * @param {Array<any>} right
+ * @param {number[]} seeds
+ */
+export function requireMatchingAdoptionInputs(left, right, seeds) {
+  for (const seed of seeds) {
+    const a = left.find(row => row.seed === seed);
+    const b = right.find(row => row.seed === seed);
+    if (!a || !b || typeof a.state?.evidence !== "string" || typeof b.state?.evidence !== "string")
+      throw validationStudyError(`Missing adoption input evidence for seed ${seed}.`);
+    const inputsA = JSON.parse(a.state.evidence).inputs;
+    const inputsB = JSON.parse(b.state.evidence).inputs;
+    if (!isObject(inputsA) || !isObject(inputsB) || !isDeepStrictEqual(inputsA, inputsB))
+      throw validationStudyError(`Cannot compare unmatched adoption inputs for seed ${seed}.`);
+    const population = rows => {
+      const profiles = {};
+      for (const row of rows.filter(row => row.seed === seed)) {
+        const people = JSON.parse(row.state.evidence).population;
+        if (!isObject(people)) throw validationStudyError(`Missing adoption population for seed ${seed}.`);
+        for (const [id, person] of Object.entries(people)) {
+          if (!isObject(person)) throw validationStudyError(`Invalid adoption population for seed ${seed}.`);
+          const { interactionStrategy, calendar, testingParticipation, ...attributes } = person;
+          if (Object.hasOwn(profiles, id) && !isDeepStrictEqual(profiles[id], attributes))
+            throw validationStudyError(`Unmatched adoption population within seed ${seed}.`);
+          profiles[id] = attributes;
+        }
+      }
+      return profiles;
+    };
+    if (!isDeepStrictEqual(population(left), population(right)))
+      throw validationStudyError(`Cannot compare unmatched adoption populations for seed ${seed}.`);
+  }
 }
 
 const ALLOWED_BUDGET_KEYS = new Set([
@@ -184,13 +225,21 @@ function measurementLimitationsForComparison(entries, metricName) {
  * Recompute `reduceStudyResults` directly from `rec.manifest` + verified `rec.checkpoints`
  * so tampered `results.json` files on disk never corrupt `results()`, `compare()`, or `verify()`.
  * @param {Record<string, any>} rec
+ * @param {{ preserveLegacyOutcomeSemantics?: boolean }} [options]
  */
-export function recomputeResultsFromRecord(rec) {
+export function recomputeResultsFromRecord(rec, options = {}) {
   if (!rec || rec.historical) return rec?.results ?? null;
   if (!rec.manifest || !(rec.checkpoints instanceof Map) || rec.checkpoints.size === 0) {
     return rec.results ?? null;
   }
   const orderedTrials = getOrderedCheckpointTrials(rec);
+  const graphVersion = rec.manifest.studyMetadata?.metricDependencyGraphVersion;
+  const preserveLegacyOutcomeSemantics = options.preserveLegacyOutcomeSemantics ??
+    (graphVersion === undefined || graphVersion < METRIC_DEPENDENCY_GRAPH_VERSION);
+  const recordedMetrics = rec.manifest.studyMetadata?.metricsMeta ?? [];
+  const metricsMeta = graphVersion === METRIC_DEPENDENCY_GRAPH_VERSION || preserveLegacyOutcomeSemantics
+    ? recordedMetrics
+    : recordedMetrics.map((/** @type {any} */ metric) => ({ ...metric, dependencyGraphStatus: "unknown" }));
   const fresh = reduceStudyResults({
     studyId: rec.manifest.studyId ?? rec.state?.studyId,
     templateId: rec.manifest.templateId ?? rec.state?.templateId,
@@ -203,8 +252,10 @@ export function recomputeResultsFromRecord(rec) {
     armNames: Object.keys(rec.manifest.design?.arms ?? {}),
     seeds: rec.manifest.design?.seeds ?? [],
     referenceArm: rec.manifest.protocol?.referenceArm ?? "reference",
-    metricsMeta: rec.manifest.studyMetadata?.metricsMeta ?? [],
+    metricsMeta,
     limitations: rec.manifest.studyMetadata?.limitations ?? [],
+    limitationDeclarationsKnown: rec.manifest.studyMetadata?.limitationDeclarationsKnown,
+    preserveLegacyOutcomeSemantics,
     factorial: rec.manifest.studyMetadata?.factorial ?? null,
     trials: orderedTrials,
   });
@@ -218,6 +269,51 @@ export function recomputeResultsFromRecord(rec) {
     });
   }
   return fresh;
+}
+
+/**
+ * Keep the outcome written by a pre-v2 run distinct from a current graph-qualified replay.
+ * The recorded value is read only from the saved results artifact; missing values stay unknown.
+ * @param {Record<string, any>} rec
+ * @param {Record<string, any>} summary
+ */
+function addPreV2OutcomeContext(rec, summary) {
+  if (!summary) return summary;
+  const graphVersion = rec.manifest?.studyMetadata?.metricDependencyGraphVersion;
+  if (rec.historical || (graphVersion !== undefined &&
+      graphVersion >= METRIC_DEPENDENCY_GRAPH_VERSION)) return summary;
+
+  const savedOutcome = rec.onDiskResults?.scientificOutcome;
+  const recordedScientificOutcome = savedOutcome && typeof savedOutcome === "object" &&
+    typeof savedOutcome.decision === "string" ? savedOutcome : null;
+  const hasVerifiedCheckpoints = rec.checkpoints instanceof Map && rec.checkpoints.size > 0;
+  const qualified = hasVerifiedCheckpoints
+    ? recomputeResultsFromRecord(rec, { preserveLegacyOutcomeSemantics: false })
+    : null;
+  return {
+    ...summary,
+    ...(!recordedScientificOutcome && {
+      scientificOutcome: {
+        decision: "abstain",
+        reason: "No scientific decision was present in the saved pre-v2 results artifact; the recorded historical outcome is unknown.",
+        primaryMetric: null,
+        referenceArm: summary.referenceArm,
+        bestCandidateArm: null,
+        minPairedSeedsRequired: null,
+        observedPairedSeeds: null,
+        guardrailViolations: [],
+      },
+    }),
+    recordedScientificOutcome,
+    recordedOutcomeStatus: recordedScientificOutcome ? "recorded" : "unknown",
+    recordedOutcomeMatchesReplay: recordedScientificOutcome && hasVerifiedCheckpoints
+      ? isDeepStrictEqual(
+        stripGeneratedAt(recordedScientificOutcome),
+        stripGeneratedAt(summary.scientificOutcome),
+      )
+      : null,
+    completenessQualifiedOutcome: qualified?.scientificOutcome ?? null,
+  };
 }
 
 function matchesTemplateArms(templateId, arms, defaults) {
@@ -957,8 +1053,10 @@ export function createStudiesService(config = {}) {
    *   steps?: number,
    *   arms?: string[] | Record<string, Record<string, any>>,
    *   parameters?: Record<string, any>,
-   *   budget?: Record<string, any>
+   *   budget?: Record<string, any>,
+   *   fidelitySelection?: Record<string, any>
    * }} [options]
+   * @returns {Promise<ReturnType<typeof buildStudyExecutionPlan> & { fidelitySelection?: ReturnType<typeof assessFidelitySelection> }>}
    */
   async function plan(idOrSpec, options = {}) {
     validateRuntimeBudgetOptions(options.budget);
@@ -977,11 +1075,47 @@ export function createStudiesService(config = {}) {
       throw validationStudyError(check.errors.map(e => `${e.path}: ${e.message}`).join("; "), check.errors);
     }
     const historicalRuns = store.listRuns({ limit: 200 }).runs;
-    return buildStudyExecutionPlan(check.resolved, {
+    const result = buildStudyExecutionPlan(check.resolved, {
       jobs: options.jobs,
       budget: options.budget,
       historicalRuns,
     });
+    if (options.fidelitySelection !== undefined) {
+      const request = options.fidelitySelection;
+      if (!request || typeof request !== "object" || Array.isArray(request)) {
+        throw validationStudyError("fidelitySelection must be an object.");
+      }
+      const allowed = Object.keys(FIDELITY_SELECTION_SCHEMA.properties);
+      if (Object.keys(request).some(key => !allowed.includes(key))) {
+        throw validationStudyError("fidelitySelection contains an unknown field.");
+      }
+      for (const key of ["question", "population", "intervention", "observationHorizon", "resolution", "accuracy"]) {
+        if (typeof request[key] !== "string" || !request[key].trim()) {
+          throw validationStudyError(`fidelitySelection.${key} must be a non-empty string.`);
+        }
+      }
+      if (!Array.isArray(request.requiredOutcomes) || !request.requiredOutcomes.length ||
+          request.requiredOutcomes.some(value => typeof value !== "string" || !value.trim())) {
+        throw validationStudyError("fidelitySelection.requiredOutcomes must be a non-empty array of non-empty strings.");
+      }
+      const candidates = request.candidates === undefined ? [] : request.candidates;
+      if (!Array.isArray(candidates) || candidates.length > 16 ||
+          candidates.some(id => typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,95}$/i.test(id)) ||
+          new Set(candidates).size !== candidates.length) {
+        throw validationStudyError("fidelitySelection.candidates must contain at most 16 distinct study IDs.");
+      }
+      const definitions = [check.resolved.definition];
+      for (const id of candidates) {
+        if (id === check.resolved.definition.id) continue;
+        const candidate = await validateAndResolveStudy(id, baseContext);
+        if (!candidate.valid || !candidate.resolved) {
+          throw validationStudyError(candidate.errors.map(e => `${e.path}: ${e.message}`).join("; "), candidate.errors);
+        }
+        definitions.push(candidate.resolved.definition);
+      }
+      return { ...result, fidelitySelection: assessFidelitySelection(request, definitions) };
+    }
+    return result;
   }
 
   /**
@@ -995,6 +1129,7 @@ export function createStudiesService(config = {}) {
       studyId: fullPlan.studyId,
       templateId: fullPlan.templateId,
       ...(fullPlan.fidelityProfile ? { fidelityProfile: fullPlan.fidelityProfile } : {}),
+      ...(fullPlan.fidelitySelection ? { fidelitySelection: fullPlan.fidelitySelection } : {}),
       ...(fullPlan.limitations?.length ? { limitations: fullPlan.limitations } : {}),
       totalTrials: fullPlan.trials.totalTrials,
       cachedMeasurements: fullPlan.trials.cachedMeasurements,
@@ -1176,7 +1311,7 @@ export function createStudiesService(config = {}) {
   async function results(runId, options = {}) {
     const loaded = await loadRunOrArchive(runId);
     const orderedTrials = loaded.historical ? loaded.trials : getOrderedCheckpointTrials(loaded);
-    const summary = loaded.historical
+    const reducedSummary = loaded.historical
       ? loaded.results
       : (recomputeResultsFromRecord(loaded) ?? reduceStudyResults({
         studyId: loaded.manifest?.studyId ?? loaded.state.studyId,
@@ -1192,6 +1327,7 @@ export function createStudiesService(config = {}) {
         factorial: loaded.manifest?.studyMetadata?.factorial ?? null,
         trials: orderedTrials,
       }));
+    const summary = loaded.historical ? reducedSummary : addPreV2OutcomeContext(loaded, reducedSummary);
 
     const armFilter = options.arm?.trim();
     const metricFilter = options.metric?.trim();
@@ -1244,6 +1380,12 @@ export function createStudiesService(config = {}) {
       } : {}),
       executionStatus: loaded.state.status,
       scientificOutcome: summary.scientificOutcome,
+      ...(summary.recordedOutcomeStatus ? {
+        recordedOutcomeStatus: summary.recordedOutcomeStatus,
+        recordedScientificOutcome: summary.recordedScientificOutcome,
+        recordedOutcomeMatchesReplay: summary.recordedOutcomeMatchesReplay,
+        completenessQualifiedOutcome: summary.completenessQualifiedOutcome,
+      } : {}),
       referenceArm: summary.referenceArm,
       armNames: summary.armNames,
       seeds: summary.seeds,
@@ -1272,6 +1414,14 @@ export function createStudiesService(config = {}) {
     return projectFields(payload, options.fields);
   }
 
+  /** @param {string[]} runIds */
+  async function adoptionCohort(runIds) {
+    if (!Array.isArray(runIds) || !runIds.length || runIds.some(id => typeof id !== "string" || !id.trim()) ||
+        new Set(runIds).size !== runIds.length)
+      throw validationStudyError("Supply unique persisted run IDs for the Phase 2G cohort.");
+    return phase2gCohort(runIds.map(id => store.loadRunRecord(id)));
+  }
+
   /**
    * Return declarative metric definitions and per-arm metric summaries for `runId`.
    * @param {string} runId
@@ -1283,6 +1433,12 @@ export function createStudiesService(config = {}) {
       studyId: res.studyId,
       executionStatus: res.executionStatus,
       scientificOutcome: res.scientificOutcome,
+      ...(res.recordedOutcomeStatus ? {
+        recordedOutcomeStatus: res.recordedOutcomeStatus,
+        recordedScientificOutcome: res.recordedScientificOutcome,
+        recordedOutcomeMatchesReplay: res.recordedOutcomeMatchesReplay,
+        completenessQualifiedOutcome: res.completenessQualifiedOutcome,
+      } : {}),
       metrics: res.metrics,
       arms: res.arms,
       ...(res.limitations?.length ? { limitations: res.limitations } : {}),
@@ -1435,6 +1591,8 @@ export function createStudiesService(config = {}) {
           metricsMeta: evalMetricsList,
           armSummaries: sumA.arms,
           comparisons: fullComparisons,
+          limitations: sumA.limitations ?? [],
+          limitationDeclarationsKnown: recA.manifest?.studyMetadata?.limitationDeclarationsKnown,
         });
 
       const comparisons = fullComparisons.map(c => ({
@@ -1482,6 +1640,7 @@ export function createStudiesService(config = {}) {
         sumA.seeds.some(seed => !sumB.seeds.includes(seed))))
       throw new Error("Adoption comparisons require complete, exposed blocks with identical seeds in the same workload panel.");
     const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
+    if (sumA.adoption) requireMatchingAdoptionInputs(trialsListA, trialsListB, sumA.seeds);
     const studyLimitations = studyLimitationsForComparison([[runA, sumA], [runB, sumB]]);
     const allSharedMetrics = sumA.metrics.filter(
       (/** @type {any} */ m) => sumB.metrics.some((/** @type {any} */ mb) => mb.name === m.name),
@@ -1502,6 +1661,7 @@ export function createStudiesService(config = {}) {
     const incomparabilityReasons = [];
     const templateA = recA.manifest?.templateId ?? sumA.templateId ?? sumA.studyId;
     const templateB = recB.manifest?.templateId ?? sumB.templateId ?? sumB.studyId;
+    assertContinuationComparison(templateA, templateB, trialsListA, trialsListB);
     if (templateA !== templateB) {
       incomparabilityReasons.push(`Mismatched study templates ("${templateA}" vs "${templateB}").`);
     }
@@ -1540,23 +1700,43 @@ export function createStudiesService(config = {}) {
     }
 
     const metricSemanticsMismatches = [];
+    const dependencyGraphWarnings = [];
+    const limitationDeclarationsKnown = [recA, recB].every(rec => {
+      const metadata = rec.manifest?.studyMetadata;
+      return Array.isArray(metadata?.limitations) &&
+        (metadata.limitationDeclarationsKnown === true ||
+          (metadata.limitationDeclarationsKnown === undefined && metadata.limitations.length > 0));
+    });
+    if (!limitationDeclarationsKnown) {
+      incomparabilityReasons.push("Recorded limitation declarations are unavailable for one or both runs.");
+    }
+    const hasScopedLimitations = [...sumA.metrics, ...sumB.metrics].some(metric =>
+      metric.limitations?.some((/** @type {any} */ limitation) => Array.isArray(limitation.measurements))) ||
+      [...(sumA.limitations ?? []), ...(sumB.limitations ?? [])]
+        .some((/** @type {any} */ limitation) => Array.isArray(limitation.measurements));
     for (const metaA of sharedMetrics) {
       const metaB = sumB.metrics.find((/** @type {any} */ mb) => mb.name === metaA.name);
       if (!metaB) continue;
-      if ((metaA.unit ?? "") !== (metaB.unit ?? "")) {
-        metricSemanticsMismatches.push(`${metaA.name} unit "${metaA.unit ?? ""}" vs "${metaB.unit ?? ""}"`);
-      }
-      if (metaA.direction !== metaB.direction) {
-        metricSemanticsMismatches.push(`${metaA.name} direction "${metaA.direction}" vs "${metaB.direction}"`);
+      const graphA = recA.manifest?.studyMetadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION
+        ? metaA : { ...metaA, dependencyGraphStatus: "unknown" };
+      const graphB = recB.manifest?.studyMetadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION
+        ? metaB : { ...metaB, dependencyGraphStatus: "unknown" };
+      for (const mismatch of metricSemanticMismatches(graphA, graphB)) {
+        if (mismatch.startsWith("metric dependency graph is not known complete")) dependencyGraphWarnings.push(mismatch);
+        else metricSemanticsMismatches.push(mismatch);
       }
     }
     if (metricSemanticsMismatches.length > 0) {
-      incomparabilityReasons.push(`Mismatched metric semantics (${metricSemanticsMismatches.join("; ")}).`);
+      throw validationStudyError(`Cannot compare incompatible metric semantics (${metricSemanticsMismatches.join("; ")}).`);
     }
+    const uniqueDependencyGraphWarnings = [...new Set(dependencyGraphWarnings)];
+    if (hasScopedLimitations || !limitationDeclarationsKnown) incomparabilityReasons.push(...uniqueDependencyGraphWarnings);
 
     const comparability = {
       comparable: incomparabilityReasons.length === 0,
       reasons: incomparabilityReasons,
+      ...(uniqueDependencyGraphWarnings.length && !hasScopedLimitations && limitationDeclarationsKnown
+        ? { warnings: uniqueDependencyGraphWarnings } : {}),
     };
 
     const entryLike = { id: sumB.templateId || sumB.studyId, metrics: sharedMetrics.map((/** @type {any} */ m) => m.name) };
@@ -1728,7 +1908,8 @@ export function createStudiesService(config = {}) {
    */
   async function explain(runId, options = {}) {
     const loaded = await loadRunOrArchive(runId);
-    const summary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
+    const reducedSummary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
+    const summary = loaded.historical ? reducedSummary : addPreV2OutcomeContext(loaded, reducedSummary);
     if (!summary) {
       throw conflictStudyError(`Run ${runId} has no observations yet (status: ${loaded.state.status}).`);
     }
@@ -1744,8 +1925,17 @@ export function createStudiesService(config = {}) {
    */
   async function diagnose(runId) {
     const loaded = await loadRunOrArchive(runId);
-    const summary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
-    return diagnoseStudyRun(loaded.state, summary);
+    const reducedSummary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
+    const summary = loaded.historical ? reducedSummary : addPreV2OutcomeContext(loaded, reducedSummary);
+    return {
+      ...diagnoseStudyRun(loaded.state, summary),
+      ...(summary?.recordedOutcomeStatus ? {
+        recordedOutcomeStatus: summary.recordedOutcomeStatus,
+        recordedScientificOutcome: summary.recordedScientificOutcome,
+        recordedOutcomeMatchesReplay: summary.recordedOutcomeMatchesReplay,
+        completenessQualifiedOutcome: summary.completenessQualifiedOutcome,
+      } : {}),
+    };
   }
 
   /**
@@ -2112,6 +2302,10 @@ export function createStudiesService(config = {}) {
       question: manifest.protocol.question,
       interpretation: manifest.studyMetadata?.interpretation ?? null,
       metrics: manifest.studyMetadata?.metricsMeta ?? [],
+      metricDependencyGraphVersion: manifest.studyMetadata?.metricDependencyGraphVersion,
+      ...(manifest.studyMetadata?.limitationDeclarationsKnown !== undefined && {
+        limitationDeclarationsKnown: manifest.studyMetadata.limitationDeclarationsKnown,
+      }),
       factorial: manifest.studyMetadata?.factorial ?? null,
       limitations: manifest.studyMetadata?.limitations ?? [],
     });
@@ -2411,14 +2605,16 @@ export function createStudiesService(config = {}) {
     async workshop(trace = {}) {
       if (!isObject(trace)) throw validationStudyError("Workshop trace must be an object.");
       const { runId, ...input } = trace;
-      const { replayWorkshop } = await import("../engine/gameplay.js");
+      const { replayWorkshop, workshopLimitations } = await import("../engine/gameplay.js");
       let report;
       try {
         report = replayWorkshop(input).report;
       } catch (error) {
         throw validationStudyError(error.message);
       }
-      if (runId == null) return report;
+      const scientificContext = workshopLimitations(report.game, catalog.get("going-viral"));
+      const enrichedReport = { ...report, scientificContext };
+      if (runId == null) return enrichedReport;
       const record = store.loadRunRecord(runId);
       if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 3)
         throw validationStudyError("Select a matching gameplay study and measurement version.");
@@ -2430,7 +2626,7 @@ export function createStudiesService(config = {}) {
           isDeepStrictEqual(gameSettings(report.game, cfg), report.settings);
       }).map(({ arm, state }) => ({ arm, state }));
       if (!synthetic.length) throw validationStudyError("No synthetic rows match the game, settings, seed and cutoff.");
-      return { ...report, comparison: { runId, synthetic } };
+      return { ...enrichedReport, comparison: { runId, synthetic } };
     },
     create,
     validate,
@@ -2448,6 +2644,7 @@ export function createStudiesService(config = {}) {
     resume,
     retry,
     results,
+    adoptionCohort,
     metrics,
     compare,
     explain,

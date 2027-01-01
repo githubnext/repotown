@@ -1,4 +1,5 @@
-import { protocol, resolveTreatment, validateDesign } from "./adoption-treatment.js";
+import { protocol, horizonProtocol, resolveTreatment, validateDesign } from "./adoption-treatment.js";
+import { availableSeconds, DAY, HOUR, WORK_START } from "./playbooks/calendar.js";
 import { fingerprint, reviewPanel, reviewReadiness } from "./convergence-workload.js";
 import { canonical } from "./util.js";
 import { reinspectionHours, reviewExposure } from "./adoption-exposure.js";
@@ -13,7 +14,8 @@ const fraction = (n, d) => d ? n / d : null;
 function audit({ arm, seed, config, state }) {
   const row = JSON.parse(state.evidence);
   const { resolved: t, effective: e, exercised: x, values: v, attempts, organization } = row;
-  if (row.protocol !== protocol || row.seed !== seed || row.arm !== arm || t.arm !== arm ||
+  if (row.protocol !== (t.panel === "matched" && t.horizonDays === 7 ? horizonProtocol : protocol) ||
+      row.seed !== seed || row.arm !== arm || t.arm !== arm ||
       !same(config, row.requested) || !same(t, resolveTreatment(config)) ||
       row.workloadDigest !== fingerprint(row.demand) || row.populationDigest !== fingerprint(row.population) ||
       !same(t.workTransition, e.movement) || e.reviewEffort !== t.reviewEffort || e.verificationMinutes !== t.minutes ||
@@ -61,6 +63,8 @@ function audit({ arm, seed, config, state }) {
   const reviewOnly = ["review-only", "reallocation"].includes(t.staffing) ? reviewers.slice(2) : [];
   const roster = t.staffing === "cross-trained" ? authors.concat(reviewers) : reviewers;
   const readiness = reviewReadiness(row.revisions);
+  const scheduledPerPerson = (availableSeconds(WORK_START + DAY * t.horizonDays, null) -
+    availableSeconds(WORK_START, null)) / HOUR;
   if (inputs.seed !== seed || !same(row.demand.map(day => day.slice(0, 4)), inputs.demand) ||
       t.panel === "matched" && !same(row.demand, inputs.demand) ||
       v.arrivals !== row.demand.flat().length || v.arrivals !== v.unfinishedDemand + v.deliveredUnits ||
@@ -80,7 +84,7 @@ function audit({ arm, seed, config, state }) {
       attempts.some(a => !e.reviewerDomains[a.actorId].includes(a.domain)) ||
       staff.staffing !== t.staffing || staff.reviewOnlyIds.length && (v.extraPeerTestingDecisions ||
         v.extraPeerTestingSessions || v.extraPeerRepairHours) ||
-      v.scheduledHours !== (t.staffing === "reallocation" ? 192 : 32 * (authors.length + reviewers.length)) ||
+      v.scheduledHours !== scheduledPerPerson * (t.staffing === "reallocation" ? 6 : authors.length + reviewers.length) ||
       !close(v.qualifiedReviewerHours, roster.reduce((n, id) => n + staff.scheduledHoursByActor[id], 0)) ||
       v.reinspectionHours !== reinspectionHours(attempts) ||
       v.accountingResidualHours || v.obligationResidual || !close(v.scheduledHours, v.occupiedHours + v.idleHours + v.blockedHours) ||
@@ -163,7 +167,9 @@ function paradox(metrics, contrast) {
   }));
 }
 
-export function adoptionReport(trials, seeds, armNames, selected = null) {
+export function adoptionReport(trials, seeds, armNames, selected = null, options = {}) {
+  if (options.analysis !== undefined && options.analysis !== "phase-2g")
+    throw new Error("Unknown adoption analysis");
   if (!trials.length || trials.length !== seeds.length * armNames.length)
     return { status: "incomplete", headline: "Incomplete adoption block; no paired inference." };
   const rows = trials.map(audit);
@@ -198,19 +204,27 @@ export function adoptionReport(trials, seeds, armNames, selected = null) {
       (exposure[r.arm] ??= []).push({ seed, ...x, workloadDigest: r.workloadDigest, populationDigest: r.populationDigest });
     }
   }
-  const base = { protocol, panel, treatments: Object.fromEntries(rows.map(r => [r.arm, r.resolved])), exposure, inactive };
+  const base = { protocol: rows[0].protocol, panel, treatments: Object.fromEntries(rows.map(r => [r.arm, r.resolved])), exposure, inactive };
   if (armNames.length === 1 || inactive.length) return { ...base, status: "unsupported",
     headline: "Single cell or inactive treatment. Inspect exposure; no factorial claim." };
+  if (options.analysis === "phase-2g" && (
+    [...armNames].sort().join("") !== "ABCDEFGH" ||
+    rows.some(({ resolved: t }) => t.panel !== "matched" || t.horizonDays !== 4 || t.policy !== "guarded" ||
+      t.implementation !== "native" || t.defects !== "native" || t.staffing !== "review-only" ||
+      t.strategy !== "traditional-ci" || t.minutes !== 15 || t.workTransition.mode !== "remote" ||
+      t.reviewEffort !== ("CDGH".includes(t.arm) ? "fixed" : "baseline"))
+  )) throw new Error("Phase 2G analysis requires its preregistered adoption protocol");
   if (panel === "review-ready") return { ...base, status: "descriptive", ...replay(rows, seeds),
     headline: "Matched revisions: service contrasts only. No adoption or economic effect." };
   const keys = selected && new Set([...selected, "cleanMerges", "censoredDefects", ...Object.values(components).map(([metric]) => metric)]);
   const series = keys ? rows.map(({ arm, seed, values }) => ({
     arm, seed, values: Object.fromEntries([...keys].map(key => [key, values[key]])),
   })) : rows;
-  const { metrics, pilotBudget } = adoptionFactorial(series, seeds);
+  const { metrics, pilotBudget, phase2g } = adoptionFactorial(series, seeds, options);
   for (const effect of Object.values(metrics.cleanMerges.effects))
     if (effect.decision === "practically-equivalent") effect.decision = "inconclusive";
   const patterns = Object.fromEntries(["B-A", "D-C", "F-E", "H-G"].map(key => [key, paradox(metrics, key)]));
   return { ...base, status: "descriptive", metrics, patterns, pilotBudget: panel === "matched" ? pilotBudget : null,
+    ...(options.analysis === "phase-2g" && { phase2g }),
     headline: `${panel}: ${seeds.length} paired seeds. Exploratory pointwise intervals only; inspect clean delivery, censoring and modeled cost separately.` };
 }

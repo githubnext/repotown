@@ -4,36 +4,18 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
-cityTest("enterprise campaign surge exposes factorial assumptions and model limitations", async ({ evaluate, send, waitForNavigation }) => {
+cityTest("browser Study results disclose recorded and unavailable measurement provenance", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
-  const loaded = waitForNavigation();
-  await send("Page.navigate", { url: `${origin}/studies.html#enterprise-campaign-surge` });
-  await loaded;
-  const text = await evaluate(async ({ document }) => {
-    for (let i = 0; i < 200 && !document.body.innerText.includes("Enterprise Campaign Surge"); i++) {
-      await new Promise(resolve => setTimeout(resolve, 25));
-    }
-    document.querySelectorAll("details").forEach(details => { details.open = true; });
-    return document.body.innerText;
-  });
-  assert.match(text, /1024 attempts|1,024 attempts/);
-  assert.match(text, /Pooled versus calendar-aware reviewer capacity/);
-  assert.match(text, /Clean maintenance changes/);
-  assert.match(text, /not general product delivery/);
-  assert.match(text, /unidentifiable:/);
-  assert.match(text, /preserve every arm to estimate interactions/);
-
-  const demo = encodeURIComponent(JSON.stringify({
-    id: "surge-browser-test",
-    template: "enterprise-campaign-surge",
+  const fallbackSpec = encodeURIComponent(JSON.stringify({
+    id: "recorded-metadata-browser-test",
+    template: "agent-adoption-verification",
     seeds: [7],
-    steps: 42,
-    arms: ["000000", "111111"],
+    arms: { A: { mask: 0 } },
   }));
-  const demoLoaded = waitForNavigation();
-  await send("Page.navigate", { url: `${origin}/studies.html#${demo}` });
-  await demoLoaded;
-  const demoText = await evaluate(async ({ document }) => {
+  const fallbackLoaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#${fallbackSpec}` });
+  await fallbackLoaded;
+  const fallbackText = await evaluate(async ({ document }) => {
     let button;
     for (let i = 0; i < 200; i++) {
       button = Array.from(document.querySelectorAll("button"))
@@ -42,15 +24,61 @@ cityTest("enterprise campaign surge exposes factorial assumptions and model limi
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     button.click();
-    for (let i = 0; i < 200 && !Array.from(document.querySelectorAll("button"))
-      .some(candidate => candidate.textContent === "Run again"); i++) {
+    for (let i = 0; i < 200 && !document.body.innerText.includes("Run complete."); i++) {
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     return document.body.innerText;
   });
-  assert.match(demoText, /Aggregate only/);
-  assert.match(demoText, /no faithful interactive town replay/);
-  assert.doesNotMatch(demoText, /Explore 000000/);
+  assert.match(fallbackText, /Recorded study-level limitations/);
+  assert.match(fallbackText, /Recorded measurement limitations/);
+  assert.match(fallbackText, /Metric source mechanism:/);
+  assert.match(fallbackText, /assigned review attempts/);
+  assert.match(fallbackText, /Run-recorded measurement metadata/);
+  assert.match(fallbackText, /recorded metric dependency graph is incomplete/);
+  const legacyRunKey = await evaluate(({ localStorage }) => {
+    const key = Object.keys(localStorage).find(item =>
+      item.startsWith("repotown.study.results.recorded-metadata-browser-test."));
+    if (!key) throw new Error("Missing local result cache.");
+    const cache = JSON.parse(localStorage.getItem(key));
+    if (!cache.measurementMetadataSnapshot?.metricDefinitions) throw new Error("Missing recorded metadata snapshot.");
+    localStorage.setItem(key, JSON.stringify(cache.rows));
+    return key;
+  });
+  assert.ok(legacyRunKey);
+  const legacyLoaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?legacy-cache=1#${fallbackSpec}` });
+  await legacyLoaded;
+  const legacyText = await evaluate(async ({ document }) => {
+    for (let i = 0; i < 200 && !document.body.innerText.includes("Historical measurement provenance unavailable"); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return document.body.innerText;
+  });
+  assert.match(legacyText, /Historical measurement provenance unavailable/);
+  assert.match(legacyText, /current catalog only/);
+  assert.match(legacyText, /Current catalog study-level limitations/);
+
+  const legacyRunId = "legacy-unscoped-browser-run-test";
+  await evaluate(({ localStorage, location }) => {
+    const spec = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+    const key = Object.keys(localStorage).find(item =>
+      item.startsWith(`repotown.study.results.${spec.id}.`));
+    const rows = JSON.parse(localStorage.getItem(key));
+    const runs = JSON.parse(localStorage.getItem("repotown.study.runs.v1") ?? "[]");
+    runs.unshift({ runId: "legacy-unscoped-browser-run-test", spec, rows, status: "completed" });
+    localStorage.setItem("repotown.study.runs.v1", JSON.stringify(runs));
+  });
+  const savedRunLoaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?run=${legacyRunId}` });
+  await savedRunLoaded;
+  const savedRunText = await evaluate(async ({ document }) => {
+    for (let i = 0; i < 200 && !document.body.innerText.includes("Historical measurement provenance unavailable"); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return document.body.innerText;
+  });
+  assert.match(savedRunText, /Historical measurement provenance unavailable/);
+  assert.match(savedRunText, /Current catalog study-level limitations/);
 });
 
 cityTest("research laboratory spends a paired budget and separates screening from evidence", async ({ evaluate, send, waitForNavigation }) => {
@@ -475,10 +503,18 @@ cityTest("Going Viral keeps authored duties distinct from the default branch and
     error: document.getElementById("error").textContent, city: !!document.querySelector("#city canvas"),
     duties: Array.from(document.querySelectorAll("#target option"), o => o.value),
     actions: document.querySelectorAll("#action option").length,
+    limitation: document.getElementById("evidence-limitations").textContent,
   }));
   assert.equal(result.error, "");
   assert.ok(result.city && result.actions);
   assert.ok(result.duties.includes("branch") && result.duties.includes("mona"));
+  assert.match(result.limitation, /Current catalog context \(not recorded attempt evidence\): Applicable limitation linkage is unknown/);
+  assert.doesNotMatch(result.limitation, /automated gameplay results do not establish human enjoyment/);
+  const next = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?game=from-zero&seed=7` });
+  await next;
+  assert.match(await evaluate(({ document }) => document.getElementById("evidence-limitations").textContent),
+    /Applicable limitation linkage is unknown/);
 });
 
 cityTest("Going Viral quotes a workflow before investment and reports paid labor after review", async ({ evaluate, send, waitForNavigation }) => {
@@ -494,13 +530,15 @@ cityTest("Going Viral quotes a workflow before investment and reports paid labor
     el("apply").click();
     el("advance").click();
     return { quote, actual: el("realized").textContent, cash: el("balance").textContent,
-      value: el("return").textContent, error: el("error").textContent };
+      value: el("return").textContent, error: el("error").textContent, limitation: el("evidence-limitations").textContent };
   });
   assert.equal(result.error, "");
   assert.match(result.quote, /up front.*Manual:.*released.*pay back/s);
   assert.match(result.actual, /deployment.*-100\.0% labor ROI/s);
   assert.match(result.cash, /cash .* revenue .* total spend .* operating profit/);
   assert.match(result.value, /extra hours used .* labor value after costs \(not cash\)/);
+  assert.match(result.limitation, /Current catalog context \(not recorded attempt evidence\):/);
+  assert.match(result.limitation, /automated gameplay results do not establish human enjoyment or workplace outcomes/);
   const checkpoint = await evaluate(w => w.history.state.workshop.id);
   const reloaded = waitForNavigation();
   await send("Page.reload", {});

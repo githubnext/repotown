@@ -3,7 +3,20 @@
 
 /** @typedef {"higher" | "lower" | "neutral"} MetricDirection */
 
+export const METRIC_DEPENDENCY_GRAPH_VERSION = 2;
 export const reviewReadyMetrics = ["verdicts", "readyObligations", "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours"];
+
+/** @returns {"unknown" | "incomplete" | "complete"} */
+export function metricDependencyGraphStatus(entry) {
+  const definitions = entry.metricDefinitions ?? entry.metricDefs ?? entry.semantics?.metrics ?? {};
+  const hasDeclaredEdges = Object.values(definitions).some(definition =>
+    Object.hasOwn(definition ?? {}, "dependsOn"));
+  const status = entry.metricDependencyGraphStatus ?? (hasDeclaredEdges ? "incomplete" : "unknown");
+  if (status !== "unknown" && status !== "incomplete" && status !== "complete") {
+    throw new TypeError(`Invalid metric dependency graph status: ${status}`);
+  }
+  return status;
+}
 
 const isPlainObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -849,6 +862,42 @@ function confirmationDescriptor(entry, metric) {
 }
 
 /**
+ * Follow only explicitly declared metric dependencies; a missing dependency
+ * declaration is not evidence that a metric is unaffected.
+ * @param {any} entry
+ * @param {string} metric
+ */
+export function metricLimitations(entry, metric) {
+  const definitions = entry?.metricDefinitions ?? entry?.metricDefs ?? entry?.semantics?.metrics ?? {};
+  const known = new Set(entry?.metrics ?? Object.keys(definitions));
+  if (entry?.metricDependencyGraphStatus === "complete" && [...known].some(name =>
+    !Array.isArray(definitions[name]?.dependsOn))) {
+    throw new TypeError("A complete metric dependency graph must declare dependsOn for every metric.");
+  }
+  const ancestors = new Set();
+  const visiting = new Set();
+  function visit(name) {
+    if (visiting.has(name)) throw new Error(`Cyclic metric dependency: ${name}`);
+    if (ancestors.has(name)) return;
+    visiting.add(name);
+    const dependencies = definitions[name]?.dependsOn ?? [];
+    if (!Array.isArray(dependencies) || dependencies.some(dep => typeof dep !== "string" || !known.has(dep)))
+      throw new Error(`Invalid metric dependencies for ${name}`);
+    for (const dependency of dependencies) visit(dependency);
+    visiting.delete(name);
+    ancestors.add(name);
+  }
+  visit(metric);
+  const limitations = Array.isArray(entry?.limitations) ? entry.limitations : [];
+  return limitations.flatMap(limitation => {
+    if (!Array.isArray(limitation?.measurements)) return [];
+    if (limitation.measurements.includes(metric)) return [limitation];
+    const propagatedFrom = limitation.measurements.filter(name => ancestors.has(name));
+    return propagatedFrom.length ? [{ ...limitation, propagatedFrom }] : [];
+  });
+}
+
+/**
  * Resolve full declarative metadata for a study metric.
  * @param {any} entry
  * @param {string} metric
@@ -875,9 +924,7 @@ export function metricDefinition(entry, metric) {
         : null;
   }
   const resolvedSentinel = sentinel ?? null;
-  const declaredLimitations = Array.isArray(entry?.limitations)
-    ? entry.limitations.filter(lim => Array.isArray(lim?.measurements) && lim.measurements.includes(metric))
-    : [];
+  const declaredLimitations = metricLimitations(entry, metric);
   return {
     id: metric,
     name: metric,
@@ -899,9 +946,19 @@ export function metricDefinition(entry, metric) {
     population: typeof declared?.population === "string" && declared.population.trim()
       ? declared.population.trim()
       : "synthetic-town-seed",
+    ...(Array.isArray(declared?.dependsOn)
+      ? { dependsOn: [...declared.dependsOn] } : {}),
+    ...(typeof declared?.description === "string" && declared.description.trim()
+      ? { description: declared.description.trim() } : {}),
     denominator: metricDenominator(entry, metric, resolvedSentinel),
     version: Number.isInteger(declared?.version) ? declared.version : (entry?.measurementVersion ?? 1),
     sourceMechanism: metricSourceMechanism(entry, metric),
+    ...(typeof declared?.fidelity === "string" && declared.fidelity.trim()
+      ? { fidelity: declared.fidelity.trim() } : {}),
+    ...(typeof declared?.uncertainty === "string" && declared.uncertainty.trim()
+      ? { uncertainty: declared.uncertainty.trim() } : {}),
+    ...(typeof declared?.comparisonCompatibility === "string" && declared.comparisonCompatibility.trim()
+      ? { comparisonCompatibility: declared.comparisonCompatibility.trim() } : {}),
     ...(declaredLimitations.length ? { limitations: declaredLimitations } : {}),
   };
 }

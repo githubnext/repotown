@@ -6,7 +6,8 @@ const implementation = action => action === "code" || action === "delegate";
 
 export function prepareWorkload(seed, scenario, treatment) {
   const { panel, horizonDays, workloadSeed = seed } = treatment;
-  if (!["matched", "endogenous"].includes(panel) || horizonDays !== 4 ||
+  if (!["matched", "endogenous"].includes(panel) || ![4, 7].includes(horizonDays) ||
+      horizonDays === 7 && panel !== "matched" ||
       ![treatment.implementation, treatment.defects].every(mode => ["native", "matched"].includes(mode)))
     throw new Error("Invalid adoption workload treatment");
   const intake = Array.from({ length: horizonDays }, (_, day) => arrivals(workloadSeed, day, 1));

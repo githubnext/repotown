@@ -1,0 +1,57 @@
+{
+  "values": {
+    "deliveredUnits": 0,
+    "escapedDefectsPerAcceptedChange": null,
+    "escapedDefectsPerDeliveredUnit": null,
+    "escapeProbability": null,
+    "cleanAcceptanceRate": null,
+    "inspectionDiscoveries": 0,
+    "discoveriesPerInspectionHour": null,
+    "partialInspectionHours": 0,
+    "latentOpenDefects": 0,
+    "hiddenEscapes": 0,
+    "outstandingLatentDefects": 0,
+    "censoredDefects": 0,
+    "defectHoursAtRisk": 0,
+    "acceptedChangeObservationHours": 0
+  },
+  "latent": [
+    "introducedDefects",
+    "escapedDefects",
+    "escapedSeverity",
+    "cleanMerges",
+    "defectiveMerges",
+    "detectionFraction",
+    "escapeFraction",
+    "escapeProbability",
+    "escapedDefectsPerAcceptedChange",
+    "escapedDefectsPerDeliveredUnit",
+    "cleanAcceptanceRate",
+    "latentOpenDefects",
+    "hiddenEscapes",
+    "outstandingLatentDefects",
+    "censoredDefects",
+    "defectHoursAtRisk",
+    "severityDistribution"
+  ],
+  "severityDistribution": {
+    "scale": "Testing defect severity, not the native escapedSeverity point total",
+    "introduced": {},
+    "escaped": {}
+  },
+  "denominators": {
+    "acceptedChanges": 0,
+    "deliveredIssues": 0,
+    "introducedDefects": 0,
+    "activeInspectionHours": 0
+  },
+  "censoring": {
+    "cutoffSeconds": 36000,
+    "openPulls": 0,
+    "pendingVerifications": 0,
+    "openDefects": 0,
+    "pendingInspections": 0,
+    "exposure": "Defects: introduction to escape, fix, retirement or cutoff. Accepted changes: merge to cutoff.",
+    "interpretation": "Open defects are right-censored for escape. Rates include only events through cutoff and all partial inspection time."
+  }
+}
