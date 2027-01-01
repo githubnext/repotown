@@ -44,6 +44,39 @@ Support three evaluation modes:
 Explicitly declare the exogenous/endogenous boundary for each study.
 Prevent double-counting injected and internally generated work.
 
+### Observation compatibility checkpoint
+
+The [repository observation reducer](../../scripts/empirical/observations.mjs)
+uses a single-repository creation cohort in a half-open UTC window. The
+[enterprise telemetry lens](../../scripts/empirical/telemetry.mjs) is a
+separate object-event contract: it bins and samples supplied events and
+preserves declared coverage and censoring. The enterprise calibration path
+applies that lens to both supplied logs and simulated events. These two
+contracts are not automatically interchangeable, and neither supplies
+unrecorded workplace activity.
+
+| Simulated quantity | Potential observation | Compatibility and limitations |
+| --- | --- | --- |
+| Submission arrival | PR creation | Creation can precede readiness; the repository reducer does not infer a ready-for-review event. Its creation cohort excludes carry-in work. |
+| Review eligibility | Ready-for-review event | Potential mapping only. Informal readiness and changes before that event remain unobserved; do not substitute creation without declaring the different clock. |
+| Review waiting | First submitted non-author review | The reducer measures from PR creation, including off-shift time, and distinguishes missing, none and censored reviews. It is not necessarily eligibility-to-service waiting. |
+| Inspection effort | Review interactions | Interactions do not measure active inspection or its absence. Active effort is not recovered by the repository reducer. |
+| Rework | Subsequent commits | The reducer can use commits beyond the first as a revision proxy, not a count of rework attempts or pushes. Post-window snapshots may be unavailable. |
+| Acceptance | Merge event | A merge is an observable lifecycle event, not evidence that the change is correct or economically valuable. The reducer's merge fraction conditions on resolved pulls. |
+| Defect escape | Linked issue, revert or incident | Potential indicators have incomplete attribution and detection; an absent link is not proof of no escaped defect. |
+| Agent involvement | Authorship or activity metadata | Actor classification is heuristic; hidden assistance and human supervision are not reliably observed. |
+| Supervision | Intervention traces | Usually unavailable in repository activity; missing traces do not imply zero human labor. |
+| Compute cost | Actions usage and billing records | Attribution and pricing may be incomplete. The repository reducer's workflow duration is latest-attempt start to last update, not billed compute cost. |
+
+For comparison, declare the population, eligibility clock, coverage,
+resolution, missingness and censoring of each source, and transform both
+streams to the same observable before calculating a discrepancy. Generated
+CAO workloads and simulated defect truth are not independent organizational
+observations. The lens can enforce its own window, sampling and coverage
+contract; it cannot establish that an imported event was classified
+correctly, that private activity was captured, or that different observation
+contracts measure the same construct.
+
 ## 2. Pattern-oriented modeling
 
 Introduce a declarative registry of empirical behavioral patterns.
