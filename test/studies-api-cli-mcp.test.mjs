@@ -110,8 +110,10 @@ test("fidelity selection abstains without validated applicability and accuracy",
   });
   assert.equal(explicit.fidelitySelection.selected, null);
   assert.equal(explicit.fidelitySelection.rejected[0].profileBasis, "spec/empirical/campaign-portfolio.md");
-  const noProfile = await service.plan("security-campaigns", { fidelitySelection: fidelityRequest });
-  assert.equal(noProfile.fidelitySelection.rejected[0].profileBasis, null);
+  const profiledCandidate = await service.plan("security-campaigns", { fidelitySelection: fidelityRequest });
+  assert.equal(profiledCandidate.fidelitySelection.status, "abstain");
+  assert.equal(profiledCandidate.fidelitySelection.selected, null);
+  assert.equal(profiledCandidate.fidelitySelection.rejected[0].profileBasis, "spec/empirical/security-campaigns.md");
   await assert.rejects(() => service.plan("campaign-portfolio", {
     fidelitySelection: { ...fidelityRequest, accuracy: "" },
   }), /accuracy/);
@@ -174,6 +176,16 @@ test("fidelity profiles and synthetic panels do not establish validated selectio
 test("fidelity profile is catalog-backed discovery metadata across Studies transports", async () => {
   const cwd = join(REPO_ROOT, ".fidelity-profile-no-runs");
   const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const catalog = JSON.parse(await readFile(join(REPO_ROOT, "public/studies.json"), "utf8"));
+  const profileFields = ["executionPath", "granularity", "time", "workload", "resources", "interventions", "limitations", "basis"];
+  assert.ok(catalog.every(entry => entry.fidelityProfile), "every Study has an explicit fidelity profile");
+  for (const entry of catalog) {
+    const profile = entry.fidelityProfile;
+    assert.deepEqual(Object.keys(profile).sort(), [...profileFields].sort(), `${entry.id} has the complete profile shape`);
+    for (const [field, value] of Object.entries(profile))
+      assert.ok(typeof value === "string" && value.trim(), `${entry.id}.${field} is descriptive text`);
+    await stat(join(REPO_ROOT, profile.basis.split("#")[0]));
+  }
   const definition = await service.describe("enterprise-campaign-surge");
   const profile = definition.fidelityProfile;
   assert.match(profile.executionPath, /campaignSurgeTrial.*enterprise-twin/);
@@ -190,9 +202,17 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
   assert.equal((await service.plan(variant)).horizon.steps, 1);
   assert.deepEqual((await service.schema(variant))["x-repotown-study"].scientificContext.fidelityProfile, profile);
   assert.deepEqual((await service.estimate(variant)).fidelityProfile, profile);
-  assert.equal(Object.hasOwn(await service.describe("security-campaigns"), "fidelityProfile"), false);
-  assert.equal(Object.hasOwn(await service.plan("security-campaigns"), "fidelityProfile"), false);
-  assert.equal(Object.hasOwn((await service.schema("security-campaigns"))["x-repotown-study"].scientificContext, "fidelityProfile"), false);
+  const securityProfile = (await service.describe("security-campaigns")).fidelityProfile;
+  assert.ok(securityProfile);
+  assert.deepEqual((await service.plan("security-campaigns")).fidelityProfile, securityProfile);
+  assert.deepEqual((await service.schema("security-campaigns"))["x-repotown-study"].scientificContext.fidelityProfile, securityProfile);
+  for (const id of ["organizational-leverage", "playbook-holdout", "silent-dependency", "phishing-overload", "dummy"]) {
+    const profile = (await service.describe(id)).fidelityProfile;
+    assert.ok(profile, `${id} exposes its question-specific profile`);
+    assert.deepEqual((await service.schema(id))["x-repotown-study"].scientificContext.fidelityProfile, profile);
+    assert.deepEqual((await service.plan(id)).fidelityProfile, profile);
+    assert.deepEqual((await service.estimate(id)).fidelityProfile, profile);
+  }
   const actionsProfile = (await service.describe("actions-capacity")).fidelityProfile;
   assert.match(actionsProfile.time, /horizonSeconds.*drains/);
   assert.match(actionsProfile.workload, /fixed-duration attempts/);
