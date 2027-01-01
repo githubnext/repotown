@@ -73,7 +73,10 @@ service. Comparisons carry explicitly recorded limitations by run; Enterprise
 Campaign Surge also declares measurement-scoped limitations. Catalog fidelity
 profiles now describe adoption, the enterprise twin, campaign portfolio, Going
 Viral, Campaign Surge, Actions Capacity, AI Trust and developer Studies H–J,
-and Testing Studies A–G. These profiles are current discovery
+Testing Studies A–G, Automation Tax, Coordination Tax, Price of Success,
+Fragile Ecosystem, Centralization Dividend, the Calibrated Enterprise
+illustration and Enterprise Temporal Resolution.
+These profiles are current discovery
 metadata, not historical run provenance. General mechanism-level propagation,
 complete per-measurement coverage and complete per-study fidelity profiles
 remain open. Explicit `metricDefinitions.dependsOn` links propagate scoped

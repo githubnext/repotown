@@ -267,7 +267,12 @@ repair, detection or regression.
 All 128 cells completed at revision
 `8d4ea70aa6bc44d25a9740cdb917768286998c28` with zero inactive treatments.
 Input tapes and non-treatment population attributes matched within each
-seed across settings; no replay verification is claimed for this panel.
+seed across settings. A later one-worker replay of each of the four runs
+passed all seven verification checks, with 32 checkpoints per run and no
+mismatches. The checkout advanced from `6aeb5cd` through `160a6bd` during
+these replays, so they are not a single fixed-revision verification. An
+initial two-worker attempt timed out while initializing a simulator; the
+one-worker retry succeeded. Replay checks do not establish empirical validity.
 Each cell below is the four-seed mean of
 `implementation hours / introduced defects / clean merges / unfinished issues / censored defects`.
 These are descriptive cutoff measurements, not estimated causal effects.
