@@ -449,6 +449,7 @@ test("Clover limitation projection preserves scope and declared transitive sourc
   const resultsTool = await executeStudyTool(/** @type {any} */ (backend), "study_results", {});
   const compareTool = await executeStudyTool(/** @type {any} */ (backend), "study_compare", {});
   const explainTool = await executeStudyTool(/** @type {any} */ (backend), "study_explain", {});
+  assert.ok("limitations" in resultsTool.summaryForLlm);
   assert.deepEqual(resultsTool.summaryForLlm.limitations, expected);
   assert.deepEqual(compareTool.summaryForLlm.comparison.limitations, expected);
   assert.match(explainTool.summaryForLlm.explanation, /cost \(via base\)/);
