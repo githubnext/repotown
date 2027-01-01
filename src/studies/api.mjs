@@ -30,6 +30,7 @@ import { STUDY_EVENT_TYPES } from "./events.mjs";
 import { assessFidelitySelection, buildStudyExecutionPlan, FIDELITY_SELECTION_SCHEMA } from "./planner.mjs";
 import {
   createSanitizedBundle,
+  METRIC_DEPENDENCY_GRAPH_VERSION,
   sha256File,
   sha256Hex,
   studyDefinitionFingerprint,
@@ -224,13 +225,17 @@ function measurementLimitationsForComparison(entries, metricName) {
  * Recompute `reduceStudyResults` directly from `rec.manifest` + verified `rec.checkpoints`
  * so tampered `results.json` files on disk never corrupt `results()`, `compare()`, or `verify()`.
  * @param {Record<string, any>} rec
+ * @param {{ preserveLegacyOutcomeSemantics?: boolean }} [options]
  */
-export function recomputeResultsFromRecord(rec) {
+export function recomputeResultsFromRecord(rec, options = {}) {
   if (!rec || rec.historical) return rec?.results ?? null;
   if (!rec.manifest || !(rec.checkpoints instanceof Map) || rec.checkpoints.size === 0) {
     return rec.results ?? null;
   }
   const orderedTrials = getOrderedCheckpointTrials(rec);
+  const graphVersion = rec.manifest.studyMetadata?.metricDependencyGraphVersion;
+  const preserveLegacyOutcomeSemantics = options.preserveLegacyOutcomeSemantics ??
+    (graphVersion === undefined || graphVersion < METRIC_DEPENDENCY_GRAPH_VERSION);
   const fresh = reduceStudyResults({
     studyId: rec.manifest.studyId ?? rec.state?.studyId,
     templateId: rec.manifest.templateId ?? rec.state?.templateId,
@@ -245,6 +250,7 @@ export function recomputeResultsFromRecord(rec) {
     referenceArm: rec.manifest.protocol?.referenceArm ?? "reference",
     metricsMeta: rec.manifest.studyMetadata?.metricsMeta ?? [],
     limitations: rec.manifest.studyMetadata?.limitations ?? [],
+    preserveLegacyOutcomeSemantics,
     factorial: rec.manifest.studyMetadata?.factorial ?? null,
     trials: orderedTrials,
   });
@@ -258,6 +264,48 @@ export function recomputeResultsFromRecord(rec) {
     });
   }
   return fresh;
+}
+
+/**
+ * Keep the outcome written by a pre-v2 run distinct from a current graph-qualified replay.
+ * The recorded value is read only from the saved results artifact; missing values stay unknown.
+ * @param {Record<string, any>} rec
+ * @param {Record<string, any>} summary
+ */
+function addPreV2OutcomeContext(rec, summary) {
+  if (!summary) return summary;
+  const graphVersion = rec.manifest?.studyMetadata?.metricDependencyGraphVersion;
+  if (rec.historical || (graphVersion !== undefined &&
+      graphVersion >= METRIC_DEPENDENCY_GRAPH_VERSION)) return summary;
+
+  const savedOutcome = rec.onDiskResults?.scientificOutcome;
+  const recordedScientificOutcome = savedOutcome && typeof savedOutcome === "object" &&
+    typeof savedOutcome.decision === "string" ? savedOutcome : null;
+  const qualified = recomputeResultsFromRecord(rec, { preserveLegacyOutcomeSemantics: false });
+  return {
+    ...summary,
+    ...(!recordedScientificOutcome && {
+      scientificOutcome: {
+        decision: "abstain",
+        reason: "No scientific decision was present in the saved pre-v2 results artifact; the recorded historical outcome is unknown.",
+        primaryMetric: null,
+        referenceArm: summary.referenceArm,
+        bestCandidateArm: null,
+        minPairedSeedsRequired: null,
+        observedPairedSeeds: null,
+        guardrailViolations: [],
+      },
+    }),
+    recordedScientificOutcome,
+    recordedOutcomeStatus: recordedScientificOutcome ? "recorded" : "unknown",
+    recordedOutcomeMatchesReplay: recordedScientificOutcome
+      ? isDeepStrictEqual(
+        stripGeneratedAt(recordedScientificOutcome),
+        stripGeneratedAt(summary.scientificOutcome),
+      )
+      : null,
+    completenessQualifiedOutcome: qualified?.scientificOutcome ?? null,
+  };
 }
 
 function matchesTemplateArms(templateId, arms, defaults) {
@@ -1255,7 +1303,7 @@ export function createStudiesService(config = {}) {
   async function results(runId, options = {}) {
     const loaded = await loadRunOrArchive(runId);
     const orderedTrials = loaded.historical ? loaded.trials : getOrderedCheckpointTrials(loaded);
-    const summary = loaded.historical
+    const reducedSummary = loaded.historical
       ? loaded.results
       : (recomputeResultsFromRecord(loaded) ?? reduceStudyResults({
         studyId: loaded.manifest?.studyId ?? loaded.state.studyId,
@@ -1271,6 +1319,7 @@ export function createStudiesService(config = {}) {
         factorial: loaded.manifest?.studyMetadata?.factorial ?? null,
         trials: orderedTrials,
       }));
+    const summary = loaded.historical ? reducedSummary : addPreV2OutcomeContext(loaded, reducedSummary);
 
     const armFilter = options.arm?.trim();
     const metricFilter = options.metric?.trim();
@@ -1323,6 +1372,12 @@ export function createStudiesService(config = {}) {
       } : {}),
       executionStatus: loaded.state.status,
       scientificOutcome: summary.scientificOutcome,
+      ...(summary.recordedOutcomeStatus ? {
+        recordedOutcomeStatus: summary.recordedOutcomeStatus,
+        recordedScientificOutcome: summary.recordedScientificOutcome,
+        recordedOutcomeMatchesReplay: summary.recordedOutcomeMatchesReplay,
+        completenessQualifiedOutcome: summary.completenessQualifiedOutcome,
+      } : {}),
       referenceArm: summary.referenceArm,
       armNames: summary.armNames,
       seeds: summary.seeds,
@@ -1370,6 +1425,12 @@ export function createStudiesService(config = {}) {
       studyId: res.studyId,
       executionStatus: res.executionStatus,
       scientificOutcome: res.scientificOutcome,
+      ...(res.recordedOutcomeStatus ? {
+        recordedOutcomeStatus: res.recordedOutcomeStatus,
+        recordedScientificOutcome: res.recordedScientificOutcome,
+        recordedOutcomeMatchesReplay: res.recordedOutcomeMatchesReplay,
+        completenessQualifiedOutcome: res.completenessQualifiedOutcome,
+      } : {}),
       metrics: res.metrics,
       arms: res.arms,
       ...(res.limitations?.length ? { limitations: res.limitations } : {}),
@@ -1824,7 +1885,8 @@ export function createStudiesService(config = {}) {
    */
   async function explain(runId, options = {}) {
     const loaded = await loadRunOrArchive(runId);
-    const summary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
+    const reducedSummary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
+    const summary = loaded.historical ? reducedSummary : addPreV2OutcomeContext(loaded, reducedSummary);
     if (!summary) {
       throw conflictStudyError(`Run ${runId} has no observations yet (status: ${loaded.state.status}).`);
     }
@@ -1840,8 +1902,17 @@ export function createStudiesService(config = {}) {
    */
   async function diagnose(runId) {
     const loaded = await loadRunOrArchive(runId);
-    const summary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
-    return diagnoseStudyRun(loaded.state, summary);
+    const reducedSummary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
+    const summary = loaded.historical ? reducedSummary : addPreV2OutcomeContext(loaded, reducedSummary);
+    return {
+      ...diagnoseStudyRun(loaded.state, summary),
+      ...(summary?.recordedOutcomeStatus ? {
+        recordedOutcomeStatus: summary.recordedOutcomeStatus,
+        recordedScientificOutcome: summary.recordedScientificOutcome,
+        recordedOutcomeMatchesReplay: summary.recordedOutcomeMatchesReplay,
+        completenessQualifiedOutcome: summary.completenessQualifiedOutcome,
+      } : {}),
+    };
   }
 
   /**

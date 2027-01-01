@@ -1,10 +1,35 @@
 import { isDeepStrictEqual } from "node:util";
 import { adoptionReport } from "../engine/adoption-report.js";
-import { sha256Hex, studyDefinitionFingerprint } from "./provenance.mjs";
+import { METRIC_DEPENDENCY_GRAPH_VERSION, sha256Hex, studyDefinitionFingerprint } from "./provenance.mjs";
 import { validationStudyError } from "./definitions.mjs";
 
 const arms = [..."ABCDEFGH"];
 const provenanceKeys = ["gitCommit", "workerSha256", "recipeSha256", "oddSha256", "simRuntimeSha256", "implementationDigest", "implementationRevision"];
+
+/** Describe whether the specialized family result meets the current dependency-graph gate. */
+export function phase2gOutcomeQualification(metadata = {}) {
+  const metrics = metadata.metricsMeta ?? [];
+  const scopedLimitations = metrics.some(metric =>
+    metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
+    metadata.limitations?.some(limitation => Array.isArray(limitation.measurements));
+  const graphComplete = metadata.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+    metrics.length > 0 && metrics.every(metric =>
+      metric.dependencyGraphStatus === "complete" && Array.isArray(metric.dependsOn));
+  const graphIncomplete = metrics.some(metric =>
+    metric.dependencyGraphStatus === "incomplete" ||
+    (metric.dependencyGraphStatus === "complete" && !Array.isArray(metric.dependsOn)));
+  const graphStatus = graphComplete ? "complete" : graphIncomplete ? "incomplete" : "unknown";
+  const status = scopedLimitations && !graphComplete ? "not-qualified" : "eligible";
+  return {
+    status,
+    graphStatus,
+    graphVersion: metadata.metricDependencyGraphVersion ?? null,
+    scopedLimitationsPresent: scopedLimitations,
+    message: status === "not-qualified"
+      ? `The Phase 2G family scorecard is preserved as computed, but its decision labels are not graph-completeness-qualified: measurement-scoped limitations are present and the dependency graph is ${graphStatus}. Treat family decisions as descriptive; downstream affected metrics cannot be ruled out.`
+      : "The Phase 2G family scorecard is preserved as computed; the dependency-graph gate does not block its interpretation.",
+  };
+}
 
 /** Analyze only the complete preregistered cohort, using verified checkpoints. */
 export function phase2gCohort(records) {
@@ -68,8 +93,10 @@ export function phase2gCohort(records) {
   if (report.status !== "descriptive" || !("phase2g" in report) || !report.phase2g?.fixedTargetComplete ||
       !("protocol" in report) || !("inactive" in report))
     throw validationStudyError("Phase 2G requires complete active audited treatments.");
+  const qualification = phase2gOutcomeQualification(baseline.metadata);
   return { analysis: "phase-2g", runIds: records.map(r => r.manifest.runId),
     seeds: seeds.toSorted((a, b) => a - b), trialCount: trials.length,
     provenance: baseline.fingerprints, protocol: report.protocol,
-    audit: { status: report.status, inactive: report.inactive }, phase2g: report.phase2g };
+    audit: { status: report.status, inactive: report.inactive },
+    phase2g: { ...report.phase2g, qualification } };
 }

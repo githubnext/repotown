@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,7 +11,11 @@ import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
 import { compareStudyArms, studyLimitations } from "../src/engine/study-semantics.js";
 import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
 import { recordedStudyLimitations } from "../src/server/studies-http.mjs";
-import { createStudiesService, requireMatchingAdoptionInputs } from "../src/studies/api.mjs";
+import {
+  createStudiesService,
+  recomputeResultsFromRecord,
+  requireMatchingAdoptionInputs,
+} from "../src/studies/api.mjs";
 import { buildMetricsMetadata, metricSemanticMismatches, reduceStudyResults } from "../src/studies/semantics.mjs";
 
 const seed = 2701;
@@ -30,6 +34,46 @@ test("Clover and the host use the same audited pilot contrasts, including revers
   const service = createStudiesService({ cwd });
   const study = await resolveStudy(template);
   const { runId, trials, results } = await service.run(template, { jobs: 2 });
+  const runDir = join(cwd, ".repotown", "runs", runId);
+  const manifestPath = join(runDir, "manifest.json");
+  const resultsPath = join(runDir, "results.json");
+  const savedResultsText = await readFile(resultsPath, "utf8");
+  const savedResults = JSON.parse(savedResultsText);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  delete manifest.studyMetadata.metricDependencyGraphVersion;
+  manifest.studyMetadata.metricsMeta = manifest.studyMetadata.metricsMeta.map(
+    ({ dependencyGraphStatus, ...metric }) => metric,
+  );
+  await writeFile(manifestPath, JSON.stringify(manifest));
+
+  const legacyView = await service.results(runId);
+  assert.equal(legacyView.recordedOutcomeStatus, "recorded");
+  assert.deepEqual(legacyView.recordedScientificOutcome, savedResults.scientificOutcome);
+  assert.ok(legacyView.completenessQualifiedOutcome);
+  assert.equal(legacyView.recordedOutcomeMatchesReplay, true);
+  assert.equal(await readFile(resultsPath, "utf8"), savedResultsText);
+  const explanation = await service.explain(runId);
+  assert.deepEqual(explanation.recordedScientificOutcome, savedResults.scientificOutcome);
+  assert.ok(explanation.caveats.some(item => item.includes("current completeness-qualified replay")));
+  const diagnosis = await service.diagnose(runId);
+  assert.deepEqual(diagnosis.recordedScientificOutcome, savedResults.scientificOutcome);
+  assert.ok(diagnosis.completenessQualifiedOutcome);
+
+  const noRecordedOutcome = { ...savedResults };
+  delete noRecordedOutcome.scientificOutcome;
+  const noRecordedOutcomeText = JSON.stringify(noRecordedOutcome);
+  await writeFile(resultsPath, noRecordedOutcomeText);
+  const unknownView = await service.results(runId);
+  assert.equal(unknownView.recordedOutcomeStatus, "unknown");
+  assert.equal(unknownView.recordedScientificOutcome, null);
+  assert.equal(unknownView.recordedOutcomeMatchesReplay, null);
+  assert.equal(unknownView.scientificOutcome.decision, "abstain");
+  assert.match(unknownView.scientificOutcome.reason, /historical outcome is unknown/);
+  assert.equal(await readFile(resultsPath, "utf8"), noRecordedOutcomeText);
+  const unknownExplanation = await service.explain(runId);
+  assert.equal(unknownExplanation.recordedOutcomeStatus, "unknown");
+  assert.ok(unknownExplanation.caveats.some(item => item.includes("recorded historical decision is unknown")));
+
   const effect = results.adoption.metrics.cleanMerges.effects["C-A"];
   const clover = compareStudyArms(study, trials, { metrics: ["cleanMerges"] });
   const clean = clover.comparisons.find(c => c.candidateArm === "C").metrics[0];
@@ -199,6 +243,66 @@ test("adoption metric contracts match reducer units, denominators, missingness a
     { ...byName.cleanMerges, uncertainty: "different method" }).some(reason => reason.includes("uncertainty")));
   assert.ok(metricSemanticMismatches(byName.cleanMerges,
     { ...byName.cleanMerges, comparisonCompatibility: undefined }).some(reason => reason.includes("comparisonCompatibility")));
+});
+
+test("legacy run reads preserve recorded outcome parity while v2 interpretation gates unknown graphs", () => {
+  const entry = {
+    id: "legacy-adoption-test",
+    metrics: ["value", "base"],
+    metricDefinitions: {
+      value: { direction: "higher", unit: "items" },
+      base: { direction: "neutral", unit: "items" },
+    },
+    limitations: [{ id: "base-gap", measurements: ["base"] }],
+  };
+  const metricsMeta = buildMetricsMetadata(entry).map(({ dependencyGraphStatus, ...legacyMetric }) => legacyMetric);
+  const seeds = [1, 2, 3, 4];
+  const trials = seeds.flatMap(seed => [
+    { arm: "A", seed, state: { value: 0, base: 0 } },
+    { arm: "B", seed, state: { value: 1, base: 0 } },
+  ]);
+  const reduceInput = {
+    studyId: entry.id,
+    templateId: entry.id,
+    title: "Legacy outcome parity",
+    question: "Does the candidate improve?",
+    executionStatus: "completed",
+    armNames: ["A", "B"],
+    seeds,
+    referenceArm: "A",
+    metricsMeta,
+    limitations: entry.limitations,
+    trials,
+  };
+  const recordedResults = reduceStudyResults({
+    ...reduceInput,
+    preserveLegacyOutcomeSemantics: true,
+  });
+  assert.equal(recordedResults.scientificOutcome.decision, "supported");
+
+  const record = {
+    manifest: {
+      studyId: entry.id,
+      templateId: entry.id,
+      title: reduceInput.title,
+      protocol: { question: reduceInput.question, measurementVersion: 1, referenceArm: "A" },
+      design: { arms: { A: {}, B: {} }, seeds, totalTrials: trials.length },
+      studyMetadata: { metricsMeta, limitations: entry.limitations, metricDependencyGraphVersion: 1 },
+    },
+    state: { status: "completed", studyId: entry.id },
+    checkpoints: new Map(trials.map((trial, index) => [index, { trial }])),
+    results: recordedResults,
+  };
+  const recomputedLegacy = recomputeResultsFromRecord(record);
+  assert.deepEqual(recomputedLegacy, recordedResults);
+
+  const v2Record = structuredClone(record);
+  v2Record.manifest.studyMetadata.metricDependencyGraphVersion = 2;
+  v2Record.manifest.studyMetadata.metricsMeta = metricsMeta.map(metric =>
+    ({ ...metric, dependencyGraphStatus: "unknown" }));
+  const interpretedV2 = recomputeResultsFromRecord(v2Record);
+  assert.equal(interpretedV2.scientificOutcome.decision, "abstain");
+  assert.equal(interpretedV2.scientificOutcome.observedPairedSeeds, 4);
 });
 
 test("adoption dependency declarations follow actual metric reducers without inferring shared-event edges", async () => {

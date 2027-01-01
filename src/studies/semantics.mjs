@@ -549,6 +549,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
  *   armSummaries: Record<string, Record<string, ReturnType<typeof summarizeArmMetric>>>,
  *   comparisons: Array<{ candidateArm: string, referenceArm: string, metrics: Record<string, ReturnType<typeof compareMetricSeries>> }>,
  *   limitations?: Array<Record<string, any>>,
+ *   preserveLegacyOutcomeSemantics?: boolean,
  *   separateEndpoints?: boolean,
  *   minPairedSeeds?: number
  * }} params
@@ -557,17 +558,26 @@ export function evaluateScientificOutcome(params) {
   const hasScopedLimitations = params.metricsMeta.some(metric =>
     metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
     params.limitations?.some(limitation => Array.isArray(limitation.measurements));
-  if (hasScopedLimitations && params.metricsMeta.some(metric =>
+  if (!params.preserveLegacyOutcomeSemantics && hasScopedLimitations && params.metricsMeta.some(metric =>
     metric.dependencyGraphStatus !== "complete")) {
+    const primaryMetric = params.metricsMeta.find(metric =>
+      metric.role === "primary" && metric.direction !== "neutral") ??
+      params.metricsMeta.find(metric => metric.direction !== "neutral" && metric.role !== "cost") ??
+      params.metricsMeta.find(metric => metric.direction !== "neutral") ??
+      params.metricsMeta[0];
+    const observedCounts = primaryMetric
+      ? params.comparisons.map(comparison => comparison.metrics[primaryMetric.name]?.nPairs)
+        .filter(count => Number.isInteger(count) && count >= 0)
+      : [];
     return {
       decision: /** @type {ScientificDecision} */ ("abstain"),
       reason: "A measurement-scoped limitation is present, but the metric dependency graph is unknown or incomplete; downstream affected metrics cannot be ruled out.",
       confidenceLevel: 0.95,
-      primaryMetric: params.metricsMeta.find(metric => metric.role === "primary")?.name ?? params.metricsMeta[0]?.name ?? null,
+      primaryMetric: primaryMetric?.name ?? null,
       referenceArm: params.referenceArm,
       bestCandidateArm: null,
       minPairedSeedsRequired: params.minPairedSeeds ?? 4,
-      observedPairedSeeds: 0,
+      observedPairedSeeds: observedCounts.length ? Math.max(...observedCounts) : null,
       guardrailViolations: [],
     };
   }
@@ -1227,6 +1237,7 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
  *   referenceArm: string,
  *   metricsMeta: MetricMetadata[],
  *   limitations?: Array<Record<string, any>>,
+ *   preserveLegacyOutcomeSemantics?: boolean,
  *   factorial?: Record<string, any>,
  *   trials: Array<{ arm: string, seed: number | string, config?: Record<string, any>, position?: { step: number, time?: number }, state: Record<string, any> }>
  * }} input
@@ -1246,6 +1257,7 @@ export function reduceStudyResults(input) {
     referenceArm,
     metricsMeta: declaredMetrics,
     limitations = [],
+    preserveLegacyOutcomeSemantics = false,
     factorial = null,
     trials,
   } = input;
@@ -1365,6 +1377,7 @@ export function reduceStudyResults(input) {
       armSummaries,
       comparisons,
       limitations,
+      preserveLegacyOutcomeSemantics,
     });
 
   const factorialEffects = factorial
@@ -1451,6 +1464,14 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
   const caveats = [
     "Simulated RepoTown trials evaluate mechanism trade-offs on matched synthetic seeds, not empirical production forecasts.",
   ];
+  if (summary.recordedOutcomeStatus === "unknown") {
+    caveats.push("No scientific decision was present in the saved pre-v2 results artifact; the recorded historical decision is unknown.");
+  } else if (summary.recordedOutcomeStatus === "recorded") {
+    caveats.push(
+      `Saved pre-v2 decision: ${summary.recordedScientificOutcome?.decision ?? "unknown"}; ` +
+      `current completeness-qualified replay: ${summary.completenessQualifiedOutcome?.decision ?? "unavailable"}.`,
+    );
+  }
   if (summary.interpretation) caveats.push(summary.interpretation);
   if (censoredMetrics.length) {
     caveats.push(`Right-censored observations occurred on: ${censoredMetrics.join(", ")} (read conditional means alongside event counts).`);
@@ -1567,6 +1588,12 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     audience,
     executionStatus: summary.executionStatus,
     scientificDecision: outcome.decision,
+    ...(summary.recordedOutcomeStatus ? {
+      recordedOutcomeStatus: summary.recordedOutcomeStatus,
+      recordedScientificOutcome: summary.recordedScientificOutcome,
+      recordedOutcomeMatchesReplay: summary.recordedOutcomeMatchesReplay,
+      completenessQualifiedOutcome: summary.completenessQualifiedOutcome,
+    } : {}),
     headline,
     reason: outcome.reason,
     primaryMetric: primary?.name ?? null,

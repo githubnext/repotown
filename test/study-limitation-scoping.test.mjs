@@ -141,6 +141,7 @@ test("unknown and incomplete dependency graphs cannot promote outcomes with scop
       limitations: [scoped],
     });
     assert.equal(uncertain.decision, "abstain");
+    assert.equal(uncertain.observedPairedSeeds, 4);
     assert.match(uncertain.reason, /dependency graph is unknown or incomplete/);
   }
 
