@@ -226,7 +226,7 @@ export async function diagnoseMorris(store, context) {
   if (active) return recovery;
   const { adoptionSensitivity } = await import("./adoption-sensitivity.mjs");
   const analysis = adoptionSensitivity(panels);
-  if (analysis.status !== "exploratory") throw validationStudyError("Incomplete Morris coverage.");
+  if (!("balanced" in analysis)) throw validationStudyError("Incomplete Morris coverage.");
   const sensitivity = Object.fromEntries(Object.entries(analysis.balanced).map(([metric, { ranking, statistics }]) =>
     [metric, ranking.map(factor => {
       const { muStar, n, leaveOneOutRanks } = statistics[factor];
