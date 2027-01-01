@@ -1,4 +1,5 @@
 import { canonical } from "../../engine/modules/util.js";
+import { compressIntake } from "../../engine/modules/adoption-treatment.js";
 import { advanceTrust, arrivals, authors } from "./ai-trust-town.js";
 
 const tuple = ({ id, work }) => [id, work.assigneeId, work.domain, work.priority, ...work.regions];
@@ -11,13 +12,18 @@ export function prepareWorkload(seed, scenario, treatment) {
       typeof drain !== "boolean" || drain && horizonDays !== 7 ||
       ![treatment.implementation, treatment.defects].every(mode => ["native", "matched"].includes(mode)))
     throw new Error("Invalid adoption workload treatment");
-  const intake = Array.from({ length: horizonDays }, (_, day) =>
+  const batches = Array.from({ length: horizonDays }, (_, day) =>
     drain && day >= 4 ? [] : arrivals(workloadSeed, day, 1));
+  const intake = treatment.compressedIntake ? compressIntake(batches) : batches;
   const demand = intake.map(day => day.map(tuple));
   if (canonical(scenario.data.issues.map(tuple)) !== canonical(demand[0]))
     throw new Error("Unmatched initial adoption tasks");
   const receipts = { claims: [], assessments: [] };
   const delegates = new Map();
+  const trace = treatment.sessionTrace && (receipts.sessions = { decisions: [], releases: [], byOwner: {} });
+  if (trace) for (const owner of authors) trace.byOwner[owner] = {
+    noTask: 0, occupiedSeconds: [0, 0, 0], executingSeconds: [0, 0, 0], overloadSeconds: 0,
+  };
   if (treatment.extraSession) receipts.peakDelegatedSessions = 0;
   const active = new Map(), submitted = new Set(), started = new Set();
   let nextDay = 0, extraTasks = 0, cancelledImplementations = 0, abandoned = 0;
@@ -29,6 +35,20 @@ export function prepareWorkload(seed, scenario, treatment) {
       matchImplementation: treatment.implementation === "matched",
       matchDefects: treatment.defects === "matched",
       agentHazard: treatment.agentHazard,
+      ...(trace && {
+        sessionDecision(row) {
+          if (!trace.byOwner[row.owner]) return;
+          if (row.tasks.length) trace.decisions.push(row);
+          else trace.byOwner[row.owner].noTask++;
+        },
+        sessionInterval(id, dt, occupied, executing, overloadSeconds) {
+          const actor = trace.byOwner[id];
+          if (!actor) return;
+          actor.occupiedSeconds[occupied] += dt;
+          actor.executingSeconds[executing] += dt;
+          actor.overloadSeconds += overloadSeconds;
+        },
+      }),
       claimed(row) { receipts.claims.push(row); },
       assessed(row) { receipts.assessments.push(row); },
     });
@@ -45,10 +65,11 @@ export function prepareWorkload(seed, scenario, treatment) {
       concurrentImplementations = Math.max(concurrentImplementations, active.size);
       concurrentAuthorTasks = Math.max(concurrentAuthorTasks, [...active.values()].filter(id => id === owner).length);
     });
-    function finish({ action, target, owner }, completed) {
+    function finish({ action, target, owner, time }, completed) {
       if (!implementation(action)) return;
       if (active.get(target) !== owner) throw new Error("Unmatched implementation release");
       active.delete(target);
+      if (trace && action === "delegate") trace.releases.push({ owner, target, at: time, completed });
       if (treatment.extraSession && action === "delegate") delegates.set(owner, delegates.get(owner) - 1);
       if (completed) submitted.add(owner);
       else cancelledImplementations++;

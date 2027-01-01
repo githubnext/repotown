@@ -1739,14 +1739,19 @@ export function evaluateCheckExecution({
   independence = {},
   hypotheses = {},
   executionOrdinal = 0,
+  traceDetection = false,
 }) {
   const activeAssets = assets.filter(a => a.status === "active");
   const rng = random(JSON.stringify([seed, "check-exec", runKey, executionOrdinal]));
+  const notExecuted = underlyingCause => ({
+    underlyingCause, triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [],
+    ...(traceDetection && { evidence: [], evaluations: [] }),
+  });
 
   if (!activeAssets.length) {
     return {
       observable: { conclusion: "neutral", symptom: "no-active-tests", durationSeconds: 2, failingAssetIds: [], logClue: "empty-suite" },
-      latent: { underlyingCause: "clean-pass", triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [] },
+      latent: notExecuted("clean-pass"),
     };
   }
 
@@ -1754,20 +1759,20 @@ export function evaluateCheckExecution({
   if (rng() < infrastructureFailureRate) {
     return {
       observable: { conclusion: "failure", symptom: "runner-error", durationSeconds: 18, failingAssetIds: [], logClue: "runner-lost" },
-      latent: { underlyingCause: "infrastructure-failure", triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [] },
+      latent: notExecuted("infrastructure-failure"),
     };
   }
   const suiteSeconds = sum(activeAssets.map(a => Math.max(2, a.executionCost * 35)));
   if (rng() < clamp(timeoutPressure * Math.max(0, (suiteSeconds - 420) / 2400), 0, 0.65)) {
     return {
       observable: { conclusion: "failure", symptom: "timed-out", durationSeconds: suiteSeconds, failingAssetIds: [activeAssets[0].id], logClue: "step-timeout" },
-      latent: { underlyingCause: "timeout", triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [] },
+      latent: notExecuted("timeout"),
     };
   }
   if (rng() < clamp(0.025 * Math.pow(1 - environmentFidelity, 1.5), 0, 0.28)) {
     return {
       observable: { conclusion: "failure", symptom: "env-error", durationSeconds: Math.round(suiteSeconds * 0.45), failingAssetIds: [activeAssets[0].id], logClue: "config-drift" },
-      latent: { underlyingCause: "environment-mismatch", triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [] },
+      latent: notExecuted("environment-mismatch"),
     };
   }
 
@@ -1779,6 +1784,7 @@ export function evaluateCheckExecution({
   const failingAssetIds = new Set();
 
   const evidence = [];
+  const evaluations = traceDetection ? [] : null;
   const liveDefects = defects.filter(d => d.status !== "fixed" && d.status !== "escaped" && d.status !== "retired");
   for (const asset of activeAssets) {
     const assetKey = `${seed}|asset-exec|${runKey}|${asset.id}|${executionOrdinal}`;
@@ -1804,6 +1810,7 @@ export function evaluateCheckExecution({
         executionOrdinal,
         availableTimeHours: Math.max(0.2, (asset.executionCost * 0.6) / Math.max(1, asset.cohortSize ?? 1)),
       });
+      evaluations?.push({ assetId: asset.id, defectId: defect.id, ...res });
       if (res.triggered) triggeredDefects.add(defect.id);
       if (res.observed) {
         observedDefects.add(defect.id);
@@ -1854,6 +1861,7 @@ export function evaluateCheckExecution({
       triggeredDefects: [...triggeredDefects],
       observedDefects: [...observedDefects],
       detectedDefects: [...detectedDefects],
+      ...(evaluations && { evaluations }),
       flakyAssetIds,
       brokenAssetIds,
     },

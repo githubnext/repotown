@@ -4,7 +4,7 @@ import { draws, pairedDifference } from "../engine/paired-difference.js";
 import { random } from "../engine/util.js";
 import { hazards, holdout, minutes } from "./adoption-calibration.mjs";
 
-const contrasts = ["B-A", "F-E", "E-A", "F-B", "D-B", "H-F", "(F-E)-(B-A)"];
+const historical = ["B-A", "F-E", "E-A", "F-B", "D-B", "H-F", "(F-E)-(B-A)"];
 const byKey = (keys, read) => Object.fromEntries(keys.map(k => [k, read(k)]));
 
 // A run of exact ties is not a sign reversal unless opposite signs flank it.
@@ -25,7 +25,8 @@ function estimate(values, key) {
   return { nPairs, delta, ci95 };
 }
 
-export function adoptionBreakpoints(rows) {
+export function adoptionBreakpoints(rows, { includeFixed = false } = {}) {
+  const contrasts = includeFixed ? [...historical, "D-C", "H-G"] : historical;
   const metrics = ["cleanMerges", "submissions", "reviewWaitingHours"];
   if (rows.length !== holdout.length * 8 * minutes.length * hazards.length ||
       rows.some(r => metrics.some(k => !Number.isFinite(r.values[k]))))

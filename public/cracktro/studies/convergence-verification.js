@@ -1,4 +1,5 @@
 import town from "../../engine/modules/index.js";
+import { compressIntake } from "../../engine/modules/adoption-treatment.js";
 import { reviewReadiness } from "../../engine/modules/convergence-workload.js";
 import { attentionProbes, observeReviewerService } from "../../engine/modules/convergence-service.js";
 import { group } from "../../engine/modules/experiment-statistics.js";
@@ -142,6 +143,7 @@ export function run(seed, requested, options = null, workTransition = null, prep
   const scenario = aiTrustTown(seed, requested);
   const horizonDays = prepare ? requested.horizonDays : days;
   const matchedInputs = structuredClone(adoptionInputs(seed, scenario, horizonDays));
+  if (prepare && requested.compressedIntake) matchedInputs.demand = compressIntake(matchedInputs.demand);
   if (prepare && requested.drain) matchedInputs.demand = matchedInputs.demand.map((day, i) => i < 4 ? day : []);
   const { data, game, playbooks } = scenario;
   if (requested.specialist) {
