@@ -1976,13 +1976,15 @@ export function createStudiesService(config = {}) {
     }, evidenceRefs);
     if (metadata.templateId !== "agent-adoption-verification") return diagnosis;
     const { default: audit } = await import("../../spec/agent-adoption-mechanisms.json", { with: { type: "json" } });
-    const { exposureDiagnosis } = await import("./adoption-mechanisms.mjs");
+    const { exposureDiagnosis, mechanismScorecard } = await import("./adoption-mechanisms.mjs");
+    const publication = "spec/empirical/fixtures/agent-adoption-mechanisms-v1.json";
+    const publishedMechanisms = mechanismScorecard(JSON.parse(readFileSync(new URL(`../../${publication}`, import.meta.url), "utf8")));
     const exposure = !loaded.historical && loaded.state.status === "completed" ? exposureDiagnosis(loaded.trials) : null;
     const parameterEvidenceGaps = audit.parameterEvidence.parameters
       .filter(row => row.calibration === "unknown").map(row => row.identity);
     evidenceRefs.push({ source: "spec/agent-adoption-mechanisms.json#parameterEvidence" },
-      { source: "spec/agent-adoption-mechanisms.json#parameterLiterature" });
-    const research = { parameterEvidenceGaps, parameterLiterature: audit.parameterLiterature,
+      { source: "spec/agent-adoption-mechanisms.json#parameterLiterature" }, { source: publication });
+    const research = { parameterEvidenceGaps, parameterLiterature: audit.parameterLiterature, publishedMechanisms,
       ...(exposure && { interventionExposure: exposure }) };
     try {
       const { diagnoseMorris } = await import("./adoption-morris.mjs");

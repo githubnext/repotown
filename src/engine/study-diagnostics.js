@@ -68,6 +68,7 @@ export async function browserStudyDiagnostics(study, run) {
 
 export function formatStudyDiagnostics(d) {
   const { dimensions, dependencyGraph, limitationIds } = d.qualification;
+  const published = d.publishedMechanisms;
   return [
     `${d.studyId} · ${d.runId ?? "browser-local"} · ${d.executionStatus} · ${d.scientificDecision}`,
     `Measurement: ${d.measurementVersion ?? "unknown"} · Dependency graph: ${d.graphVersion ?? "unknown"} (${dependencyGraph.coverage})`,
@@ -85,9 +86,22 @@ export function formatStudyDiagnostics(d) {
         `${name}: ${effects.map(e => `${e.factor} ${e.muStar.toPrecision(3)} (n=${e.validTrajectories})`).join(", ") || "no supported steps"}`)] : []),
     ] : []),
     ...(d.interventionExposure ? [
-      `This run: ${d.interventionExposure.cells} cells; generated / accepted / executed / detecting test assets: ` +
+      `This run: ${d.interventionExposure.cells} cell${d.interventionExposure.cells === 1 ? "" : "s"}; ` +
+      `generated / accepted / executed / detecting test assets: ` +
       ["generated", "accepted", "executed", "detecting"].map(k => d.interventionExposure.testing.totals[k]).join(" / "),
       ...Object.values(d.interventionExposure.estimands),
+    ] : []),
+    ...(published ? [
+      `${published.source} (${published.status}, ${published.cells} cells):`,
+      `AI testing: ${published.aiTesting.exits.noRequest}/${published.aiTesting.cells} cells made no generation request. ` +
+      `Clean-merge transitions: ${published.historicalSteps.cleanMerges} historical, ${published.policySteps.cleanMerges} including non-use.`,
+      `80-seed B-A: ${published.D1.occupiedHours.delta.toFixed(2)} occupied human hours, ` +
+      `${published.D2.anchor.introducedDefects.delta.toFixed(2)} introductions, ${published.D3.reviewWaitingHours.delta.toFixed(2)} waiting hours.`,
+      `Pilot clean merges B-A (native / matched demand / matched defects / both): ` +
+      Object.values(published.cleanMergePilot).map(row => row.delta).join(" / "),
+      `Adoption × staffing (native / sustained / drain): ` +
+      ["native", "sustained", "drain"].map(k => published.D4[k].delta).join(" / "),
+      published.limits,
     ] : []),
     ...(d.parameterEvidenceGaps ? [`Parameter evidence gaps: ${d.parameterEvidenceGaps.join(", ")}`] : []),
     `Read-only (0 trials, 0 external inference calls): ${d.safeNextOperations.join(" · ")}`,

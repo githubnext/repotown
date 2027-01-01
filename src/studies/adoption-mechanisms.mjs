@@ -21,14 +21,14 @@ const requireEvidence = (ok, reason) => {
 const completeMean = values => values.every(Number.isFinite) ? mean(values) : null;
 const cell = row => `${row.arm}:${row.seed}`;
 
-function auditRun({ manifest: m, state, trials, checkpoints, results }, spec) {
+function auditRun({ manifest: m, state, trials, checkpoints, results, onDiskResults }, spec) {
   const { definitionSha256, seedManifestSha256 } = recordedStudyFingerprints(m);
   const total = Object.keys(spec.arms).length * spec.seeds.length;
   requireEvidence(state.status === "completed" && state.runId === m.runId && m.templateId === spec.template &&
     state.definitionSha256 === definitionSha256 && m.fingerprints.definitionSha256 === definitionSha256 &&
     seedManifestSha256 === m.fingerprints.seedManifestSha256 && m.protocol.measurementVersion === 1 &&
     same(m.design.arms, spec.arms) && same(m.design.seeds, spec.seeds) && m.design.steps === 1 &&
-    m.trialsPlan.length === total && checkpoints.size === total && trials.length === total &&
+    m.trialsPlan.length === total && checkpoints.size === total && trials.length === total && same(results, onDiskResults) &&
     (spec.template === "cross-model-convergence" || Array.isArray(results.adoption?.inactive)),
   `incomplete or incompatible run ${m.runId}`);
   const hashes = trials.map((t, i) => {
@@ -164,7 +164,12 @@ export function rankSwitches(edges, points, metric, contrast, support = null) {
 
 function availability(policy) {
   const panels = design.points.map(p => policy[p.index]);
-  const original = screenAdoptionPanels(panels);
+  // Descending steps can produce -0. Compare at the published JSON boundary,
+  // without letting non-finite measurements masquerade as missing values.
+  const original = JSON.parse(JSON.stringify(screenAdoptionPanels(panels), (_, value) => {
+    requireEvidence(typeof value !== "number" || Number.isFinite(value), "non-finite historical estimate");
+    return value;
+  }));
   const observed = screenAdoptionPanels(panels, { estimand: "policy-availability" });
   const ai = panels.filter(p => p.point.strategy === "ai-generated");
   const aiRows = ai.flatMap(p => p.rows);
@@ -243,22 +248,26 @@ function anchor(rows) {
 }
 
 export function mechanismScorecard(report) {
-  const { availability: a, anchor, intervals, transfer, levels, sensitivity, runs } = report;
-  const counts = byKey(Object.keys(a.balanced), k =>
-    sum(Object.values(a.balanced[k].statistics).map(stat => stat.n)));
+  const { availability: a, anchor, intervals, transfer, levels, sensitivity, runs, testing } = report;
+  const counts = screen => byKey(Object.keys(screen.balanced), k =>
+    sum(Object.values(screen.balanced[k].statistics).map(stat => stat.n)));
   const staffing = "(F-E)-(B-A)";
+  const pilot = ["native", "implementation", "defects", "both"];
   return {
     source: "published Phase 2G.2 synthetic panels, not this run",
     status: report.status, cells: sum(Object.values(runs).map(r => r.cells)),
     historicalAgreement: a.matchingHistoricalScreen, mismatchedPoints: a.nonGenerationMismatchPoints,
-    aiTesting: { cells: a.testing.cells, exits: a.testing.exits, totals: a.testing.totals },
-    policySteps: counts, policyRanks: a.balanced.cleanMerges.statistics,
+    aiTesting: { cells: a.testing.cells, exits: a.testing.exits, totals: a.testing.totals,
+      panels: byKey(["natural", "scheduled", "failure", "matched", "independent", "regions", "regions-independent"],
+        name => byKey(["generated", "accepted", "executed", "detections"], k => testing[name].totals[k])) },
+    historicalSteps: counts(historical.morris), policySteps: counts(a), policyRanks: a.balanced.cleanMerges.statistics,
     switches: byKey(["controlled", "organization"], key => sensitivity[key].balanced.cleanMerges.statistics),
     D1: byKey(["implementationHours", "occupiedHours", "supervisionHours", "repairHours", "unfinishedDemand"], k => anchor[k]),
     D2: { anchor: byKey(["submissions", "introducedDefects", "repairDefects", "introducedDefectsPer100ChangedLines"], k => anchor[k]),
-      pairedPilot: byKey(["native", "implementation", "defects", "both"], k => levels[k].introducedDefects["B-A"]) },
+      pairedPilot: byKey(pilot, k => levels[k].introducedDefects["B-A"]) },
     D3: byKey(["offeredSeats", "requestedInspectionHours", "unassignedSeats", "reviewerSaturation", "reviewWaitingHours"], k => anchor[k]),
-    D4: byKey(["native", "reallocated", "sustained", "drain"], k => intervals[k][staffing]),
+    D4: byKey([...pilot, "reallocated", "sustained", "drain"], k => intervals[k][staffing]),
+    cleanMergePilot: byKey(pilot, k => intervals[k]["B-A"]),
     D5: byKey(["admissions", "size"], k => transfer[k].endpoints.completed.transfer),
     limits: "Assignment includes non-use. Realized exposure is post-treatment. Four-seed ablations are exploratory. " +
       "Unassigned effort, integration and full rework remain unknown. Only review service transfers; workplace effects are unidentified.",
