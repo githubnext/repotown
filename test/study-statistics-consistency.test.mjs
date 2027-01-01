@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { percentile } from "../src/engine/experiment-statistics.js";
+import { percentile, series } from "../src/engine/experiment-statistics.js";
 import { summarizeObservations } from "../src/engine/study-semantics.js";
 import { buildMetricsMetadata, summarizeArmMetric } from "../src/studies/semantics.mjs";
 
@@ -23,4 +23,14 @@ test("historical median functions retain their signed-zero distinction", () => {
   const node = summarizeArmMetric(entry, "control", [{ seed: 1, state: { value: -0 } }], meta).median;
   assert.ok(Object.is(browser, 0));
   assert.ok(Object.is(node, -0));
+});
+
+test("series retains historical nearest-rank percentiles", () => {
+  for (const values of [[], [3], [4, 1, 3, 2], Array.from({ length: 20 }, (_, i) => i)]) {
+    const sorted = [...values].sort((a, b) => a - b);
+    const expected = q => sorted.length ? sorted[Math.ceil(q * sorted.length / 100) - 1] : null;
+    assert.deepEqual(series(values), {
+      n: sorted.length, p50: expected(50), p75: expected(75), p90: expected(90),
+    });
+  }
 });
