@@ -3,7 +3,7 @@ import { test } from "node:test";
 import C from "../public/engine/city.js";
 import { createGameplay, restoreGameplay } from "../public/engine/modules/gameplay.js";
 import { portable } from "../src/engine/checkpoint.js";
-import { aiTrustTown, openPullCount } from "../public/cracktro/studies/ai-trust-town.js";
+import { aiTrustTown, openPullCount, trustObservation } from "../public/cracktro/studies/ai-trust-town.js";
 import { continuationCases } from "../public/cracktro/studies/continuation-panel.js";
 import { changeTown } from "../public/cracktro/studies/change-town.js";
 import saturation from "../public/cracktro/studies/developer-supervision-saturation.json" with { type: "json" };
@@ -173,20 +173,180 @@ test("native JSON continuation preserves active delegation, supervision and defe
   }
 });
 
-test("native JSON continuation preserves a blocked steering request until service", () => {
-  const { data, game, playbooks } = aiTrustTown(223, saturation.arms.A);
-  const start = () => {
-    const world = C.createWorld(data, game);
-    for (const book of playbooks) {
-      world.playbooks.enable(C.playbooks.find(candidate => candidate.id === book.manifest), book.developers);
+function nativeTrajectory({ start, restore }) {
+  const control = start(), expected = [], actual = [];
+  let resumed = start(), frame = 0;
+  control.on("*", event => expected.push(clone(event)));
+  resumed.on("*", event => actual.push(clone(event)));
+  function through(end, cut = false) {
+    for (; frame < end; frame++) { control.step(); resumed.step(); }
+    if (cut) {
+      const saved = clone(resumed.checkpoint());
+      resumed = restore(saved);
+      resumed.on("*", event => actual.push(clone(event)));
+      assert.deepEqual(portable(resumed.checkpoint()), saved);
     }
-    return world;
+    assert.deepEqual(control.errors, []);
+    assert.deepEqual(resumed.errors, []);
+    const checkpoint = portable(resumed.checkpoint());
+    assert.deepEqual(checkpoint, portable(control.checkpoint()), `frame ${frame}`);
+    assert.deepEqual(actual, expected, `dispatched events through frame ${frame}`);
+    assert.deepEqual(resumed.playbooks.transactions(), control.playbooks.transactions());
+    return checkpoint.domains.playbooks;
+  }
+  return {
+    through, cut: end => through(end, true), control,
+    get resumed() { return resumed; },
   };
-  const control = start(), checkpointed = start();
-  for (let i = 0; i < 5; i++) { control.step(); checkpointed.step(); }
+}
 
-  const cut = clone(checkpointed.checkpoint());
-  const saved = cut.domains.playbooks;
+function shortBook(book, minutes) {
+  const copy = structuredClone(book), rule = copy.contributes.at(-1).rule;
+  rule.model = { version: 1, preferenceOffset: [[-1, 50], [1, 50]],
+    startDelayMinutes: [[0, 50], [1, 50]], workMinutes: [[minutes, 50], [minutes + 1, 50]],
+    ...(rule.model.outcome && { outcome: rule.model.outcome }) };
+  return copy;
+}
+
+test("repeated native JSON cuts preserve live work, two review seats, CI evidence and diagnosis", () => {
+  const { data, game, playbooks } = aiTrustTown(19, {
+    policy: "open", minutes: 20, failure: true, adopters: 2, developerModel: true, interactionStrategy: "delegator",
+  });
+  game.simulation.requiredReviewers = 2;
+  const trajectory = nativeTrajectory({
+    start() {
+      const world = C.createWorld(data, game);
+      // Leave the failed pull open for diagnosis rather than racing repair.
+      for (const { manifest, developers } of playbooks) if (manifest !== "town.repair")
+        world.playbooks.enable(C.playbooks.find(b => b.id === manifest), developers);
+      world.playbooks.enable(shortBook(C.playbooks.find(b => b.id === "town.triage"), 60), ["fay"]);
+      return world;
+    },
+    restore: checkpoint => C.createWorld(null, game, { checkpoint }),
+  });
+  const { cut, through } = trajectory;
+  const job = (state, owner) => state.jobs.find(([, j]) => j.owner === owner)[1];
+  const active = cut(4);
+  const agent = job(active, "ada"), supervised = job(active, "bea");
+  assert.equal(agent.action, "delegate");
+  assert.equal(agent.phase, "edit");
+  assert.ok(agent.productiveSeconds > 0 && agent.left > 0);
+  assert.equal(supervised.phase, "verify");
+  assert.ok(supervised.steering.verify > 0 && supervised.left > 0);
+
+  const preparing = cut(5);
+  const reviewer = job(preparing, "eli");
+  assert.equal(reviewer.action, "review");
+  assert.equal(reviewer.phase, "preparing");
+  assert.ok(reviewer.left > 0 && reviewer.pay > 0);
+  assert.equal(preparing.payroll.reserved, preparing.jobs.reduce((sum, [, j]) => sum + j.pay, 0));
+  const request = state => state.reviewLedger.requests.find(r => r.pull === reviewer.target && r.head === reviewer.head);
+  const seats = state => state.reviewLedger.obligations.filter(o => o.requestKey === request(state).key);
+  assert.ok(request(preparing).lifecycle.assignedAt != null);
+  assert.equal(request(preparing).lifecycle.inspectionStartedAt, null);
+  assert.deepEqual(seats(preparing).map(o => o.status), ["open", "open"]);
+
+  const pending = cut(8);
+  const manual = job(pending, "dev");
+  assert.equal(manual.action, "code");
+  assert.equal(manual.phase, "edit");
+  assert.ok(manual.productiveSeconds > 0 && manual.units > 0);
+  const [target, { ci }] = pending.items.find(([, item]) => item.ci?.test);
+  assert.ok(ci.start <= pending.now && pending.now < ci.due);
+  assert.ok(!pending.testing.checkLog.some(c => c.serial === ci.serial));
+
+  const inspecting = cut(10);
+  assert.ok(job(inspecting, "dev").units < manual.units);
+  const review = job(inspecting, reviewer.owner);
+  assert.equal(review.phase, "working");
+  assert.ok(review.productiveSeconds > 0 && review.units > 0);
+  assert.equal(request(inspecting).activeInspectionSeconds, review.productiveSeconds);
+  assert.ok(request(inspecting).lifecycle.inspectionStartedAt != null);
+  assert.equal(request(inspecting).lifecycle.firstVerdictAt, null);
+
+  const diagnosing = cut(13);
+  assert.deepEqual(seats(diagnosing).map(o => o.status), ["completed", "open"]);
+  const check = diagnosing.testing.checkLog.find(c => c.serial === ci.serial && c.target === target);
+  assert.equal(check.conclusion, "failure");
+  const investigator = job(diagnosing, "fay");
+  assert.equal(investigator.action, "investigate");
+  assert.equal(investigator.investigationSerial, ci.serial);
+  assert.ok(investigator.productiveSeconds > 0 && investigator.units > 0);
+  assert.equal(diagnosing.testing.investigations.length, 0);
+  const finding = diagnosing.items.find(([id]) => id === target)[1].bugs
+    .find(b => check.evidenceDefectIds.includes(b.identity.defectId));
+  assert.ok(finding.found && !finding.assigned && !finding.resolved && finding.remainingMinutes > 0);
+
+  const after = through(240);
+  const investigations = after.testing.investigations.filter(row => row.checkId === check.checkId);
+  assert.equal(investigations.length, 1);
+  assert.ok(investigations[0].confirmedDefectIds.includes(finding.identity.defectId));
+  assert.deepEqual(seats(after).map(o => o.status), ["completed", "completed"]);
+  assert.equal(new Set(seats(after).map(o => o.reviewer)).size, 2);
+  assert.equal(after.reviewLedger.events.filter(e => e.pull === reviewer.target && e.head === reviewer.head).length, 2);
+  const { entriesCharged, chargedEntryIds } = after.testing.ledger;
+  assert.ok(entriesCharged > diagnosing.testing.ledger.entriesCharged);
+  assert.equal(chargedEntryIds.length, entriesCharged);
+  assert.equal(new Set(chargedEntryIds).size, entriesCharged);
+  const totals = after.humanAccounting.totals;
+  assert.equal(totals.scheduledSeconds, totals.occupiedSeconds + totals.blockedSeconds + totals.idleSeconds);
+  const { resumed, control } = trajectory;
+  assert.deepEqual(trustObservation(resumed), trustObservation(control));
+  assert.deepEqual(portable(resumed.playbooks.testing()), portable(control.playbooks.testing()));
+  assert.deepEqual(portable(resumed.playbooks.organization()), portable(control.playbooks.organization()));
+});
+
+test("native JSON continuation conserves partial repair effort through revision and verification", () => {
+  const { cut, through } = nativeTrajectory(continuationCases(19).town);
+  const saved = cut(14);
+  const id = "day0-0-pr-2";
+  const pull = state => state.items.find(([target]) => target === id)[1];
+  const repair = state => state.jobs.find(([, job]) => job.action === "repair" && job.target === id)[1];
+  const job = repair(saved);
+  const finding = pull(saved).bugs.find(bug => bug.id === job.findings[job.cursor]);
+  const defectId = finding.identity.defectId;
+  assert.equal(job.phase, "edit");
+  assert.ok(job.productiveSeconds > 0 && job.units > 0);
+  assert.ok(finding.assigned && !finding.resolved && finding.remainingMinutes > 0 &&
+    finding.remainingMinutes < finding.initialMinutes);
+  assert.equal(saved.testing.defects.flatMap(([, defects]) => defects).find(d => d.id === defectId).status, "confirmed");
+  assert.ok(pull(saved).repair.completedUnits > 0);
+  const totalUnits = pull(saved).repair.completedUnits + finding.units;
+
+  const next = through(15);
+  assert.ok(repair(next).productiveSeconds > job.productiveSeconds && repair(next).units < job.units);
+  assert.equal(pull(next).repair.completedUnits + repair(next).units, totalUnits);
+  const after = through(20);
+  assert.equal(pull(after).repair.completedUnits, totalUnits);
+  const resolved = pull(after).resolved.find(bug => bug.identity.defectId === defectId);
+  assert.equal(resolved.remainingMinutes, 0);
+  const attempts = after.testing.repairs.filter(row => row.resolvedDefectIds.includes(defectId));
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].repairId, resolved.resolvedByRepairId);
+  assert.equal(attempts[0].resultingRevision, pull(saved).revision + 1);
+  assert.equal(attempts[0].verificationStatus, "passed");
+  assert.equal(after.testing.resolvedDefects.find(d => d.id === defectId).verifiedByCheckId, attempts[0].verificationCheckId);
+  through(240);
+});
+
+function saturationTown(seed) {
+  const { data, game, playbooks } = aiTrustTown(seed, saturation.arms.A);
+  return {
+    start() {
+      const world = C.createWorld(data, game);
+      for (const book of playbooks) {
+        world.playbooks.enable(C.playbooks.find(candidate => candidate.id === book.manifest), book.developers);
+      }
+      return world;
+    },
+    restore: checkpoint => C.createWorld(null, game, { checkpoint }),
+  };
+}
+
+test("native JSON continuation preserves a blocked steering request until service", () => {
+  const trajectory = nativeTrajectory(saturationTown(223));
+  const saved = trajectory.cut(5);
+  const { control, resumed, through } = trajectory;
   const blocked = saved.jobs.find(([seat]) => seat === "issue:day0-4")?.[1];
   assert.equal(blocked?.owner, "ada");
   assert.equal(blocked.target, "day0-4");
@@ -194,15 +354,12 @@ test("native JSON continuation preserves a blocked steering request until servic
   assert.equal(blocked.phase, "verify");
   assert.ok(blocked.left > 0 && Number.isFinite(blocked.steeringRequestedAt) && blocked.steeringRequestedAt < saved.now);
   assert.equal(blocked.steering.verify, 0);
-  const ada = checkpointed.playbooks.organization().actors.find(actor => actor.id === "ada");
+  const ada = resumed.playbooks.organization().actors.find(actor => actor.id === "ada");
   assert.equal(ada.supervision.blockedSessions, 1);
-  assert.equal(checkpointed.playbooks.status("ada").doing.target, "day0-0");
+  assert.equal(resumed.playbooks.status("ada").doing.target, "day0-0");
   const priorDelays = saved.organization.actors.find(actor => actor.id === "ada").developerProfile.supervision.steeringDelays;
 
-  const resumed = C.createWorld(null, game, { checkpoint: cut });
-  assert.deepEqual(portable(resumed.checkpoint()), cut);
-  control.step();
-  resumed.step();
+  through(6);
   for (const world of [control, resumed]) {
     const after = world.playbooks.save();
     const job = after.jobs.find(([seat]) => seat === "issue:day0-4")?.[1];
@@ -214,22 +371,44 @@ test("native JSON continuation preserves a blocked steering request until servic
     assert.ok(delays.at(-1) > 0);
     assert.equal(world.playbooks.organization().actors.find(actor => actor.id === "ada").supervision.blockedSessions, 0);
   }
-  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
-  for (let i = 6; i < 80; i++) { control.step(); resumed.step(); }
-  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
-  assert.deepEqual(control.errors, []);
-  assert.deepEqual(resumed.errors, []);
+  through(80);
+});
+
+test("native JSON continuation preserves competing blocked verification and clarification requests", () => {
+  const trajectory = nativeTrajectory(saturationTown(229));
+  const saved = trajectory.cut(5);
+  const { resumed, through } = trajectory;
+  const job = (state, target) => state.jobs.find(([seat]) => seat === `issue:${target}`)[1];
+  const delays = state => state.organization.actors.find(a => a.id === "ada").developerProfile.supervision.steeringDelays;
+  const blocked = () => resumed.playbooks.organization().actors.find(a => a.id === "ada").supervision.blockedSessions;
+  const verify = job(saved, "day0-4"), ask = job(saved, "day0-8");
+  assert.equal(resumed.playbooks.status("ada").doing.target, "day0-0");
+  assert.equal(blocked(), 2);
+  assert.equal(verify.phase, "verify");
+  assert.equal(ask.phase, "ask");
+  assert.equal(ask.response.phase, "preparing");
+  for (const pending of [verify, ask]) {
+    assert.equal(pending.owner, "ada");
+    assert.equal(pending.steering[pending.phase], 0);
+    assert.ok(Number.isFinite(pending.steeringRequestedAt) && pending.steeringRequestedAt < saved.now);
+  }
+  const next = through(6);
+  assert.equal(blocked(), 1);
+  assert.ok(job(next, "day0-4").steering.verify > 0);
+  assert.equal(job(next, "day0-8").steeringRequestedAt, ask.steeringRequestedAt);
+  const traveling = through(7);
+  assert.equal(blocked(), 0);
+  assert.equal(job(traveling, "day0-8").response.phase, "traveling");
+  assert.equal(delays(traveling).length, delays(saved).length + 2);
+  assert.ok(delays(traveling).at(-1) >= next.now - ask.steeringRequestedAt);
+  const answered = job(through(11), "day0-8");
+  assert.equal(answered.phase, "edit");
+  assert.ok(answered.steering.ask > 0);
+  through(80);
 });
 
 test("native JSON continuation resumes a review interrupted by clarification", () => {
   const [, review, , , delegate] = C.playbooks;
-  const short = (book, minutes) => {
-    const copy = structuredClone(book), rule = copy.contributes.at(-1).rule;
-    rule.model = { version: 1, preferenceOffset: [[-1, 50], [1, 50]],
-      startDelayMinutes: [[0, 50], [1, 50]], workMinutes: [[minutes, 50], [minutes + 1, 50]],
-      ...(rule.model.outcome && { outcome: rule.model.outcome }) };
-    return copy;
-  };
   const data = { ...C.emptyCity("sample/playbooks"), issues: [{ id: "x" }],
     pulls: [{ id: "p", author: "copilot", checks: "success", health: 100 }] };
   const game = { step: 1 / 72, seed: 8, simulation: {
@@ -238,39 +417,31 @@ test("native JSON continuation resumes a review interrupted by clarification", (
   } };
   const start = () => {
     const world = C.createWorld(data, game);
-    world.playbooks.enable(short(review, 210), [{ id: "ducky", priority: 80 }]);
-    world.playbooks.enable(short(delegate, 2), ["ducky"]);
+    world.playbooks.enable(shortBook(review, 210), [{ id: "ducky", priority: 80 }]);
+    world.playbooks.enable(shortBook(delegate, 2), ["ducky"]);
     return world;
   };
-  const control = start(), checkpointed = start();
-  for (let i = 0; i < 87; i++) { control.step(); checkpointed.step(); }
-
-  const status = checkpointed.playbooks.status("ducky");
+  const trajectory = nativeTrajectory({ start, restore: checkpoint => C.createWorld(null, game, { checkpoint }) });
+  const saved = trajectory.cut(87);
+  const status = trajectory.resumed.playbooks.status("ducky");
   assert.equal(status.doing.phase, "answering");
   assert.equal(status.doing.target, "x");
   assert.equal(status.interrupted.action, "review");
   assert.equal(status.interrupted.target, "p");
   assert.equal(status.interrupted.phase, "traveling");
   assert.ok(status.sessions.some(session => session.target === "x" && session.phase === "ask"));
-  const cut = clone(checkpointed.checkpoint());
-  const reviewJob = cut.domains.playbooks.jobs.find(([, job]) => job.action === "review" && job.target === "p")?.[1];
+  const reviewJob = saved.jobs.find(([, job]) => job.action === "review" && job.target === "p")?.[1];
   assert.ok(reviewJob?.left > 0);
   assert.equal(reviewJob.productiveSeconds, 0);
-  const resumed = C.createWorld(null, game, { checkpoint: cut });
-  assert.deepEqual(portable(resumed.checkpoint()), cut);
-  for (let i = 0; i < 100; i++) { control.step(); resumed.step(); }
-  for (const world of [control, resumed]) {
+  trajectory.through(187);
+  for (const world of [trajectory.control, trajectory.resumed]) {
     assert.equal(world.playbooks.currentWork("ducky").target, "p");
     assert.equal(world.playbooks.currentWork("ducky").phase, "working");
   }
-  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
 });
 
 test("native JSON continuation resumes productive review interrupted by a meeting", () => {
-  const book = structuredClone(C.playbooks.find(candidate => candidate.id === "town.review"));
-  const rule = book.contributes.at(-1).rule;
-  rule.model = { version: 1, preferenceOffset: [[-1, 50], [1, 50]], startDelayMinutes: [[0, 50], [1, 50]],
-    workMinutes: [[210, 50], [211, 50]], ...(rule.model.outcome && { outcome: rule.model.outcome }) };
+  const book = shortBook(C.playbooks.find(candidate => candidate.id === "town.review"), 210);
   const data = { ...C.emptyCity("sample/review"), people: [{ id: "a", avatar: "ducky" }],
     pulls: [{ id: "p", author: "copilot", checks: "success" }] };
   const game = { step: 1 / 72, seed: "dispatch-save", simulation: {
@@ -282,29 +453,20 @@ test("native JSON continuation resumes productive review interrupted by a meetin
     world.playbooks.enable(book, ["a"]);
     return world;
   };
-  const control = start(), checkpointed = start();
-  for (let i = 0; i < 181; i++) { control.step(); checkpointed.step(); }
-
-  const cut = clone(checkpointed.checkpoint());
-  const job = cut.domains.playbooks.jobs.find(([, row]) => row.action === "review" && row.target === "p")?.[1];
+  const trajectory = nativeTrajectory({ start, restore: checkpoint => C.createWorld(null, game, { checkpoint }) });
+  const saved = trajectory.cut(181);
+  const job = saved.jobs.find(([, row]) => row.action === "review" && row.target === "p")?.[1];
   assert.ok(job?.productiveSeconds > 0 && job.units > 0);
   assert.equal(job.phase, "working");
-  assert.equal(checkpointed.playbooks.status("a").doing.phase, "interrupted");
-  assert.equal(checkpointed.playbooks.status("a").paused, "In a meeting");
-  const resumed = C.createWorld(null, game, { checkpoint: cut });
-  assert.deepEqual(portable(resumed.checkpoint()), cut);
-
-  for (let i = 0; i < 21; i++) { control.step(); resumed.step(); }
-  for (const world of [control, resumed]) {
+  assert.equal(trajectory.resumed.playbooks.status("a").doing.phase, "interrupted");
+  assert.equal(trajectory.resumed.playbooks.status("a").paused, "In a meeting");
+  trajectory.through(202);
+  for (const world of [trajectory.control, trajectory.resumed]) {
     const continued = world.playbooks.save().jobs.find(([, row]) => row.action === "review" && row.target === "p")?.[1];
     assert.ok(continued?.productiveSeconds > job.productiveSeconds && continued.units < job.units);
     assert.equal(world.playbooks.status("a").doing.phase, "working");
   }
-  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
-  for (let i = 0; i < 230; i++) { control.step(); resumed.step(); }
-  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
-  assert.deepEqual(control.errors, []);
-  assert.deepEqual(resumed.errors, []);
+  trajectory.through(432);
 });
 
 test("native JSON continuation retains a pending organizational decision", () => {
@@ -353,11 +515,12 @@ test("native JSON continuation retains a pending organizational decision", () =>
   assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
 });
 
-test("Actions continuation cut contains real active and capacity-queued jobs", () => {
+test("Actions continuation cut contains a partially executed test and capacity-queued job", () => {
   const fixture = continuationCases(19).actions;
+  const boundary = fixture.boundary + 1;
   const control = fixture.start();
   const saved = fixture.start();
-  for (let i = 1; i <= fixture.boundary; i++) {
+  for (let i = 1; i <= boundary; i++) {
     fixture.step(control, i);
     fixture.step(saved, i);
   }
@@ -365,16 +528,22 @@ test("Actions continuation cut contains real active and capacity-queued jobs", (
   const cut = clone(fixture.save(saved));
   const queued = cut.runs.flatMap(([, run]) => run.jobs.filter(job => job.phase === "capacity"));
   const running = cut.runs.flatMap(([, run]) => run.jobs.filter(job => job.phase === "running"));
-  assert.ok(running.length > 0, "one Actions job is running at the cut");
+  assert.equal(running.length, 1);
+  const [job] = running;
+  assert.equal(job.steps[job.cursor], "test");
+  assert.ok(job.usage > 0 && job.due > cut.now);
   assert.ok(queued.length > 0, "another Actions job is capacity-queued at the cut");
 
   const restored = fixture.restore(clone(cut));
-  for (let i = fixture.boundary + 1; i <= fixture.horizon; i++) {
+  assert.deepEqual(portable(fixture.save(restored)), cut);
+  for (let i = boundary + 1; i <= fixture.horizon; i++) {
     fixture.step(control, i);
+    fixture.step(restored, i);
   }
-  for (let i = fixture.boundary + 1; i <= fixture.horizon; i++) fixture.step(restored, i);
-
-  assert.deepEqual(portable(fixture.save(control)), portable(fixture.save(restored)),
+  const after = fixture.save(restored);
+  assert.equal(after.totals.completed, 2);
+  assert.equal(after.totals.service, 10);
+  assert.deepEqual(portable(fixture.save(control)), portable(after),
     "Actions snapshot and suffix match across restore");
 });
 
@@ -382,7 +551,7 @@ test("Workshop branches retain the exact week-four parent and intervention ident
   for (const seed of [7, 19, 41]) {
     const baseline = createGameplay(seed);
     for (let i = 0; i < 4; i++) baseline.advance();
-    const parent = baseline.checkpoint();
+    const parent = clone(baseline.checkpoint());
 
     const noIntervention = restoreGameplay(parent, null);
     for (let i = 4; i < 12; i++) noIntervention.advance();
@@ -392,12 +561,20 @@ test("Workshop branches retain the exact week-four parent and intervention ident
     for (const intervention of [
       { task: "notes", action: "hire" },
       { task: "notes", action: "actions" },
+      { task: "notes", action: "assist" },
     ]) {
       const branch = restoreGameplay(parent, clone(intervention));
-      for (let i = 4; i < 12; i++) branch.advance();
-      const cut = branch.checkpoint();
+      for (let i = 4; i < 6; i++) branch.advance();
+      const cut = clone(branch.checkpoint());
       assert.equal(cut.parent, parent.id);
       assert.deepEqual(cut.intervention, intervention);
+      const resumed = restoreGameplay(cut);
+      for (let i = 6; i < 12; i++) { branch.advance(); resumed.advance(); }
+      assert.deepEqual(resumed.checkpoint(), branch.checkpoint());
+      assert.deepEqual(resumed.transactions(), branch.transactions());
+      assert.equal(resumed.checkpoint().parent, parent.id);
+      assert.deepEqual(parent, baseline.checkpoint());
+      assert.throws(() => restoreGameplay({ ...cut, parent: noIntervention.checkpoint().id }), /corrupt/);
     }
   }
 });

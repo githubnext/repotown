@@ -58,15 +58,34 @@ calibration. Three synthetic seeds are insufficient evidence for advice.
 
 ## Additional live-state verification
 
-`test/continuation-state.test.mjs` verifies exact JSON-restored suffixes and
-random-stream positions with explicit live-state preconditions. Native
-fixtures include open-pull review requests, payroll reservations, active
-delegate editing, unfinished verification and clarification phases, and an
-active repair assignment traveling toward a pull with a linked confirmed
-defect. The repair cut does not show that productive repair has begun.
-A separate Actions fixture includes one running and one capacity-queued job.
-Workshop branches record the same parent checkpoint and their exact
-intervention identities.
+`test/continuation-state.test.mjs` runs synthetic controls against actual
+JSON saves. Its repeated native fixture uses AI Trust seed 19 with two
+required reviewers and a short triage playbook instead of repair. No
+finding, verdict or diagnosis is injected. The same treatment is restored
+at all five frames before continuing to frame 240.
+
+| Frame | Live precondition |
+| --- | --- |
+| 4 | Delegate editing with work delivered and remaining; a second delegate receiving verification time |
+| 5 | Assigned, paid review still preparing, two open approval obligations on the same head, no inspection yet |
+| 8 | Partial manual implementation and a CI result pending board settlement, not yet in the testing log |
+| 10 | Productive inspection with remaining demand and no verdict |
+| 13 | One of two approvals delivered; on another pull an unsettled finding and partial investigation pinned to the failed check |
+
+The tests compare full portable checkpoints (including queued events,
+random positions, resources and developer exposure), ordered dispatched
+events across listener reattachment and native labor/payroll transactions.
+They compare final AI Trust, organization and testing projections, check
+human time conservation, unique testing charges, two distinct approvals
+and a single linked diagnosis. Equality is on JSON values, not the presence
+of optional JavaScript properties with value `undefined`.
+
+The ordinary seed-19 repair fixture includes travel at frame 9 and a
+separate cut at frame 14 during productive editing. Remaining plus completed
+units are conserved through the next edit and final settlement; the
+resolved finding links to one repair attempt and its passing check. The
+Actions fixture cuts at second 4 during a partly executed test step with
+another job capacity-queued. This is distinct from pending board settlement.
 
 An interrupted-review fixture cuts while the reviewer answers a delegate's
 clarification and retains a review job traveling toward its pull. Both
@@ -84,15 +103,18 @@ A blocked-steering fixture cuts a native Study J town while a verification
 request is waiting for its busy supervisor. After restoration, both
 trajectories service the request, record the same positive steering delay and
 clear the blocked count; their full checkpoints match at the next frame and
-after 80 frames. This covers one verification request, not blocked brief or
-clarification requests, other schedules or cross-host transport.
+after 80 frames. A second Study J fixture (seed 229, frame 5) has both a
+verification and a clarification waiting for one supervisor. It checks
+service order, delay retention and the return to editing after the answer.
+Blocked initial briefings and other schedules are not established.
 
-These are implementation checks, not empirical validation. Other interruption
-and governance protocols remain unverified at explicit live cuts. Other
-checkpoint boundaries remain limited to the cases and steps in the table above.
+These are same-host implementation checks, not empirical validation or
+cross-host tests of these additional cuts. They cover native observations,
+not restoration of external Study callback collectors or arbitrary
+mid-frame execution. Other interruption and governance protocols remain
+unverified at explicit live cuts.
 Branches with a shared prefix are paired descendants, not independent
-replications; fresh seeds supply the replication
-units.
+replications; fresh seeds supply the replication units.
 
 ## Replication-lineage guard and limits
 
@@ -108,6 +130,12 @@ When comparing two runs of this Study, the host also checks their receipts
 together before pairing: matching seeds must identify the same parent and a
 parent cannot be assigned to different seeds across runs. Identically named
 arms in separate runs are distinct cells, not duplicate receipts.
+
+Workshop tests restore the week-four parent and then its week-six child
+through JSON for each intervention. They compare week-12 postings and
+checkpoints, preserve the original parent and reject an edited parent ID
+under an unchanged checkpoint seal. `test/continuation-lineage.test.mjs`
+also checks conflicting parents in statistics using real Workshop IDs.
 
 The scope is the immediate parent recorded by this specific Study, not a
 general ancestry proof. Checkpoint IDs are short corruption checks, not
