@@ -246,6 +246,73 @@ recorded revision for independent replay and implementation verification.
 Incomplete cohorts and inactive or incompatible designs are rejected. The
 existing historical pointwise estimates remain unchanged.
 
+### Morris sensitivity screen: preregistration
+
+Use the existing `screen()` Morris implementation in
+`scripts/empirical/inference.mjs`; evaluate every point through the registered
+`agent-adoption-verification` Study and its persisted Studies run records.
+This is a synthetic screening extension, not calibration, a significance test,
+or a causal ranking. Freeze four trajectories (`seed=950000`) over seven
+uniform-prior-quantile factors: implementation mode
+(`native`/`matched`), first-production defect mode (`native`/`matched`),
+staffing (`review-only`, `existing`, `shared`, `reallocation`,
+`cross-trained`), testing strategy (`traditional-ci`/`ai-generated`),
+delegation verification minutes (`15`–`30`, rounded to an integer), review
+policy pairing (`baseline/fixed` or `matched/risk-based`, assigned by the
+existing mask bit), and delegation policy (`delegator`, `supervisor`,
+`parallel-delegation`, `hybrid`, for B/D/F/H only). All other controls remain
+at the matched panel, guarded policy, remote movement, native implementation
+and defect modes, and four-day horizon. The selected review policy pair and
+delegation policy are held consistently within each full A–H block.
+
+Use the same four synthetic seeds, `950101`–`950104`, for every point and all
+eight arms. The existing screen design makes 4 × (7 + 1) = 32 point
+evaluations; each is one persisted 32-trial Study run (1,024 trials total),
+at most one worker, with a 180-second per-run execution budget. For each
+metric and seed, the response is the arithmetic mean across the eight arms.
+The screen reports mean absolute elementary effects (`muStar`) per outcome
+and factor, ranked within each outcome. Factors use their declared equal
+categorical priors or the uniform minutes range; effects are on the
+prior-quantile scale, not physical input units. Only complete four-seed
+responses at both ends of a step contribute; missing ratios do not become
+zero. The balanced arm mean is a screening response, not an arm or policy
+estimand, and can conceal arm-specific reversals. The four trajectories
+provide sparse exploratory ranks, not stable parameter importance.
+
+The response family is limited to the 13 catalog metrics: `cleanMerges`,
+`implementationHours`, `supervisionHours`, `readyObligations`,
+`requestedInspectionHours`, `reviewInspectionHours`, `reviewWaitingHours`,
+`introducedDefects`, `escapedDefects`, `escapeProbability`,
+`costPerCleanMergeUsd`, `verdicts` and `unfinishedDemand`. These respectively
+include through-cutoff clean merges; measured implementation and supervision
+hours; ready obligations; requested inspection, active inspection and
+request-residence hours; latent introduced/escaped defect counts and an
+escape ratio; scenario-priced cost per clean merge; completed verdicts; and
+open issue backlog. Escape outcomes remain right-censored; cost per clean
+merge is unavailable at zero clean merges. Do not rank absent metrics or
+impute them: per-claim implementation demand, review preparation time,
+total/net economic value and comprehensive labor are not separate catalog
+outcomes. `implementation=matched` is a workload intervention, not a direct
+demand value. Reviewer count (two/four) is embedded in the masks, not an
+independently varied parameter; the `staffing` factor changes peer
+deployment, not reviewer count. `runnerSlots` is fixed at two: the one-worker
+limit is host execution concurrency, not simulated concurrency. Detection has
+no independent knob; escaped defects are latent, cutoff-sensitive outcomes.
+Supervision hours are observed, but delegation-policy sensitivity is a
+bounded proxy, not a separately validated supervision-intensity model. Keep
+the fixed-input, reviewer-capacity and treatment contrasts distinct from
+these common-control Morris ranks.
+
+```sh
+./repotown studies plan agent-adoption-verification --seeds 950101,950102,950103,950104 --jobs 1 --json
+```
+
+The persisted point run IDs, actual effective configurations, completed-cell
+counts, missing metric coverage and ranked matrix will be recorded below
+after the fixed screen completes. No point may be dropped or replaced after
+inspection. If a budget or host failure prevents completion, report that
+coverage and stop without treating failed cells as outcomes.
+
 ### Exploratory generation controls
 
 Before running this diagnostic, reserve synthetic seeds 930001–930004 for
