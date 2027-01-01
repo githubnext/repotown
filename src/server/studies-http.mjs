@@ -1420,6 +1420,7 @@ export async function executeStudyTool(backend, name, args = {}) {
             totalTrials: study.totalTrials,
             metrics: study.metrics.slice(0, 12),
           },
+          limitationNotice: studyCard.limitationNotice,
         },
         studyCard,
       };
@@ -1463,14 +1464,14 @@ export async function executeStudyTool(backend, name, args = {}) {
     case "study_status": {
       const { run, studyCard } = await backend.getStatus(args.runId);
       return {
-        summaryForLlm: { ok: true, run, decision: studyCard.decision },
+        summaryForLlm: { ok: true, run, decision: studyCard.decision, limitationNotice: studyCard.limitationNotice },
         studyCard,
       };
     }
     case "study_cancel": {
       const { run, studyCard } = await backend.cancelRun(args.runId);
       return {
-        summaryForLlm: { ok: true, run, decision: studyCard.decision },
+        summaryForLlm: { ok: true, run, decision: studyCard.decision, limitationNotice: studyCard.limitationNotice },
         studyCard,
       };
     }
@@ -1484,6 +1485,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           decision: studyCard.decision,
           armSummaries: studyCard.armSummaries,
           comparisons: studyCard.comparisons,
+          limitationNotice: studyCard.limitationNotice,
         },
         studyCard,
       };
