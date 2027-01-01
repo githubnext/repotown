@@ -133,7 +133,10 @@ Supported `/studies` slash commands (with Tab completion on subcommands and stud
 Results, comparisons and explanations include applicable declared study and
 measurement limitations. Measurement limitations follow only explicitly
 declared dependencies; their source, scope and applicability remain visible
-in the reply and the card's **Study setup & assumptions**.
+in the reply and the card's **Study setup & assumptions**. Comparisons and
+explanations label limitations on guardrails evaluated alongside selected
+metrics. Server-backed runs use their recorded metric graph; older manifests
+without one can report direct declarations but cannot propagate them.
 
 In connected Clover chat (`--copilot-sdk`), you can also ask in natural
 language — for example: *"What studies can I run about automation costs?"*,

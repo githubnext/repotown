@@ -421,7 +421,7 @@ export function buildBrowserStudyCard(study, {
     arms: Object.keys(design.arms),
     referenceArm: comp?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
     selectedMetrics: metrics,
-    limitations: studyLimitations(entry, selectedMetrics?.length ? selectedMetrics : entry.metrics),
+    limitations: studyLimitations(entry, selectedMetrics?.length ? selectedMetrics : entry.metrics, undefined, comp?.evaluatedGuardrails),
     armSummaries: armSummaries.map(a => ({
       arm: a.arm,
       completedSeeds: a.completedSeeds,

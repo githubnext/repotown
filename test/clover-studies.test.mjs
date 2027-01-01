@@ -20,7 +20,7 @@ import { cloverConsole } from "../src/engine/clover.js";
 import { CSS } from "../src/engine/render/style.js";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { askClover, cloverConfig, cloverSkills } from "../src/server/clover.mjs";
-import { buildStudyCardPayload, createStudiesBackend, executeStudyTool, STUDIES_PATH } from "../src/server/studies-http.mjs";
+import { buildStudyCardPayload, createStudiesBackend, executeStudyTool, recordedStudyLimitations, STUDIES_PATH } from "../src/server/studies-http.mjs";
 import { gradeTrajectory } from "../scripts/clover-eval/grade.mjs";
 import { baselineStudyPrompt, runCase } from "../scripts/clover-eval/runner.mjs";
 import { scenarioCase, studyScenarios } from "../scripts/clover-eval/scenarios.mjs";
@@ -455,29 +455,92 @@ test("Clover limitation projection preserves scope and declared transitive sourc
   assert.match(explainTool.summaryForLlm.explanation, /cost \(via base\)/);
 });
 
-test("Clover results, compare and explain surface applicable study limitations", async () => {
-  const context = createStudyConversationContext();
-  const controller = createCloverStudiesController({
-    context,
-    runStudyOverride: async (study, progress) => {
-      const rows = study.runs.map(trial => ({
-        arm: trial.arm, seed: trial.seed, position: { step: trial.steps },
-        state: Object.fromEntries(study.entry.metrics.map(name => [name, 1])),
-      }));
-      progress(rows.length, study.runs.length);
-      return { summary: dashboard(study, rows), rows };
+test("Clover reports evaluated guardrail limitations without unrelated measurements", () => {
+  const entry = {
+    id: "guardrail-fixture", title: "Fixture", question: "Q?", metrics: ["value", "base", "debt", "other"],
+    metricDefinitions: {
+      value: { direction: "higher" },
+      debt: { direction: "lower", dependsOn: ["base"] },
     },
+    limitations: [
+      { id: "base-gap", classification: "assumed", quantity: "Debt basis", basis: "Synthetic.", measurements: ["base"] },
+      { id: "other-gap", classification: "assumed", quantity: "Other", basis: "Unrelated.", measurements: ["other"] },
+    ],
+  };
+  const study = { entry, spec: { id: entry.id }, design: { arms: { A: {}, B: {} }, seeds: [1, 2, 3, 4], steps: 1 }, runs: [] };
+  const rows = study.design.seeds.flatMap(seed => ["A", "B"].map(arm => ({
+    arm, seed, state: { value: arm === "A" ? 0 : 1, debt: arm === "A" ? 0 : 1, base: 1, other: 1 },
+  })));
+  const report = compareStudyArms(study, rows, { metrics: ["value"] });
+  assert.equal(report.decision.status, "inconclusive");
+  assert.deepEqual(report.evaluatedGuardrails, ["debt"]);
+  const browser = buildBrowserStudyCard(study, { comparison: report, selectedMetrics: ["value"] });
+  const server = buildStudyCardPayload(study, { comparison: report, selectedMetrics: ["value"] });
+  for (const card of [browser, server]) {
+    assert.deepEqual(card.limitations.map(item => item.declaration.id), ["base-gap"]);
+    assert.deepEqual(card.limitations[0].appliesTo, [{ metric: "debt", role: "guardrail", propagatedFrom: ["base"] }]);
+  }
+  for (const incomplete of [undefined, { status: "paused", completedTrials: 1, totalTrials: 8 }]) {
+    const text = explainStudyResult(study, rows, { metrics: ["value"], incomplete }).text;
+    assert.match(text, /scope: debt \(via base\) \[guardrail\]/);
+    assert.doesNotMatch(text, /other-gap/);
+  }
+  const primary = compareStudyArms(study, rows, { metrics: ["debt"] });
+  assert.deepEqual(primary.evaluatedGuardrails, []);
+  assert.doesNotMatch(explainStudyResult(study, rows, { metrics: ["debt"] }).text, /\[guardrail\]/);
+  const singleArm = { ...study, design: { ...study.design, arms: { A: {} } } };
+  assert.deepEqual(compareStudyArms(singleArm, rows, { metrics: ["value"] }).evaluatedGuardrails, []);
+});
+
+test("historical limitation scope uses recorded metric identities and handles absent graphs", () => {
+  const limitation = { id: "base-gap", classification: "assumed", quantity: "Base", basis: "Synthetic.", measurements: ["base"] };
+  const saved = recordedStudyLimitations("historical", {
+    metricsMeta: [{ name: "base" }, { name: "rate", dependsOn: ["base"] }, { name: "cost", dependsOn: ["rate"] }],
+    limitations: [limitation],
   });
-  const run = await controller.handleCommand("/studies run enterprise-campaign-surge seeds=7");
-  await run.completion;
-  const results = await controller.handleCommand("/studies results");
-  assert.match(results.text, /empirical-validity/);
-  assert.match(results.text, /recovery-validity/);
-  const compare = await controller.handleCommand("/studies compare metrics=recoveryDays");
-  assert.match(compare.text, /recovery-validity.*scope: recoveryDays/);
-  assert.doesNotMatch(compare.text, /runner-utilization/);
-  const explain = await controller.handleCommand("/studies explain");
-  assert.match(explain.text, /recovery-validity.*scope: recoveryDays/);
+  assert.deepEqual(saved.entry.metrics, ["base", "rate", "cost"]);
+  const projected = studyLimitations(saved.entry, ["cost", "newMetric"], saved.source);
+  assert.deepEqual(projected[0].appliesTo, [{ metric: "cost", propagatedFrom: ["base"] }]);
+  const old = recordedStudyLimitations("historical", { limitations: [limitation] });
+  assert.match(old.source, /metric dependency metadata unavailable/);
+  assert.deepEqual(studyLimitations(old.entry, ["cost"], old.source), []);
+  assert.deepEqual(studyLimitations(old.entry, ["base"], old.source)[0].appliesTo, [{ metric: "base" }]);
+});
+
+test("Clover results, compare and explain surface applicable study limitations", async () => {
+  const entry = catalog.get("enterprise-campaign-surge");
+  const originalLimitations = entry.limitations;
+  entry.limitations = [...originalLimitations, {
+    id: "debt-guardrail-gap", classification: "assumed", quantity: "Debt", basis: "Synthetic.", measurements: ["debt"],
+  }];
+  try {
+    const context = createStudyConversationContext();
+    const controller = createCloverStudiesController({
+      context,
+      runStudyOverride: async (study, progress) => {
+        const rows = study.runs.map(trial => ({
+          arm: trial.arm, seed: trial.seed, position: { step: trial.steps },
+          state: Object.fromEntries(study.entry.metrics.map(name => [name, 1])),
+        }));
+        progress(rows.length, study.runs.length);
+        return { summary: dashboard(study, rows), rows };
+      },
+    });
+    const run = await controller.handleCommand("/studies run enterprise-campaign-surge seeds=7");
+    await run.completion;
+    const results = await controller.handleCommand("/studies results");
+    assert.match(results.text, /empirical-validity/);
+    assert.match(results.text, /recovery-validity/);
+    const compare = await controller.handleCommand("/studies compare metrics=recoveryDays");
+    assert.match(compare.text, /recovery-validity.*scope: recoveryDays/);
+    assert.match(compare.text, /debt-guardrail-gap.*scope: debt \[guardrail\]/);
+    assert.doesNotMatch(compare.text, /runner-utilization/);
+    const explain = await controller.handleCommand("/studies explain");
+    assert.match(explain.text, /recovery-validity.*scope: recoveryDays/);
+    assert.match(explain.text, /debt-guardrail-gap.*scope: debt \[guardrail\]/);
+  } finally {
+    entry.limitations = originalLimitations;
+  }
 });
 
 test("Clover pairs investment effects against manual work in the same market", async () => {
@@ -955,14 +1018,31 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   assert.equal(pausedHttpCmp.studyCard.decision.status, "abstain");
 
   // Server-backed Clover uses the run's retained declarations, including on partial results.
-  const limitedRun = await (await fetch(endpoint.href, {
-    method: "POST",
-    headers: authHeaders,
-    body: JSON.stringify({
-      action: "run", id: "enterprise-campaign-surge", seeds: [7],
-      wait: true, budget: { maxTrials: 1 },
-    }),
-  })).json();
+  const entry = catalog.get("enterprise-campaign-surge");
+  const originalLimitations = entry.limitations;
+  const originalDefinitions = entry.metricDefinitions;
+  entry.limitations = [...originalLimitations,
+    { id: "debt-guardrail-gap", classification: "assumed", quantity: "Debt", basis: "Synthetic.", measurements: ["debt"] },
+    { id: "historical-input-gap", classification: "assumed", quantity: "Attention", basis: "Synthetic.", measurements: ["attention"] },
+  ];
+  entry.metricDefinitions = {
+    ...originalDefinitions,
+    recoveryDays: { ...originalDefinitions.recoveryDays, dependsOn: ["attention"] },
+  };
+  let limitedRun;
+  try {
+    limitedRun = await (await fetch(endpoint.href, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        action: "run", id: "enterprise-campaign-surge", seeds: [7],
+        wait: true, budget: { maxTrials: 1 },
+      }),
+    })).json();
+  } finally {
+    entry.limitations = originalLimitations;
+    entry.metricDefinitions = originalDefinitions;
+  }
   assert.equal(limitedRun.run.status, "paused");
   const limitedController = createCloverStudiesController({ serverApi: { endpoint: endpoint.href, token } });
   await limitedController.handleCommand("/studies runs enterprise-campaign-surge");
@@ -971,19 +1051,25 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   assert.match(limitedResults.text, /recovery-validity \(run manifest\)/);
   const limitedCompare = await limitedController.handleCommand(`/studies compare ${runId} metrics=recoveryDays`);
   assert.match(limitedCompare.text, /recovery-validity \(run manifest\).*scope: recoveryDays/);
+  assert.match(limitedCompare.text, /debt-guardrail-gap \(run manifest\).*scope: debt \[guardrail\]/);
   assert.doesNotMatch(limitedCompare.text, /runner-utilization/);
   const limitedExplain = await limitedController.handleCommand(`/studies explain ${runId}`);
   assert.match(limitedExplain.text, /recovery-validity \(run manifest\).*scope: recoveryDays/);
-  const entry = catalog.get("enterprise-campaign-surge");
-  const originalLimitations = entry.limitations;
+  assert.match(limitedExplain.text, /debt-guardrail-gap \(run manifest\).*scope: debt \[guardrail\]/);
+  const originalMetrics = entry.metrics;
   try {
     entry.limitations = [...originalLimitations, {
       id: "later-catalog-only", classification: "assumed", quantity: "Later change", basis: "Not in the run.",
     }];
+    entry.metrics = originalMetrics.filter(name => !["attention", "runnerHours", "runnerLeaseUtilization", "runnerServiceUtilization"].includes(name));
     const historical = await limitedController.handleCommand(`/studies results ${runId}`);
     assert.doesNotMatch(historical.text, /later-catalog-only/);
+    assert.match(historical.text, /runner-utilization \(run manifest\)/);
+    const historicalCompare = await limitedController.handleCommand(`/studies compare ${runId} metrics=recoveryDays`);
+    assert.match(historicalCompare.text, /historical-input-gap \(run manifest\).*recoveryDays \(via attention\)/);
   } finally {
     entry.limitations = originalLimitations;
+    entry.metrics = originalMetrics;
   }
 
   // Custom parameter run preserves arm configs through GET /runs/:runId -> resolveStudy(spec)!
