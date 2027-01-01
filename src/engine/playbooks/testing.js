@@ -555,7 +555,7 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
   const checkExec = workflowFailure ? {
     observable: { conclusion: "failure", symptom, durationSeconds, failingAssetIds: [], logClue: symptom },
     latent: { underlyingCause: infrastructure ? "infrastructure-failure" :
-      workflowFailure === "flake" ? "flaky-test" : "genuine-defect", evidence: [] },
+      workflowFailure === "flake" ? "flaky-test" : "genuine-defect", evidence: [], evaluations: [] },
   } : evaluateCheckExecution({
     seed: ctx.seed,
     runKey,

@@ -44,6 +44,26 @@ which also includes prerequisites, interruptions and later waits. A verdict
 need not satisfy an approval seat. Partial inspection counts as work, not
 a completion, even if the entire quote was inspected.
 
+## Projection onto the original forecast misses
+
+`scorecard.replay.inspectionErrors` decomposes the frozen forecast's
+**inspection hours** residual twice. Use seeds 830101–2 with #644 weights
+and subtract that prediction from the parity, 15-minute mean on 830103–4.
+`occupation` starts with added scheduled hours and subtracts idle, blocked,
+competing, preparation, context and overhead; the last term bridges allocated
+time to the service clock. `service` uses successive differences from fluid
+through the prepared lanes above, changed intake, then unexplained hours.
+Each decomposition must independently sum to the original signed error.
+Do not add the two together. Other endpoints retain their own errors.
+
+`queue` reports accompanying differences in saturation, partial hours,
+interruptions, inspection runs beyond the number of distinct inspector/head
+pairs, and assignment order. Count an assignment once if it passes at least
+one earlier-ready, still waiting request in a domain the assignee covers,
+excluding their own tasks. Ties do not count. This is not a FIFO violation
+test: eligibility at that instant can depend on other rules. These are
+diagnostics, **not** additional additive hours or identified causal effects.
+
 ## Observed discrepancies
 
 Native sampled-review adoption (F−B), four-town means. Times are summed
@@ -62,7 +82,10 @@ The prepared-lane inspection residual is +3.14 hours **but −0.83 when
 both sides discard partial inspection**. The staffing change also consumed
 20.12 more hours of native preparation. Changing the tape leaves −0.75
 verdict revisions and −34.83 hours of first-assignment wait unexplained.
-The closer mean after setup is not uniform accuracy or a fitted correction.
+Against fluid service, preparation plus restricted heterogeneous lanes
+reduces first-assignment wait MAE from 226.11 to 71.28 hours and verdict
+MAE from 3.50 to 2.00, but worsens partial inspection MAE from 4.81 to
+5.02 hours. The closer mean is not uniform accuracy or a fitted correction.
 
 Native F−B summed request waiting fell 215.19 hours with +2.50 clean
 merges. Restricting Eli to API gave −281.13 hours and +4.25 clean merges;
@@ -70,7 +93,8 @@ shared repair/testing gave −220.15 and +3.00, including +1.31 additional
 peer repair hours. Cross-training gave −27.78 and +0.50: the nominal
 review roster already includes four authors, whose inspection fell by
 2.83 hours. These policies can change upstream work as well as dispatch.
-The reducer also contrasts matched implementation against native, drain
-against native and sustained intake against drain, separating extra
-scheduled time from additional Friday demand. Weekend residence is not
-extra service capacity.
+Matching implementation gives −147.46 hours and +2.50 clean merges.
+Extending the native window through the weekend gives −489.54 hours and
++2.75 clean merges without Friday intake (drain), versus −580.97 and
++3.75 with Friday intake (sustained). Both add one working day; weekend
+residence is not extra service capacity.

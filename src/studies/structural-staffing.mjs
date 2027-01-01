@@ -85,7 +85,7 @@ function readiness(row) {
         first?.demandSeconds !== receipt?.demandSeconds || first?.assignedAt !== receipt?.assignedAt ||
         first?.status !== receipt?.status || first && !(Number.isFinite(first.demandSeconds) && first.demandSeconds > 0))
       throw new Error("Unmatched review-ready staffing evidence");
-    return { ...task, at, end, assignedQuote: first ? first.demandSeconds / HOUR : null,
+    return { ...task, at, end, reviewer: first?.actorId, assignedQuote: first ? first.demandSeconds / HOUR : null,
       verdict: r.attempts.some(a => a.status === "verdict"), removed: !first && r.status !== "open" };
   }).sort((a, b) => a.at - b.at);
 }
@@ -106,6 +106,9 @@ function observe(row) {
     throw new Error("Unreconciled native staffing exposure");
   const firstAssignmentWaitHours = sum(ready.map(r => r.end - r.at)) / HOUR;
   const verdictRevisions = ready.filter(r => r.verdict).length;
+  const bypasses = ready.filter(r => r.reviewer && ready.some(older =>
+    older.at < r.at && older.end > r.end && older.owner !== r.reviewer &&
+    effective.reviewerDomains[r.reviewer].includes(older.domain)));
   const partialInspectionHours = sum(row.attempts.filter(a => a.partial).map(a => a.inspectionSeconds)) / HOUR;
   const inspections = roster.map(({ id }) => sum(row.attempts.filter(a => a.actorId === id).map(a => a.inspectionSeconds)));
   if (partialInspectionHours !== v.partialInspectionHours || sum(inspections) / HOUR !== q.reviewInspectionHours)
@@ -113,6 +116,8 @@ function observe(row) {
   const quote = resolved.reviewEffort === "fixed" ? resolved.minutes / 60 : inspection;
   const metrics = {
     submissions: p.submissions, repairRevisions: p.repairRevisions, readyRevisions: ready.length,
+    laterReadyAssignedFirst: bypasses.length,
+    inspectionFragments: verificationDemand.inspectionRuns - verificationDemand.inspectedPairs,
     eligibleRevisions: q.eligibleRevisions, offeredRevisions: q.offeredRevisions, assignedRevisions: q.assignedRevisions,
     unassignedSeats: q.unassignedSeats, cutoffCensoredSeats: q.cutoffCensoredSeats,
     unstartedReadyRevisions: q.unstartedReadyRevisions, removedBeforeAssignment: ready.filter(r => r.removed).length,
