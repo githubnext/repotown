@@ -68,12 +68,21 @@ A separate Actions fixture includes one running and one capacity-queued job.
 Workshop branches record the same parent checkpoint and their exact
 intervention identities.
 
-These are implementation checks, not empirical validation. Interrupted
-assignments, pending organizational decisions and blocked steering requests
-have not yet been verified at explicit live cuts. Other checkpoint boundaries
-remain limited to the cases and steps in the table above. Branches with a
-shared prefix are paired descendants, not independent replications; fresh
-seeds supply the replication units.
+An interrupted-review fixture cuts while the reviewer answers a delegate's
+clarification and retains a review job traveling toward its pull. Both
+trajectories resume that review and produce identical checkpoints; productive
+review had not begun at the cut, so preservation of already-delivered effort
+is not established by this fixture. A separate command-boundary fixture
+preserves a pending organizational vote and decision gate, records the same
+explicit decision after restore, and compares the subsequent evaluated
+decision and full checkpoint.
+
+These are implementation checks, not empirical validation. Blocked steering
+requests and other interruption or governance protocols remain unverified at
+explicit live cuts. Other checkpoint boundaries remain limited to the cases
+and steps in the table above. Branches with a shared prefix are paired
+descendants, not independent replications; fresh seeds supply the replication
+units.
 
 ## Reproduction
 
