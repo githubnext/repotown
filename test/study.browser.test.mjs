@@ -51,6 +51,38 @@ cityTest("enterprise campaign surge exposes factorial assumptions and model limi
   assert.match(demoText, /Aggregate only/);
   assert.match(demoText, /no faithful interactive town replay/);
   assert.doesNotMatch(demoText, /Explore 000000/);
+  assert.match(demoText, /Measurement limitations/);
+  assert.match(demoText, /Sampled worker runtime - unidentifiable/);
+  assert.match(demoText, /Metric source mechanism:/);
+  assert.match(demoText, /population: synthetic enterprise twin/);
+  assert.match(demoText, /forecast horizon: 42 days/);
+
+  const fallbackSpec = encodeURIComponent(JSON.stringify({
+    id: "unscoped-limitations-browser-test",
+    template: "developer-assistance-productivity",
+    seeds: [7],
+    steps: 4,
+    arms: ["manual"],
+  }));
+  const fallbackLoaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#${fallbackSpec}` });
+  await fallbackLoaded;
+  const fallbackText = await evaluate(async ({ document }) => {
+    let button;
+    for (let i = 0; i < 200; i++) {
+      button = Array.from(document.querySelectorAll("button"))
+        .find(candidate => candidate.textContent === "Run study");
+      if (button) break;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    button.click();
+    for (let i = 0; i < 200 && !document.body.innerText.includes("Run complete."); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return document.body.innerText;
+  });
+  assert.match(fallbackText, /Study-level limitations/);
+  assert.match(fallbackText, /Applicability not declared/);
 });
 
 cityTest("research laboratory spends a paired budget and separates screening from evidence", async ({ evaluate, send, waitForNavigation }) => {

@@ -41,3 +41,18 @@ test("incompletely verified productivity contrasts remain candidate targets", ()
     assert.ok(reference.sourceVerification.unverified.length, id);
   }
 });
+
+test("review and interruption studies retain provenance and noncausal boundaries", () => {
+  for (const id of ["bacchelli-bird-2013-code-review", "sadowski-2018-google-code-review",
+    "mcintosh-2014-review-quality", "parnin-rugaber-2011-resumption",
+    "agentic-review-adoption-trajectories-2026"]) {
+    const reference = evidence.references.find(row => row.id === id);
+    assert.ok(reference, id);
+    for (const field of ["population", "design", "treatment", "control", "outcomeDefinition",
+      "uncertainty", "bias", "calibrationTarget"]) assert.ok(reference[field]?.trim(), `${id}: ${field}`);
+    assert.equal(reference.evidenceCategory, "empirically-supported", id);
+    assert.ok(reference.sourceVerification.sources.length, id);
+    assert.ok(reference.sourceVerification.unverified.length, id);
+    assert.ok(reference.limitations.length && reference.transferAssumptions.length, id);
+  }
+});

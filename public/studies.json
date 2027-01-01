@@ -4,6 +4,13 @@
     "title": "The Enterprise Digital Twin",
     "question": "Can we lower the dispatch cap from six to two and spend fewer credits without losing clean deliveries?",
     "odd": "enterprise-digital-twin.md",
+    "fidelityProfile": {
+      "executionPath": "Enterprise digital twin continuation host with illustrative priors; the Study does not replay a private enterprise history.",
+      "granularity": "Aggregate dispatch, campaign outcomes, credit use, review queue and latent simulated state; not individual developer trajectories.",
+      "time": "Matched 30-day synthetic forecasts with daily dispatch caps; the separate calibration protocol has its own observation and forecast horizons.",
+      "workload": "The recipe pairs synthetic futures under daily dispatch caps of two and six. It does not establish a validated workplace operating range.",
+      "basis": "spec/empirical/enterprise-digital-twin.md"
+    },
     "interpretation": "Each seed gives both caps the same synthetic future. Compare clean deliveries, the review queue, debt and incidents alongside credits. These runs do not change a repository or predict production outcomes.",
     "metrics": ["credits", "clean", "reviewQueue", "debt", "incidents", "executions", "proposals", "coverage", "hidden"],
     "assets": []
@@ -414,6 +421,13 @@
     "title": "The Campaign Portfolio",
     "question": "When does coordinating campaigns leave more capacity for clean delivery?",
     "odd": "campaign-portfolio.md",
+    "fidelityProfile": {
+      "executionPath": "Campaign portfolio allocation and ownership hosts, with modeled CAO dispatch, Actions and engineering queues.",
+      "granularity": "Synthetic enterprises, teams, repositories and weekly resource allocation; delivered changes and modeled value are distinct.",
+      "time": "Six synthetic months, with one Study step per month and weekly activity; outstanding work remains at cutoff.",
+      "workload": "The primary comparison uses ten repositories, eight paired enterprise seeds and fixed weekly capacity; rates and prices are synthetic.",
+      "basis": "spec/empirical/campaign-portfolio.md"
+    },
     "interpretation": "Synthetic six-month enterprises. Compare the first eight subsets at fixed capacity. Inspect alerts, incidents and the worst team decile before comparing economic value. Oracle is diagnostic only.",
     "metrics": ["value", "clean", "credits", "runnerHours", "review", "backlog", "alerts", "worstDecile", "incidents", "adoptions", "coverage", "duplicates", "debt"],
     "assets": ["ownership-schema.js", "campaign-lab.js"]
@@ -821,7 +835,23 @@
     "question": "How do PR tests and operational automation affect deployment uptime and working features per week?",
     "odd": "going-viral.md",
     "measurementVersion": 3,
+    "fidelityProfile": {
+      "executionPath": "Going Viral gameplay policies over the automation-economics@2 simulator, not a human participant study.",
+      "granularity": "Synthetic developer teams, product delivery, workflows and game objectives; simulated scores do not establish human enjoyment.",
+      "time": "Weekly 40-hour turns, with a week-16 checkpoint and week-52 cutoff; unfinished work is not drained.",
+      "workload": "One, two or four developers and two repositories; synthetic product demand, rates and costs are scenario assumptions.",
+      "basis": "spec/empirical/going-viral.md"
+    },
     "interpretation": "Synthetic gameplay. Compare Manual vs Tests at the same team size (1, 2 or 4 developers) at week 16 and week 52. Report full-window uptime (zero without deployment) and working features per week separately. Both policies run main integration tests. A failure pauses the whole team's product work, not the deployed service. Inspect pre-launch time, outages, escapes, unfinished work and paid capacity. Missing grader observations are −1; score may be negative.",
+    "limitations": [
+      {
+        "id": "going-viral-synthetic-gameplay",
+        "classification": "assumed",
+        "quantity": "Gameplay outcomes and player enjoyment",
+        "basis": "Scenario rates, costs and scores are modeled assumptions; automated gameplay results do not establish human enjoyment or workplace outcomes.",
+        "applicability": { "population": "synthetic gameplay policies", "operatingRegime": "Going Viral", "intendedUse": "mechanical and educational evaluation" }
+      }
+    ],
     "metrics": ["uptime", "featureVelocity", "week16Uptime", "week16FeatureVelocity", "featureDemand", "productDemand", "features", "unfinishedFeatures", "deployments", "rawFeatures", "featureDeployments", "preDeploymentHours", "availableHours", "outageHours", "deployedUptime", "outages", "recoveries", "openOutages", "escapes", "manualCaught", "testsCaught", "reviewCaught", "manualTestHours", "testRunnerHours", "repairHours", "mainTestHours", "mainFailures", "mainRepairPRs", "mainBlocked", "mainBlockedHours", "mainDeveloperHours", "testCost", "automationCost", "staffHours", "runnerHours", "staffCost", "runnerCost", "vendorCost", "score", "product", "outstanding", "credits", "incidents", "gameAccepted", "firstDecisionWeeks", "decisionDensity", "diversity", "repetitionShare", "administrativeShare", "waitingWeeks", "firstChapterWeeks", "reachability", "peakPressure", "scarceWeeks", "accountingViolations", "warningCoverage", "warningLeadRatio", "recoveryOptions", "recoveryCost", "recoveryWeeks", "unfairFailures", "retainedAssets", "downstreamQueue", "maintenanceHours", "migrations", "sustainability", "cash", "profit", "financialSurvival", "investmentReturn", "savings", "capacityReleased", "paybackWeeks", "opportunityCost", "resourceEfficiency", "tailMargin", "exploitSignals", "responseHours", "withinShift"],
     "metricDefinitions": {
       "uptime": { "direction": "higher", "unit": "fraction", "label": "Deployed service uptime", "denominator": "All observed working hours including pre-deployment" },

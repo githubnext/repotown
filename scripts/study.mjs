@@ -67,6 +67,10 @@ async function main() {
     return researchCLI(process.argv.slice(3), run);
   }
   if (process.argv[2] === "pilot") {
+    if (process.argv[3] === "evidence") {
+      const { pilotEvidenceCLI } = await import("./empirical/pilot-evidence.mjs");
+      return pilotEvidenceCLI(process.argv.slice(4));
+    }
     const { pilotCLI } = await import("./empirical/pilot.mjs");
     return pilotCLI(process.argv.slice(3));
   }

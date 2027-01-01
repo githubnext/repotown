@@ -1041,7 +1041,7 @@ export function createStudiesService(config = {}) {
           request.requiredOutcomes.some(value => typeof value !== "string" || !value.trim())) {
         throw validationStudyError("fidelitySelection.requiredOutcomes must be a non-empty array of non-empty strings.");
       }
-      const candidates = request.candidates ?? [];
+      const candidates = request.candidates === undefined ? [] : request.candidates;
       if (!Array.isArray(candidates) || candidates.length > 16 ||
           candidates.some(id => typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,95}$/i.test(id)) ||
           new Set(candidates).size !== candidates.length) {
