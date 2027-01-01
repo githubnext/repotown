@@ -78,11 +78,39 @@ function convergence(design, looks) {
   return { add, snapshot };
 }
 
+function evidenceView(result) {
+  const { identity: { source, spec }, forecasts, greeks, history, stop } = result;
+  const adaptive = spec.sampling.precision !== undefined;
+  return {
+    version: 1,
+    provenance: { source, verification: "unverified", kind: spec.kind, origin: spec.origin,
+      calibration: spec.calibration ?? null },
+    claimScope: "unestablished",
+    externalValidation: "unknown",
+    sampling: { method: spec.sampling.method, blocks: result.blocks.length, stop, adaptive,
+      precisionOutcome: spec.sampling.precision?.outcome ?? null,
+      simultaneous95: history.at(-1)?.simultaneous95 ?? null },
+    interpretation: {
+      band: "Empirical prediction band conditional on the specified simulation, not validated coverage",
+      meanInterval: adaptive ? "Block-normal interval; descriptive after adaptive stopping" :
+        "Nominal block-normal interval for the mean",
+      sensitivities: "Local matched perturbations; diagnostics are not global validity tests",
+    },
+    outcomes: Object.fromEntries(Object.entries(forecasts).map(([outcome, series]) => [outcome,
+      series.map(row => ({ horizon: row.horizon, bandLevel: spec.risk.level, band: row.band,
+        meanInterval95: row.ci95, monteCarloSE: row.se,
+        sensitivities: greeks.filter(g => g.outcome === outcome && g.horizon === row.horizon)
+          .map(({ kind, x, y, h, functional, flags, ci95, intervalMethod }) =>
+            ({ kind, x, y, h, functional, flags, ci95, intervalMethod })) }))])),
+  };
+}
+
 export async function forecast(input, evaluate, options) {
   const design = forecastDesign(input, evaluate.recipe?.steps), { spec, steps } = design;
-  const { source, jobs = 1, signal, resume = [], checkpoint, progress, shard } = options;
+  const { source, jobs = 1, signal, resume = [], checkpoint, progress, shard, evidence = false } = options;
   whole(jobs, 1, 64, "jobs");
   if (!source) throw new Error("Missing forecast revision");
+  if (evidence && shard) throw new Error("Evidence requires a complete forecast, not a shard");
   const identity = { version: 1, source, spec, ...(evaluate.recipe && { recipe: evaluate.recipe }) };
   const { sampling: { blocks: count, looks = [count] } } = spec;
   const monitor = convergence(design, looks);
@@ -136,7 +164,8 @@ export async function forecast(input, evaluate, options) {
     stress.push({ id, ...trial, path: observe(states, spec.outcomes) });
   }
   const greeks = sensitivity(design, blocks);
-  return { identity, blocks, stress, ...distribution(design, blocks), greeks, history, reference: design.reference ?? null,
+  const result = { identity, blocks, stress, ...distribution(design, blocks), greeks, history, reference: design.reference ?? null,
     trials: history.at(-1).trials + stress.length, stop: history.at(-1).met ? "precision" : "budget",
     interactions: greeks.filter(g => g.kind === "crossGamma"), correlations: greeks.filter(g => g.kind === "correlation") };
+  return evidence ? { ...result, evidence: evidenceView(result) } : result;
 }
