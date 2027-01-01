@@ -773,6 +773,35 @@ a separate choice. Conditional paths count even if a given town never
 activates them. These are audit counts, not observed frequencies or a claim
 that the new controls remove every coupling.
 
+The same audit now includes a bounded `parameterEvidence` section for
+**15 consequential inputs**: manual and delegated nominal work, delegation
+speed, session limits, supervision capacity and stage times, perceived/quoted
+verification minutes, producer quality, defect density, review work,
+generic test-asset oracle quality and four adoption economic valuations.
+Each entry links implementation owners and existing mechanism IDs and records
+units, path-specific defaults, population, empirical source, plausible
+range/prior, correlations, evidence strength, calibration, identifiability,
+sensitivity and last applicable validation revision. The source snapshot is
+`737c87b8fceff7a06971a7f6591c2ea3e89a6e76`; it does not replace the historical
+47-mechanism audit or change any simulation default.
+
+This is descriptive metadata in the existing audit, not a second registry
+or input to fitting. Legal implementation bounds are **not plausible priors**;
+`coupledTo` describes code dependencies, **not empirical correlations**.
+No independently applicable empirical estimates, calibrated native-adoption
+priors, quantitative sensitivity estimates or validation revisions were
+identified for these entries, so those fields are explicitly `unknown`.
+Existing developer, supervision, review and testing evidence catalogs supply
+context and directional motivation, not numerical estimates for these inputs.
+Their population/estimand mismatches and source-verification gaps remain
+explicit; this audit does not independently reverify their publications.
+Aggregate escape counts cannot separately identify
+trigger, observation and recognition probabilities; other identifiability
+claims remain unknown. Source/default checks are not parameter validation.
+Uncovered quality spread, trust/learning weights, defect exponents, testing
+coefficients, repair assumptions, calendars and valuations remain gaps;
+enterprise fits and fixed review replay do not fill them.
+
 In historical Study H, access and interaction strategy change together.
 The delegate binding adds priority, changes the sponsor's quote and permits
 concurrent work. Engine authorship can change the review quorum, cross-team
