@@ -1,0 +1,74 @@
+import { isDeepStrictEqual } from "node:util";
+import { adoptionReport } from "../engine/adoption-report.js";
+import { sha256Hex, studyDefinitionFingerprint } from "./provenance.mjs";
+import { validationStudyError } from "./definitions.mjs";
+
+const arms = [..."ABCDEFGH"];
+const provenanceKeys = ["gitCommit", "workerSha256", "recipeSha256", "oddSha256", "simRuntimeSha256", "implementationDigest", "implementationRevision"];
+
+/** Analyze only the complete preregistered cohort, using verified checkpoints. */
+export function phase2gCohort(records) {
+  const seeds = [];
+  const trials = [];
+  let baseline;
+  for (const { manifest: m, state, checkpoints } of records) {
+    const fail = message => { throw validationStudyError(`${m.runId}: ${message}`); };
+    if (state.status !== "completed" || m.templateId !== "agent-adoption-verification" ||
+        state.runId !== m.runId || state.definitionSha256 !== m.fingerprints?.definitionSha256)
+      fail("expected a completed adoption run with matching provenance");
+    const f = m.fingerprints;
+    if (provenanceKeys.some(key => typeof f[key] !== "string" || !f[key]) ||
+        !/^[0-9a-f]{40,64}$/.test(f.gitCommit) ||
+        ["workerSha256", "recipeSha256", "oddSha256", "simRuntimeSha256", "implementationDigest"]
+          .some(key => !/^[0-9a-f]{64}$/.test(f[key])) ||
+        f.implementationDigest !== sha256Hex({ workerSha256: f.workerSha256, recipeSha256: f.recipeSha256,
+          simRuntimeSha256: f.simRuntimeSha256 }) || f.oddSha256 !== m.protocol.oddSha256 ||
+        !m.environment?.nodeVersion || !m.environment.platform || !m.environment.arch)
+      fail("missing or inconsistent source fingerprints");
+    const comparable = { fingerprints: Object.fromEntries(provenanceKeys.map(key => [key, f[key]])),
+      environment: { nodeVersion: m.environment.nodeVersion, platform: m.environment.platform, arch: m.environment.arch },
+      protocol: m.protocol, model: m.design.model, steps: m.design.steps, batchSteps: m.design.batchSteps,
+      arms: m.design.arms, studyId: m.studyId, metadata: m.studyMetadata };
+    if (baseline && !isDeepStrictEqual(comparable, baseline)) fail("incompatible provenance or protocol");
+    baseline ??= comparable;
+    const d = m.design;
+    if (!Array.isArray(d.seeds) || !d.seeds.length || Object.keys(d.arms).sort().join("") !== arms.join("") ||
+        d.totalTrials !== d.seeds.length * arms.length || m.trialsPlan.length !== d.totalTrials ||
+        checkpoints.size !== d.totalTrials)
+      fail("incomplete design or checkpoints");
+    const def = studyDefinitionFingerprint({
+      templateId: m.templateId, studyId: m.studyId, gameplay: m.protocol.gameplay,
+      workTransitions: m.protocol.workTransitions, measurementVersion: m.protocol.measurementVersion,
+      model: d.model, steps: d.steps, batchSteps: d.batchSteps, seeds: d.seeds, arms: d.arms,
+      question: m.protocol.question, interpretation: m.studyMetadata?.interpretation ?? null,
+      metrics: m.studyMetadata?.metricsMeta ?? [], factorial: m.studyMetadata?.factorial ?? null,
+      limitations: m.studyMetadata?.limitations ?? [],
+    });
+    const plan = m.trialsPlan.map(t => ({ trialIndex: t.trialIndex, trialId: t.trialId,
+      arm: t.arm, seed: t.seed, steps: t.steps, configSha256: sha256Hex(t.config) }));
+    if (def !== f.definitionSha256 || sha256Hex(plan) !== f.seedManifestSha256)
+      fail("invalid definition or seed fingerprint");
+    for (let i = 0; i < d.totalTrials; i++) {
+      const p = m.trialsPlan[i], cp = checkpoints.get(i), t = cp?.trial;
+      if (!t || p.trialIndex !== i || cp.trialId !== p.trialId ||
+          t.arm !== p.arm || t.seed !== p.seed || !d.seeds.includes(p.seed) ||
+          !Object.hasOwn(d.arms, p.arm) || !isDeepStrictEqual(p.config, d.arms[p.arm]) ||
+          !isDeepStrictEqual(t.config, p.config) || p.steps !== d.steps ||
+          p.batchSteps !== d.batchSteps || t.position?.step !== d.steps)
+        fail(`checkpoint ${i} does not match its planned cell`);
+      trials.push(t);
+    }
+    seeds.push(...d.seeds);
+  }
+  if (seeds.length !== 80 || new Set(seeds).size !== 80 ||
+      seeds.some(seed => !Number.isInteger(seed) || seed < 810001 || seed > 810080))
+    throw validationStudyError("Phase 2G requires each seed 810001–810080 exactly once.");
+  const report = adoptionReport(trials, seeds, arms, ["cleanMerges"], { analysis: "phase-2g" });
+  if (report.status !== "descriptive" || !("phase2g" in report) || !report.phase2g?.fixedTargetComplete ||
+      !("protocol" in report) || !("inactive" in report))
+    throw validationStudyError("Phase 2G requires complete active audited treatments.");
+  return { analysis: "phase-2g", runIds: records.map(r => r.manifest.runId),
+    seeds: seeds.toSorted((a, b) => a - b), trialCount: trials.length,
+    provenance: baseline.fingerprints, protocol: report.protocol,
+    audit: { status: report.status, inactive: report.inactive }, phase2g: report.phase2g };
+}

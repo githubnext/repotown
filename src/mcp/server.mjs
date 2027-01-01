@@ -424,6 +424,16 @@ export function buildMcpToolDefinitions() {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     {
+      name: "study_adoption_cohort",
+      description: "Audit the complete Phase 2G adoption cohort across persisted runs and report its adjusted family.",
+      inputSchema: {
+        type: "object", additionalProperties: false, required: ["runIds"],
+        properties: { runIds: { type: "array", minItems: 1, maxItems: 80,
+          items: { type: "string" }, uniqueItems: true } },
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    {
       name: "study_results",
       description: "Retrieve aggregated arm summaries, declarative metric metadata, missingness/censoring counts, 95% CIs, and scientific outcome decision.",
       inputSchema: {
@@ -881,6 +891,9 @@ export function createStudiesMcpServer(options = {}) {
         const { trials: _omitT, manifest: _omitM, ...concise } = /** @type {any} */ (resumed);
         return concise;
       }
+
+      case "study_adoption_cohort":
+        return service.adoptionCohort(args.runIds);
 
       case "study_results":
         return service.results(String(args.runId ?? ""), {
