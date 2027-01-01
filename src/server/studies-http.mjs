@@ -119,6 +119,7 @@ export function recordedStudyLimitations(id, metadata) {
       limitations: metadata?.limitations ?? [],
     },
     source: hasRecordedMetrics ? "run manifest" : "run manifest; metric dependency metadata unavailable",
+    notice: hasRecordedMetrics ? null : "This run has no recorded metric dependency metadata; only directly declared limitations can be reported.",
   };
 }
 
@@ -341,7 +342,8 @@ export function buildStudyCardPayload(study, {
     limitations: studyLimitations(study.limitationEntry ?? entry,
       selectedMetrics?.length ? selectedMetrics
         : study.limitationEntry?.restrictToKnownMetrics ? study.limitationEntry.metrics : entry.metrics,
-      study.limitationSource, comp?.evaluatedGuardrails),
+      study.limitationSource, comp?.evaluatedGuardrails, comp?.implicitDecisionMetrics),
+    limitationNotice: study.limitationNotice ?? null,
     armSummaries: formattedArmSummaries,
     comparisons: formattedComparisons,
     decision: {
@@ -487,6 +489,7 @@ export function createStudiesBackend({
       entry: studyEntryForDesign(entry, manifest.design.arms),
       limitationEntry: recordedLimitations.entry,
       limitationSource: recordedLimitations.source,
+      limitationNotice: recordedLimitations.notice,
       spec: portableSpec,
       design: manifest.design,
       runs: manifest.trialsPlan ?? [],
@@ -1049,6 +1052,7 @@ export function createStudiesBackend({
         referenceArm: report.referenceArm,
         selectedMetrics: report.selectedMetrics,
         limitations: studyCard.limitations,
+        limitationNotice: studyCard.limitationNotice,
         decision: studyCard.decision,
         comparisons: studyCard.comparisons,
         scopeNote: report.scopeNote,
@@ -1490,6 +1494,7 @@ export async function executeStudyTool(backend, name, args = {}) {
           run: res.run,
           summary: res.summary,
           limitations: res.studyCard.limitations,
+          limitationNotice: res.studyCard.limitationNotice,
           ...(res.results?.convergence?.diagnostics?.reviewerService && {
             reviewerService: res.results.convergence.diagnostics.reviewerService,
             economics: res.results.convergence.diagnostics.economics,

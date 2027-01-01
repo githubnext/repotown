@@ -421,7 +421,7 @@ export function buildBrowserStudyCard(study, {
     arms: Object.keys(design.arms),
     referenceArm: comp?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
     selectedMetrics: metrics,
-    limitations: studyLimitations(entry, selectedMetrics?.length ? selectedMetrics : entry.metrics, undefined, comp?.evaluatedGuardrails),
+    limitations: studyLimitations(entry, selectedMetrics?.length ? selectedMetrics : entry.metrics, undefined, comp?.evaluatedGuardrails, comp?.implicitDecisionMetrics),
     armSummaries: armSummaries.map(a => ({
       arm: a.arm,
       completedSeeds: a.completedSeeds,
@@ -615,6 +615,7 @@ export function renderStudyCard(doc, initialCard, handlers = {}) {
       card.referenceArm ? h("div", {}, `Reference arm: ${card.referenceArm}`) : null,
       card.odd ? h("div", {}, `ODD: spec/empirical/${card.odd}`) : null,
       ...(decision.caveats ?? []).map(caveat => h("div", {}, `Caveat: ${caveat}`)),
+      card.limitationNotice ? h("div", {}, `Note: ${card.limitationNotice}`) : null,
       ...(formatStudyLimitations(card.limitations ?? [], card.template ?? card.studyId)).map(note => h("div", {}, note)),
       card.interpretation ? h("div", {}, card.interpretation) : null));
 
@@ -916,7 +917,7 @@ export function createCloverStudiesController({
 
   function withLimitations(text, card) {
     const notes = formatStudyLimitations(card.limitations ?? [], card.template ?? card.studyId);
-    return [text, ...notes].join("\n");
+    return [text, ...(card.limitationNotice ? [`Note: ${card.limitationNotice}`] : []), ...notes].join("\n");
   }
 
   function resolveDisambiguatedRun(targetArg, { filterStatus = null, actionName = "inspect" } = {}) {
