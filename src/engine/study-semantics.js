@@ -2,6 +2,7 @@
 import { mean, percentile } from "./experiment-statistics.js";
 import { scenarioReferences } from "./gameplay-graders.js";
 import { adoptionEffect, adoptionReport } from "./adoption-report.js";
+import { assertContinuationReplication } from "./study-lineage.js";
 import {
   bootstrapMeanCi95, GUARDRAIL_METRICS, isGuardrailMetric,
   metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus, metricLimitations,
@@ -115,6 +116,7 @@ export function summarizeObservations(values, seedKey = "study-ci", draws = 1000
 export function summarizeStudyRun(study, rows, { allowPartial = false, draws = 1000, metrics: selected } = {}) {
   const { entry, design } = study;
   const templateId = entry.template ?? entry.id;
+  assertContinuationReplication(templateId, rows);
   const metrics = selected?.length ? [...selected] : [...entry.metrics];
   const arms = Object.keys(design.arms);
   return arms.map(arm => {
