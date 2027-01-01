@@ -94,6 +94,31 @@ Branches with a shared prefix are paired descendants, not independent
 replications; fresh seeds supply the replication
 units.
 
+## Replication-lineage guard and limits
+
+The host Studies reducer and browser/Clover summary and comparison paths
+check the recorded week-four `workshop/1` parent in each continuation
+receipt before calculating statistics. Siblings in different arms may
+share a parent **within** a seed; a parent reused under different seeds,
+different parents within a seed, or a duplicate seed/arm cell is rejected.
+Missing or malformed parent evidence fails with lineage **unknown**, not an
+independence claim. Partial valid blocks can still be inspected. This check
+does not change existing trial receipts or valid historical calculations.
+
+The scope is the immediate parent recorded by this specific Study, not a
+general ancestry proof. Checkpoint IDs are short corruption checks, not
+authenticated or collision-resistant identities; distinct IDs do not
+prove independent origins, and a collision may reject valid data. Native
+town and campaign-portfolio continuation cuts do not record a parent on
+restore. Twin and Workshop intervention cuts record an immediate parent,
+but unmodified restores and deeper ancestors cannot be reconstructed from
+that field alone. Those paths do not supply a general replication-lineage
+contract to the statistical reducers; their ancestry is **unknown**, not
+independent. Standalone numerical helpers receiving only values or seed
+maps cannot audit ancestry. Other Studies retain their historical protocols
+and must establish replication units separately; this guard does not validate
+their independence.
+
 ## Reproduction
 
 Build with `npm run build`, then use `./repotown studies describe

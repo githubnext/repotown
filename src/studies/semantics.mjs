@@ -4,6 +4,7 @@
 import { gradeStrategies, scenarioReferences } from "../engine/gameplay-graders.js";
 import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
 import { adoptionEffect, adoptionReport } from "../engine/adoption-report.js";
+import { assertContinuationReplication } from "../engine/study-lineage.js";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
@@ -268,6 +269,7 @@ export function metricSemanticMismatches(a, b) {
  * @param {ReadonlyArray<number | string>} [plannedSeeds]
  */
 export function extractMetricSeries(entry, samples, meta, plannedSeeds) {
+  assertContinuationReplication(entry.id, samples);
   /** @type {number[]} */
   const observed = [];
   /** @type {Map<string, number | null>} */
@@ -1208,6 +1210,7 @@ export function reduceStudyResults(input) {
     trials,
   } = input;
 
+  assertContinuationReplication(templateId || studyId, trials);
   const adoption = templateId === "agent-adoption-verification" ? adoptionReport(trials, seeds, armNames) : null;
   // Earlier replay manifests include the production endpoints with missing sentinels.
   const metricsMeta = adoption?.panel === "review-ready" ? reviewReadyMetrics.flatMap(name =>
