@@ -84,6 +84,11 @@ export function formatStudyDiagnostics(d) {
       ...(d.morris.sensitivity ? [d.morris.interpretation, ...Object.entries(d.morris.sensitivity).map(([name, effects]) =>
         `${name}: ${effects.map(e => `${e.factor} ${e.muStar.toPrecision(3)} (n=${e.validTrajectories})`).join(", ") || "no supported steps"}`)] : []),
     ] : []),
+    ...(d.interventionExposure ? [
+      `This run: ${d.interventionExposure.cells} cells; generated / accepted / executed / detecting test assets: ` +
+      ["generated", "accepted", "executed", "detecting"].map(k => d.interventionExposure.testing.totals[k]).join(" / "),
+      ...Object.values(d.interventionExposure.estimands),
+    ] : []),
     ...(d.parameterEvidenceGaps ? [`Parameter evidence gaps: ${d.parameterEvidenceGaps.join(", ")}`] : []),
     `Read-only (0 trials, 0 external inference calls): ${d.safeNextOperations.join(" · ")}`,
   ].join("\n");

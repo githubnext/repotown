@@ -52,7 +52,8 @@ export function interventionExposure(row) {
       seed: row.seed, mode: t.defects, opportunities: targets(row.tasks?.assessments),
     },
     reviewers, staffing,
-    reviewEffort: stages(t.reviewEffort, true, v.readyObligations, v.assignedAttempts, "reviewInspectionHours", "verdicts"),
+    reviewEffort: stages(t.reviewEffort, true, row.verificationDemand?.eligibleRevisions, v.assignedAttempts,
+      "reviewInspectionHours", "verdicts"),
     // Only the quotation path is observable here, not a change in perceived delegation cost.
     verificationMinutes: {
       assignment: t.minutes, availability: ["fixed", "risk-based", "legacy", "verification"].includes(t.reviewEffort),
@@ -65,9 +66,16 @@ export function interventionExposure(row) {
         "generatedCandidates", null),
       deliveredMetric: "detections", deliveredEffect: observed(funnel?.detections),
       independentSpecifications: funnel?.independentSpecifications ?? null,
-      seed: row.seed, mode: t.testingMode ?? null, opportunities: funnel?.opportunities ?? null,
+      seed: row.seed, mode: t.testingMode === "matched-regions" ? "matched" : t.testingMode ?? null,
+      opportunities: funnel?.opportunities ?? null,
     },
   };
+}
+
+export function missingMorrisExposure({ implementation, defects, strategy }) {
+  const required = [implementation, defects];
+  if (strategy.assignment === "ai-generated") required.push(strategy);
+  return required.filter(stage => !(stage.execution > 0)).map(stage => stage.executionMetric);
 }
 
 /** Qualify exposure only. Outcome completeness and statistical support are separate gates. */

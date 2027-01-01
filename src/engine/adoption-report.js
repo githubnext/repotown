@@ -58,6 +58,7 @@ function audit({ arm, seed, config, state }) {
   const funnel = row.testingFunnel;
   if (t.testingMode && (funnel?.mode !== t.testingMode || funnel.generated !== v.generatedCandidates ||
       funnel.independentSpecifications !== e.independentSpecifications || e.independentSpecifications !== Boolean(t.independentSpecifications) ||
+      t.testingMode === "matched-regions" && !same(funnel.componentIds, [...new Set(inputs.demand.flat().flatMap(task => task.slice(4)))]) ||
       !Array.isArray(funnel.opportunities) || funnel.opportunities.length !== funnel.generated ||
       new Set(funnel.opportunities).size !== funnel.generated))
     throw new Error(`Unmatched adoption testing exposure: ${arm}/${seed}`);

@@ -44,3 +44,14 @@ test("observed zero generation stays in the policy funnel, not the realized subg
   generated.testingFunnel.accepted++;
   assert.throws(() => testingSummary([generated]), /invalid testing funnel/);
 });
+
+test("a broad component target changes neither attempt addresses nor the matched intake", () => {
+  const { specs } = adoptionPanels(process.cwd());
+  const original = adoptionObservation(950101, specs.matched.arms.A);
+  const targeted = adoptionObservation(950101, specs.regions.arms.A);
+  assert.deepEqual(targeted.demand, original.demand);
+  assert.deepEqual(targeted.testingFunnel.opportunities, original.testingFunnel.opportunities);
+  assert.deepEqual(targeted.testingFunnel.componentIds, original.demand.flat().map(task => task[0]));
+  assert.ok(!targeted.testingFunnel.componentIds.includes("core-1"));
+  assert.equal(original.testingFunnel.observations, 0);
+});

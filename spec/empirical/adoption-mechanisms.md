@@ -44,3 +44,21 @@ Rank mean absolute paired changes across declared backgrounds by outcome,
 preserving ties; omit one seed at a time. Withhold an edge with any missing
 required pair. Ranks across differently sized switches are design dependent.
 Treat four seeds as a pilot, not independent confirmation of #642.
+
+### Supplemental targeting ablation (post hoc)
+
+After observing zero generated-asset evidence despite execution on both
+matched specification policies, inspect component overlap. The organizational
+generator targets `core-1`. The check selector admits `core*` assets broadly,
+but conditional detection requires exact component overlap. The intake uses
+`dayN-M` regions. This mismatch can prevent detection even if generation,
+acceptance and execution succeed. It cannot explain **non-generation**.
+
+Before dispatching the follow-up, hold all matched addresses and the two
+specification policies fixed; replace only the generated asset's component
+list with all regions of the declared input tape. This is an intentionally
+broad synthetic opportunity control, with advance knowledge of scheduled
+regions but no use of defect truth. It changes selection into checks too;
+it is not a feasible targeting forecast. Keep the three additional edges
+separate from the originally declared rankings. Compare shared and independent
+specifications under broad targeting and each against its `core-1` control.

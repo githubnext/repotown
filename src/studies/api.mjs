@@ -1976,11 +1976,14 @@ export function createStudiesService(config = {}) {
     }, evidenceRefs);
     if (metadata.templateId !== "agent-adoption-verification") return diagnosis;
     const { default: audit } = await import("../../spec/agent-adoption-mechanisms.json", { with: { type: "json" } });
+    const { exposureDiagnosis } = await import("./adoption-mechanisms.mjs");
+    const exposure = !loaded.historical && loaded.state.status === "completed" ? exposureDiagnosis(loaded.trials) : null;
     const parameterEvidenceGaps = audit.parameterEvidence.parameters
       .filter(row => row.calibration === "unknown").map(row => row.identity);
     evidenceRefs.push({ source: "spec/agent-adoption-mechanisms.json#parameterEvidence" },
       { source: "spec/agent-adoption-mechanisms.json#parameterLiterature" });
-    const research = { parameterEvidenceGaps, parameterLiterature: audit.parameterLiterature };
+    const research = { parameterEvidenceGaps, parameterLiterature: audit.parameterLiterature,
+      ...(exposure && { interventionExposure: exposure }) };
     try {
       const { diagnoseMorris } = await import("./adoption-morris.mjs");
       const morris = await diagnoseMorris(store, baseContext);

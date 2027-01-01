@@ -1,6 +1,9 @@
 // Record at the pipeline and execution boundaries. A seeded AI suite is not a
 // generated candidate, and a check may fail before its selected assets run.
-export function prepareTesting(seed, scenario, { testingMode: mode, horizonDays }) {
+export function prepareTesting(seed, scenario, { testingMode, horizonDays }, demand) {
+  const targeted = testingMode === "matched-regions";
+  const mode = targeted ? "matched" : testingMode;
+  const componentIds = targeted ? [...new Set(demand.flat().flatMap(task => task.slice(4)))] : undefined;
   if (!["natural", "scheduled", "failure", "matched"].includes(mode) ||
       seed !== scenario.game.seed || !scenario.game.simulation.testing)
     throw new Error("Invalid adoption testing treatment");
@@ -15,6 +18,7 @@ export function prepareTesting(seed, scenario, { testingMode: mode, horizonDays 
   function attach(world) {
     policy = world.playbooks.observeTestingStudy({
       mode,
+      ...(targeted && { componentIds }),
       day({ actors, trigger, participant }) {
         counts.days++;
         counts.actorDays += actors;
@@ -73,7 +77,8 @@ export function prepareTesting(seed, scenario, { testingMode: mode, horizonDays 
         accepted.size + total(rejection) !== generated || [...detecting].some(id => !executed.has(id)))
       throw new Error("Unreconciled adoption testing funnel");
     return {
-      mode, opportunities, resolved: policy.resolved, firstAutomated: policy.firstAutomated,
+      mode: testingMode, ...(targeted && { componentIds }), opportunities,
+      resolved: policy.resolved, firstAutomated: policy.firstAutomated,
       strategyEligible: policy.eligible, strategySelected: policy.selected,
       independentSpecifications: config.testing.agentIndependence.independentSpecifications,
       ...counts, decisions, excludedParticipation: counts.actorDays - decisions,

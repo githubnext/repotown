@@ -18,7 +18,7 @@ const ratio = (n, d) => d > 0 ? n / d : null;
 function prepare(seed, scenario, treatment, diagnostics = {}) {
   const workload = prepareWorkload(seed, scenario, treatment);
   const staffing = prepareStaffing(scenario, treatment);
-  const testing = treatment.testingMode && prepareTesting(seed, scenario, treatment);
+  const testing = treatment.testingMode && prepareTesting(seed, scenario, treatment, workload.demand);
   if (!treatment.available) scenario.game.simulation.aiTrust.domains = [];
   const population = structuredClone(scenario.game.simulation.developers);
   return {

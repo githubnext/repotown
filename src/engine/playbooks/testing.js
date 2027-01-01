@@ -234,6 +234,8 @@ const agentic = strategy => ["ai-generated", "agentic-exploratory"].includes(str
 
 export function observeTestingStudy(ctx, options) {
   if (!["natural", "scheduled", "failure", "matched"].includes(options?.mode) ||
+      options.componentIds !== undefined && (options.mode !== "matched" || !Array.isArray(options.componentIds) ||
+        !options.componentIds.length || options.componentIds.some(id => typeof id !== "string" || !id)) ||
       typeof options.candidate !== "function" || typeof options.check !== "function" || typeof options.day !== "function")
     fail("Invalid testing study options");
   const strategies = strategiesFor(ctx.config.testing, {});
@@ -1293,7 +1295,7 @@ export function stepTestingOrganization(ctx) {
         independence: cfg.agentIndependence,
         repository: ctx.model?.name ?? "default",
         strategy: automated.name,
-        componentIds: ["core-1"],
+        componentIds: study?.componentIds ?? ["core-1"],
         rates: t.ledger.pricing,
         authorBom,
         testBom,

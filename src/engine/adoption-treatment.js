@@ -6,7 +6,7 @@ import { canonical, oneOf } from "./util.js";
 export const protocol = "agent-adoption-verification/v1";
 export const horizonProtocol = "agent-adoption-verification/horizon-exploratory-v1";
 export const mechanismProtocol = "agent-adoption-verification/mechanisms-v1";
-export const testingModes = ["natural", "scheduled", "failure", "matched"];
+export const testingModes = ["natural", "scheduled", "failure", "matched", "matched-regions"];
 export function observationProtocol(treatment) {
   if (treatment.testingMode || treatment.drain) return mechanismProtocol;
   return treatment.panel === "matched" && treatment.horizonDays === 7 ? horizonProtocol : protocol;
@@ -55,7 +55,7 @@ export function resolveTreatment(config) {
   }
   for (const key of ["independentSpecifications", "noPreparation", "noInterruption"]) {
     if (config[key] !== undefined && (typeof config[key] !== "boolean" ||
-        testingMode !== (key === "independentSpecifications" ? "matched" : "natural")))
+        !(key === "independentSpecifications" ? ["matched", "matched-regions"] : ["natural"]).includes(testingMode)))
       throw new Error(`Invalid mechanism control: ${key}`);
   }
   return {

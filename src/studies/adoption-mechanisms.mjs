@@ -2,7 +2,7 @@ import { isDeepStrictEqual as same } from "node:util";
 import historical from "../../spec/empirical/fixtures/agent-adoption-qualification-v1.json" with { type: "json" };
 import design from "../../spec/empirical/fixtures/agent-adoption-morris-screen-v1.json" with { type: "json" };
 import { adoptionSeries } from "../engine/adoption-factorial.js";
-import { interventionExposure, qualifyExposure } from "../engine/adoption-exposure.js";
+import { interventionExposure, missingMorrisExposure, qualifyExposure } from "../engine/adoption-exposure.js";
 import { mean, sum, group } from "../engine/experiment-statistics.js";
 import { pairedDifference } from "../engine/paired-difference.js";
 import { validationStudyError } from "./definitions.mjs";
@@ -45,13 +45,16 @@ function auditRun({ manifest: m, state, trials, checkpoints, results }, spec) {
 }
 
 export function testingSummary(rows) {
+  if (!rows.length) return { cells: 0, firstAutomated: {}, exits: {}, totals: {}, realized: null };
   const counts = rows.map(r => r.testingFunnel);
   const keys = Object.keys(counts[0]).filter(k => typeof counts[0][k] === "number");
-  const totals = byKey(keys, k => sum(counts.map(f => f[k])));
   const exclusion = f => f.generated ? "generated" : !f.requests ? "noRequest" :
     !f.eligible ? "unavailable" : "suppressed";
   for (const f of counts) {
-    requireEvidence(keys.every(k => Number.isSafeInteger(f[k]) && f[k] >= 0) &&
+    requireEvidence(Object.keys(f).filter(k => typeof f[k] === "number").length === keys.length &&
+      keys.every(k => Number.isSafeInteger(f[k]) && f[k] >= 0) &&
+      f.decisions + f.excludedParticipation === f.actorDays && f.investments === f.automation + f.regression &&
+      f.requests === f.unavailable + f.eligible &&
       f.investments + f.otherDecisions + f.recentFailureDecisions === f.decisions &&
       f.requests === f.investments - f.replaced + f.triggers - f.noParticipant &&
       f.requests === f.unavailable + f.suppressed + f.generated &&
@@ -61,11 +64,36 @@ export function testingSummary(rows) {
       f.accepted === f.unexecuted + f.executed && f.executed === f.detecting + f.withoutDetection &&
       f.detecting <= f.detections && f.detections <= f.observations, "invalid testing funnel");
   }
+  const totals = byKey(keys, k => sum(counts.map(f => f[k])));
   return { cells: rows.length, firstAutomated: group(counts, f => f.firstAutomated, xs => xs.length),
     exits: group(counts, exclusion, xs => xs.length), totals,
     realized: { qualification: qualifyExposure(interventionExposure(rows[0]).strategy, "realized"),
       groups: group(rows, r => r.testingFunnel.generated ? "generation" : "noGeneration",
         xs => ({ cells: xs.length, cleanMerges: completeMean(xs.map(r => r.values.cleanMerges)) })) } };
+}
+
+export function exposureDiagnosis(trials) {
+  const rows = trials.map(t => JSON.parse(t.state.evidence));
+  if (!rows.length || rows.some(r => !r.resolved.testingMode)) return null;
+  const stages = rows.map(interventionExposure);
+  const interventions = byKey(Object.keys(stages[0]), key => {
+    const samples = stages.map(row => row[key]);
+    return {
+      assignments: group(samples, s => s.assignment, xs => xs.length),
+      available: samples.filter(s => s.availability).length,
+      ...byKey(["eligibility", "selection", "execution", "deliveredEffect"], stage => ({
+        positive: samples.filter(s => s[stage] > 0).length,
+        zero: samples.filter(s => s[stage] === 0).length,
+        unknown: samples.filter(s => s[stage] === null).length,
+      })),
+    };
+  });
+  return { cells: rows.length, interventions, testing: testingSummary(rows),
+    estimands: {
+      availability: "All assigned cells, including zero use. Check outcome support separately.",
+      realized: "Descriptive only: opportunity, selection and execution are post-treatment.",
+      controlled: "Requires matched opportunity IDs in a separate comparison, not identified by one run.",
+    } };
 }
 
 function point(rows) {
@@ -145,11 +173,11 @@ function commonOpportunities(tasks, from, to, key) {
     const field = key === "defects" ? "assessments" : "claims";
     const read = key === "defects" ? row => row.defects.length : row => row.base / 3600;
     const a = left[field], b = right[field];
-    const unique = rows => new Map(rows.map(r => [r.target, r]));
-    const common = [...unique(a).keys()].filter(id =>
-      a.filter(r => r.target === id).length === 1 && b.filter(r => r.target === id).length === 1);
-    const average = rows => mean(common.map(id => read(unique(rows).get(id))));
-    return { from: a.length, to: b.length, common: common.length, before: average(a), after: average(b) };
+    const index = rows => group(rows, r => r.target, items => items.length === 1 ? read(items[0]) : null);
+    const before = index(a), after = index(b);
+    const common = Object.keys(before).filter(id => Number.isFinite(before[id]) && Number.isFinite(after[id]));
+    return { from: a.length, to: b.length, common: common.length,
+      before: mean(common.map(id => before[id])), after: mean(common.map(id => after[id])) };
   });
   return { from, to, key, unit: key === "defects" ? "initial defects per task" : "nominal hours per task",
     status: "descriptive-post-treatment", arms: byKey(arms, (arm) => {
@@ -223,23 +251,24 @@ export function analyzeMechanisms({ specs, protocols, edges }, runIds, loadRun) 
       const index = Number(name.slice(7));
       const compact = rows.map(({ arm, seed, testingFunnel, resolved, values }) =>
         ({ arm, seed, testingFunnel, resolved, values: byKey([...outcomes, "generatedCandidates"], k => values[k]) }));
-      const unexposed = rows.filter(r => {
-        const { implementation, defects, strategy } = interventionExposure(r);
-        return !implementation.execution || !defects.execution || strategy.availability && !strategy.execution;
-      }).map(cell);
+      const unexposed = rows.filter(r => missingMorrisExposure(interventionExposure(r)).length).map(cell);
       policy[index] = { ...design.points[index], rows: compact, inactive: record.results.adoption.inactive, unexposed };
     } else {
       points[name] = point(diagnosticRows(rows));
       testing[name] = testingSummary(rows);
       if (["native", "implementation", "defects", "both"].includes(name)) tasks[name] = rows.map(r => r.tasks);
-      if (name === "matched" || name === "independent") matched[name] = rows.map(r => interventionExposure(r).strategy);
+      if (["matched", "independent", "regions", "regions-independent"].includes(name)) {
+        matched[name] = rows.map(r => interventionExposure(r).strategy);
+      }
     }
   }
   const native = names.filter(k => k !== "transfer");
   requireEvidence(native.every(k => runs[k].implementation === runs.native.implementation &&
     runs[k].node === runs.native.node), "inconsistent adoption worker or Node version");
-  requireEvidence(matched.matched.every((r, i) =>
-    qualifyExposure(r, "controlled", matched.independent[i]).status === "eligible"), "unmatched testing attempts");
+  for (const name of ["independent", "regions", "regions-independent"]) {
+    requireEvidence(matched.matched.every((r, i) =>
+      qualifyExposure(r, "controlled", matched[name][i]).status === "eligible"), "unmatched testing attempts");
+  }
   const intervals = byKey(Object.keys(points), key => byKey(contrasts.slice(1), contrast => {
     const x = points[key].cleanMerges[contrast];
     const { nPairs, ci95, delta } = pairedDifference(x, seeds.map(() => 0), 0, `${key}:cleanMerges:${contrast}`);

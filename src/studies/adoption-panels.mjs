@@ -5,6 +5,7 @@ export const protocols = {
   availability: "adoption-policy-availability/v1",
   controlled: "adoption-controlled-mechanisms/v1",
   organization: "adoption-organization/v1",
+  targeting: "adoption-component-overlap/posthoc-v1",
 };
 
 // Declare the feasible edges before inspecting responses. Shared nodes are run once.
@@ -27,6 +28,11 @@ export const edges = {
     ["staffing", "native", "reallocated"],
     ["minutes", "native", "minutes"],
   ],
+  targeting: [
+    ["regions", "matched", "regions"],
+    ["regions", "independent", "regions-independent"],
+    ["specifications", "regions", "regions-independent"],
+  ],
 };
 
 export function adoptionPanels(repoRoot) {
@@ -42,6 +48,8 @@ export function adoptionPanels(repoRoot) {
     failure: { ...ai, testingMode: "failure" },
     matched: { ...ai, testingMode: "matched" },
     independent: { ...ai, testingMode: "matched", independentSpecifications: true },
+    regions: { ...ai, testingMode: "matched-regions" },
+    "regions-independent": { ...ai, testingMode: "matched-regions", independentSpecifications: true },
     preparation: { noPreparation: true },
     interruption: { noInterruption: true },
     sustained: { horizon: "seven-day-exploratory" },
