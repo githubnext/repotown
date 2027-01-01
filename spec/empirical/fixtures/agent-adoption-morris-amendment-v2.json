@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 2,
+  "id": "adoption-morris-v2",
+  "study": "agent-adoption-verification",
+  "baseline": "1943b193d922b0a2c7ed0e9691a5e8844f78fa96",
+  "design": "agent-adoption-morris-screen-v1.json",
+  "designSha256": "103e00b30e642e2f981d12b1a54b9327e3f6325ea6e7e6b21e7893645a01ed6f",
+  "generatorSourceSha256": "2e3eeabe6a69836fda7a1d65e88aeb1f593e474b5891a81a1a3fb6f96f2cbde0",
+  "generatorChange": "Opt-in paired-replicate diagnostics in screen(); regeneration must match every frozen point and stream seed before dispatch. Other generator sources remain pinned to v1.",
+  "supersedesExecutionOnly": "run-20270101025439-adoption-morris-00-eb500103",
+  "reason": "The 180 s attempt stopped after 20/32 cells on unsupported Node v26.13.1. Retain those cells historically; reuse none.",
+  "minimumNode": "26.15.1",
+  "workerLimit": 1,
+  "workerLifecycle": "At most 32 trials per worker; initialize each trial with its full configuration and seed. Confirm fresh-worker equivalence against the separate pilot.",
+  "budgetSecondsPerPoint": 900,
+  "maxTrials": 32,
+  "maxIterations": 32,
+  "externalInferenceCalls": 0,
+  "shards": "Serial design indices 0 through 31; one persistent Studies run per index. No simultaneous points.",
+  "resume": "At trial boundaries, retain only verified unique planned cells in plan order. Retry failed or interrupted cells with identical inputs. A wall timeout bounds an attempt, not the logical sample.",
+  "compatibility": "Pin exact supported Node, implementation, protocol, measurement and graph, ordered seeds, arm configurations and point design. Reject mismatches; never pool different executions.",
+  "invariants": "Regenerate and compare all screen points, including stream seeds, before execution. No changes to treatment resolution, input identities, horizon, response, denominators or stopping target. No imputation, rankings of absent responses or empirical claims.",
+  "budgetGate": "Time a separate one-worker point-zero pilot and replay on the supported runtime. Publish measured resource use and forecast before the full screen. If interrupted, publish remaining cells, not provisional rankings.",
+  "supplementalTailAnalysis": {
+    "population": "All nine fixed-cohort clean-merge contrasts, paired by seed, unchanged Bonferroni alpha and practical margin",
+    "draws": 20000,
+    "keys": "posthoc-phase2g-tail-stability:<contrast>:0 through :9",
+    "interpretation": "Report endpoint ranges and decision agreement with the original 1000 draws. Never replace the primary analysis."
+  }
+}

@@ -14,15 +14,19 @@ const entry = { id: "deterministic-continuation", metrics: ["product"] };
 const study = { entry, design: { arms: { Single: {}, Staffing: {} }, seeds, steps: 1 } };
 const metricsMeta = buildMetricsMetadata(entry);
 
+function parentFor(seed) {
+  const model = createGameplay(seed);
+  for (let week = 0; week < 4; week++) model.advance();
+  return JSON.parse(JSON.stringify(model.checkpoint()));
+}
+
 function trials() {
   return seeds.flatMap(seed => {
-    const model = createGameplay(seed);
-    for (let week = 0; week < 4; week++) model.advance();
-    const parent = model.checkpoint();
+    const parent = parentFor(seed);
     const child = restoreGameplay(parent, { task: "notes", action: "hire" }).checkpoint();
     assert.equal(child.parent, parent.id);
     return arms.map((arm, i) => ({ seed, arm, position: { step: 1 }, state: {
-      product: seed + i, evidence: JSON.stringify({ parent: parent.id }),
+      product: seed + i, evidence: JSON.stringify({ parent: i ? child.parent : parent.id }),
     } }));
   });
 }
@@ -62,8 +66,9 @@ test("continuation statistics reject repeated or inconsistent prefix identities"
 });
 
 test("missing or malformed continuation ancestry is unknown, not independent", () => {
-  for (const evidence of [undefined, "{", "{}", JSON.stringify({ parent: null })]) {
-    const rows = trials();
+  const rows = trials();
+  const invalidParents = [null, 7, "town/1:01234567", "workshop/1:0123456", "workshop/1:01234567-extra"];
+  for (const evidence of [undefined, "{", "{}", ...invalidParents.map(parent => JSON.stringify({ parent }))]) {
     rows[0].state.evidence = evidence;
     assert.throws(() => host(rows), /Unknown continuation replication lineage/);
     assert.throws(() => compareStudyArms(study, rows), /Unknown continuation replication lineage/);
@@ -75,10 +80,10 @@ test("cross-run Studies comparison checks parent identity before pairing", async
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const service = mode => createStudiesService({ cwd, trialRunner: async item => {
     const seed = Number(item.seed);
-    const id = mode === "different" && seed === 19 ? 999 : mode === "reused" && seed === 41 ? 7 : seed;
+    const parentSeed = mode === "different" && seed === 19 ? 999 : mode === "reused" && seed === 41 ? 7 : seed;
     return { arm: item.arm, seed: item.seed, config: item.config, position: { step: item.steps, time: item.steps },
       state: { comparisons: 8, bytes: 100, residual: 0, duplicates: 0, product: item.seed, cash: item.seed,
-        evidence: JSON.stringify({ parent: `workshop/1:${id.toString(16).padStart(8, "0")}` }) } };
+        evidence: JSON.stringify({ parent: parentFor(parentSeed).id }) } };
   } });
   const original = service("matched"), altered = service("different"), reused = service("reused");
   const options = { arms: ["Single", "Staffing"], seeds: [7, 19], jobs: 1 };

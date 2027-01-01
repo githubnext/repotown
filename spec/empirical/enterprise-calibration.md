@@ -157,6 +157,58 @@ boundary estimates, multimodality and practical non-identifiability.
 Explicitly test whether different configurations reproduce the same
 observations while predicting different intervention outcomes.
 
+### Native adoption: research priorities
+
+The [mechanism audit](../agent-adoption-mechanisms.json) owns the 15
+`parameterEvidence.parameters` entries, including their scoped defaults,
+units, implementation links and source limitations. This is an audit of
+those entries, **not** an enterprise fit or a proposal to vary every input.
+Eight have contextual references (seven in the [developer catalog](developer-behavior-evidence.json),
+one in the [testing catalog](testing-evidence.json)); seven have no linked
+empirical source. Context means a related observation, **not** a transferable
+estimate. None has an applicable empirical range or prior, measured joint
+correlation, calibrated value or independent validation revision here.
+Implementation bounds, simulation defaults and
+experimental contrasts cannot fill these gaps.
+
+The audit classifies **numeric defaults**, not publications: nine hypothetical
+and six convenience assumptions. None is directly observed, indirectly
+estimated, literature-informed by an explicit transfer, calibrated or of
+unknown class. Ten potential estimation targets lack the required evidence.
+The other five (the session cap and four valuations) are fixed scenario
+inputs, not targets for fitting against delivery. Identifiability is unknown
+for 14; aggregate escapes alone cannot identify oracle quality. Each record
+describes a specific limitation and the evidence needed. Before proposing
+any numeric range, verify the primary source, units, population, estimand,
+uncertainty and transfer assumptions.
+
+**Research-priority matrix.** The [frozen Morris design](fixtures/agent-adoption-morris-screen-v1.json)
+varies one audited parameter and six policies or modes. Sensitivity below is
+the [recovered screen's](adoption-qualification.md) balanced **clean merges**
+mean absolute effect per unit of prior quantile, followed by valid steps out
+of four. The [receipt](fixtures/agent-adoption-qualification-v1.json) also
+reports the other twelve outcomes. Strength describes the evidence for
+transferring the setting, not whether its implementation works. Priorities
+are next research actions, not an ordering of effects.
+
+| Factor | Parameter | Sensitivity | Evidence strength | Identifiability | Research priority |
+| --- | --- | --- | --- | --- | --- |
+| `implementation` | None (demand matching mode) | 0.875 (2/4) | Task-time context only | Matching demand does not isolate duration weights or speed. | First: measure active manual work and machine service separately on matched attempts. |
+| `defects` | None (generation mode) | 1.000 (2/4) | Synthetic control only | Matching first production cannot separate quality, density and repair. | First: adjudicate distinct introductions by size, producer and revision. |
+| `staffing` | None (deployment policy) | 0.188 (1/4) | Synthetic control only | Reviewer count is in the arm mask; deployment also changes other work. | Replicate: trace capacity, displaced work and unassigned seats at fixed demand. |
+| `strategy` | None (testing policy) | Unsupported (0/4) | Testing context only | A strategy change cannot isolate the generic oracle fallback. | Exposure first: verify candidate generation and observe each detection stage on known faults. |
+| `verificationMinutes` | `game.simulation.aiTrust.verificationMinutes` | 0.719 (2/4) | Hypothetical; no linked estimate | One setting can change both expected cost and quoted inspection. | First: elicit expectations and time active inspection separately by size and route. |
+| `reviewPair` | None (quotation policy pair) | 0.500 (2/4) | Review context only | Changing routes does not estimate baseline inspection demand. | Review-specific: compare quotes with active service and waiting by revision and seat. |
+| `delegation` | None (interaction policy) | 0.000 (2/4) | Supervision context only | Strategy is not a session cap, stage duration or overload threshold. | Replicate: record blocked claims, concurrent load and steering events at fixed tooling. |
+
+These steps have different trajectory support. The ordering can change when
+one trajectory is omitted; a measured zero on two steps does not establish
+insensitivity. Revisit priorities by outcome, population and horizon.
+Investigate influential, weakly supported inputs first; if they are
+not separately identifiable, prioritize a discriminating measurement over
+fitting. Missing effects are not zero. Even a complete policy contrast does
+not estimate its underlying coefficients. Never convert ranks into priors.
+
 ## 5. Wave-based history matching
 
 Implement iterative history matching to eliminate implausible regions

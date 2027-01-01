@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { validateMetricDependencyGraph } from "../../public/study-metrics.js";
 import {
   catalog, shareLink, studyEntryForDesign, studyHistoricalDoc, studyId, studyLink, studyValue,
 } from "../../public/studies.js";
@@ -115,23 +116,23 @@ export function recordedStudyLimitations(id, metadata) {
     : [...statuses].some(status => status === "incomplete" || status === "complete") ? "incomplete" : "unknown";
   const allEdgesDeclared = hasRecordedMetrics && recordedMetrics.length > 0 &&
     recordedMetrics.every((/** @type {any} */ metric) => Array.isArray(metric.dependsOn));
-  const hasCompleteGraph = hasRecordedMetrics &&
-    metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
-    recordedGraphStatus === "complete" && allEdgesDeclared;
-  const dependencyGraphStatus = hasCompleteGraph ? "complete"
-    : recordedGraphStatus === "incomplete" ? "incomplete" : "unknown";
+  const graph = validateMetricDependencyGraph({ ...metadata, templateId: id, metricsMeta: recordedMetrics ?? [] });
+  const hasCompleteGraph = graph.status === "complete";
+  const dependencyGraphStatus = graph.status;
   const hasRecordedLimitations = Array.isArray(metadata?.limitations) &&
     (metadata.limitationDeclarationsKnown === true ||
       (metadata.limitationDeclarationsKnown === undefined && metadata.limitations.length > 0));
   return {
     entry: {
       id,
+      templateId: id,
+      metricDependencyGraphVersion: metadata?.metricDependencyGraphVersion,
       metrics: hasRecordedMetrics ? recordedMetrics.map((/** @type {any} */ metric) => metric.name) : [],
       restrictToKnownMetrics: hasRecordedMetrics,
       metricDependencyGraphStatus: dependencyGraphStatus,
       limitationDeclarationsKnown: hasRecordedLimitations,
       metricDefinitions: Object.fromEntries((hasRecordedMetrics ? recordedMetrics : []).map((/** @type {any} */ metric) =>
-        [metric.name, Array.isArray(metric.dependsOn) ? { dependsOn: metric.dependsOn } : {}])),
+        [metric.name, graph.coverage !== "unknown" && graph.coverage !== "invalid" ? metric : {}])),
       limitations: hasRecordedLimitations ? metadata.limitations : [],
     },
     source: hasCompleteGraph ? "run manifest" : "run manifest; metric dependency metadata unavailable or incomplete",
@@ -515,7 +516,9 @@ export function createStudiesBackend({
       ? { ...catalogEntry, measurementVersion: manifest.protocol?.measurementVersion ?? 1 }
       : catalogEntry;
     const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
-    const recordedLimitations = recordedStudyLimitations(entry.id, manifest.studyMetadata);
+    const recordedLimitations = recordedStudyLimitations(templateId, {
+      ...manifest.studyMetadata, measurementVersion: manifest.protocol?.measurementVersion,
+    });
     const study = {
       entry: studyEntryForDesign(entry, manifest.design.arms),
       limitationEntry: recordedLimitations.entry,
@@ -1163,6 +1166,7 @@ export function createStudiesBackend({
     cancelRun,
     resumeRun,
     getResults,
+    diagnoseRun: runId => service.diagnose(runId),
     compareRun,
     explainRun,
     close,
@@ -1313,6 +1317,18 @@ export const STUDY_MCP_TOOLS = Object.freeze([
         minSeeds: { type: "integer", minimum: 2, maximum: 64 },
         minEffect: { type: "number", minimum: 0 },
       },
+    },
+    annotations: readOnlyToolAnnotations,
+  }),
+  Object.freeze({
+    name: "study_diagnose",
+    title: "Inspect Study Evidence",
+    description: "Read qualification, graph coverage, evidence gaps and remaining work. Does not execute trials.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["runId"],
+      properties: { runId: { type: "string", minLength: 1, maxLength: 96 } },
     },
     annotations: readOnlyToolAnnotations,
   }),
@@ -1559,6 +1575,8 @@ export async function executeStudyTool(backend, name, args = {}) {
         studyCard: res.studyCard,
       };
     }
+    case "study_diagnose":
+      return { summaryForLlm: await backend.diagnoseRun(args.runId), studyCard: null };
     case "study_explain": {
       const res = await backend.explainRun({
         runId: args.runId,
@@ -1692,6 +1710,8 @@ export function createStudiesHttp({
             }));
           case "compare":
             return json(res, 200, await backend.compareRun(body));
+          case "diagnose":
+            return json(res, 200, await backend.diagnoseRun(body.runId));
           case "explain":
             return json(res, 200, await backend.explainRun(body));
           default:

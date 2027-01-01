@@ -1,6 +1,8 @@
 // Browser-portable Clover studies router, conversation context, dual execution client, and Primer Study Card renderer.
 import { elements } from "./dom.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
+import { browserStudyDiagnostics, formatStudyDiagnostics } from "./study-diagnostics.js";
+import { validateMetricDependencyGraph } from "../../public/study-metrics.js";
 import {
   compareStudyArms, DECISION_META, explainStudyResult, formatNum, formatSigned, formatStudyLimitations,
   metricDefinition, normalizeDirection, studyLimitations, summarizeStudyRun,
@@ -228,6 +230,7 @@ export const STUDY_SUBCOMMANDS = Object.freeze([
   { name: "results", description: "Show per-arm means, intervals, and TownSignal dashboard.", target: "both" },
   { name: "compare", description: "Compare arms on matched seeds with paired 95% bootstrap CIs.", target: "both" },
   { name: "explain", description: "Explain the scientific decision, censoring, and scope limits.", target: "both" },
+  { name: "diagnose", description: "Inspect recorded evidence, qualification and remaining work without running trials.", target: "both" },
   { name: "replay", description: "Open an isolated synthetic trial at cutoff in a new tab.", target: "both" },
   { name: "dashboard", description: "Open the study dashboard without rerunning trials.", target: "both" },
   { name: "share", description: "Get a shareable study design link (inputs only, never results).", target: "study" },
@@ -358,19 +361,19 @@ export function withBrowserRunMetadata(study, snapshot) {
   const valid = snapshot && Array.isArray(snapshot.metrics) && Array.isArray(snapshot.limitations) &&
     snapshot.metricDefinitions && typeof snapshot.metricDefinitions === "object" &&
     snapshot.metrics.every(metric => typeof metric === "string" && snapshot.metricDefinitions[metric]);
-  const graphStatus = valid && snapshot.metricDependencyGraphVersion === 2
-    ? snapshot.metricDependencyGraphStatus : "unknown";
-  const complete = graphStatus === "complete" && snapshot.metrics.length > 0 &&
-    snapshot.metrics.every(metric => Array.isArray(snapshot.metricDefinitions[metric].dependsOn));
-  const status = complete ? "complete" : graphStatus === "incomplete" ? "incomplete" : "unknown";
+  const graph = valid ? validateMetricDependencyGraph(snapshot) : null;
+  const status = graph?.status ?? "unknown";
   const declarationsKnown = Boolean(valid && (snapshot.limitationDeclarationsKnown === true ||
     (snapshot.limitationDeclarationsKnown === undefined && snapshot.limitations.length > 0)));
   return {
     ...study,
     limitationEntry: {
       id: study.entry.id,
+      source: snapshot?.source,
+      metricDependencyGraphVersion: snapshot?.metricDependencyGraphVersion,
+      measurementVersion: snapshot?.measurementVersion,
       metrics: valid ? snapshot.metrics : [],
-      metricDefinitions: valid ? snapshot.metricDefinitions : {},
+      metricDefinitions: graph && graph.coverage !== "unknown" && graph.coverage !== "invalid" ? snapshot.metricDefinitions : {},
       limitations: valid ? snapshot.limitations : [],
       metricDependencyGraphStatus: status,
       limitationDeclarationsKnown: declarationsKnown,
@@ -1709,6 +1712,23 @@ export function createCloverStudiesController({
       };
     }
 
+    if (sub === "diagnose") {
+      const resolved = resolveDisambiguatedRun(rest[0], { actionName: "diagnose" });
+      if (resolved.ambiguous) return { text: resolved.message, disambiguation: resolved.ambiguous };
+      const record = localRunRecords.get(resolved.runId ?? resolved.studyId);
+      if (serverApi && !record) {
+        const diagnosis = await apiPost({ action: "diagnose", runId: resolved.runId ?? resolved.studyId });
+        return { text: formatStudyDiagnostics(diagnosis), diagnosis };
+      }
+      const study = await resolveLocalSpec(record?.spec ?? resolved.studyId);
+      const rows = record?.rows ?? lookupSavedRows(mod, study);
+      if (!record && !rows?.length) throw new Error(`No recorded results for ${study.spec.id}.`);
+      const diagnosis = await browserStudyDiagnostics(study, record ?? {
+        rows, status: "completed", measurementMetadataSnapshot: hasBrowserStorage() ? mod.lastRunMeasurementMetadata(study) : null,
+      });
+      return { text: formatStudyDiagnostics(diagnosis), diagnosis };
+    }
+
     if (sub === "explain") {
       if (overrides.referenceArm) context.referenceArm = overrides.referenceArm;
       if (overrides.metrics) context.selectedMetrics = overrides.metrics;
@@ -1830,7 +1850,7 @@ export function createCloverStudiesController({
     }
 
     throw new Error(
-      "Usage: /studies [list | search QUERY | describe ID | create ID TEMPLATE [SEEDS] [STEPS] | plan [ID] | run [ID] | runs [ID] | status [RUN] | watch [RUN] | cancel [RUN] | resume [RUN] | results [ID] | compare [ID] [vs ARM] | explain [ID] | replay [ID] [ARM] [SEED] | dashboard [ID] | share [ID] | forecast | optimize | research | twin]",
+      "Usage: /studies [list | search QUERY | describe ID | create ID TEMPLATE [SEEDS] [STEPS] | plan [ID] | run [ID] | runs [ID] | status [RUN] | watch [RUN] | cancel [RUN] | resume [RUN] | results [ID] | compare [ID] [vs ARM] | explain [ID] | diagnose [RUN] | replay [ID] [ARM] [SEED] | dashboard [ID] | share [ID] | forecast | optimize | research | twin]",
     );
   }
 

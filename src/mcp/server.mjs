@@ -432,7 +432,9 @@ export function buildMcpToolDefinitions() {
       inputSchema: {
         type: "object", additionalProperties: false, required: ["runIds"],
         properties: { runIds: { type: "array", minItems: 1, maxItems: 80,
-          items: { type: "string" }, uniqueItems: true } },
+          items: { type: "string" }, uniqueItems: true },
+          requalify: { type: "boolean", description: "Replay all 640 compatible cells and assess current qualification" },
+          jobs: { type: "integer", minimum: 1, maximum: 64 } },
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -475,14 +477,14 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: "study_diagnose",
-      description: "Diagnose operational health, missingness/censoring, power, guardrail regressions, and audience-tailored explanations for a run.",
+      description: "Inspect run health, graph coverage, qualification, evidence gaps, remaining work and costs without executing trials. Supply audience for an explanation.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
         required: ["runId"],
         properties: {
           runId: { type: "string" },
-          audience: { type: "string", enum: ["player", "developer", "researcher"], default: "researcher" },
+          audience: { type: "string", enum: ["player", "developer", "researcher"] },
         },
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -898,7 +900,7 @@ export function createStudiesMcpServer(options = {}) {
       }
 
       case "study_adoption_cohort":
-        return service.adoptionCohort(args.runIds);
+        return service.adoptionCohort(args.runIds, { requalify: args.requalify === true, jobs: args.jobs, signal: callCtx.signal });
 
       case "study_results":
         return service.results(String(args.runId ?? ""), {
@@ -920,12 +922,9 @@ export function createStudiesMcpServer(options = {}) {
 
       case "study_diagnose": {
         const diag = await service.diagnose(String(args.runId ?? ""));
-        let explanation = null;
-        try {
-          explanation = await service.explain(String(args.runId ?? ""), {
-            audience: args.audience ?? "researcher",
-          });
-        } catch {}
+        if (!args.audience) return diag;
+        const explanation = diag.progress?.completedTrials === 0 ? null :
+          await service.explain(String(args.runId ?? ""), { audience: args.audience });
         return { ...diag, explanation };
       }
 

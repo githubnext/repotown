@@ -5,6 +5,10 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../public/study-metrics.js";
+import { browserStudyDiagnostics, studyDiagnostics } from "../src/engine/study-diagnostics.js";
+import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
+import { createStudiesMcpServer } from "../src/mcp/server.mjs";
 import {
   catalog, dashboard, isSnapshotExplore, resolveStudy, studyCommand, studyHistoricalDoc, studyMeasurementMetadataSnapshot, studyValue,
 } from "../public/studies.js";
@@ -522,6 +526,40 @@ test("browser comparisons use recorded limitations and abstain on unknown depend
   assert.match(missing.limitationNotice, /declarations are unknown/);
 });
 
+test("read-only browser and host diagnostics identify the same graph without promoting historical snapshots", async () => {
+  const study = await resolveStudy("agent-adoption-verification");
+  const snapshot = studyMeasurementMetadataSnapshot(study.entry);
+  const run = { runId: "fixture", status: "paused", rows: [], measurementMetadataSnapshot: snapshot };
+  const browser = await browserStudyDiagnostics(study, run);
+  const host = await studyDiagnostics({
+    templateId: study.entry.id, metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
+    measurementVersion: snapshot.measurementVersion, metricsMeta: buildMetricsMetadata(study.entry),
+    limitations: snapshot.limitations, limitationDeclarationsKnown: snapshot.limitationDeclarationsKnown,
+  }, { executionStatus: "paused", runId: run.runId, progress: browser.progress }, []);
+  assert.match(browser.graphFingerprint, /^[0-9a-f]{64}$/);
+  assert.equal(host.graphFingerprint, browser.graphFingerprint);
+  assert.deepEqual(host.qualification, browser.qualification);
+  assert.equal(browser.qualification.dependencyGraph.coverage, "semantically-audited");
+  assert.equal(browser.remainingWork.trials, study.runs.length);
+  const historical = await browserStudyDiagnostics(study, { ...run, measurementMetadataSnapshot: null });
+  assert.equal(historical.qualification.dependencyGraph.coverage, "unknown");
+  assert.equal(historical.historicalReuse, "descriptive-only");
+  assert.equal(historical.graphFingerprint, null);
+  assert.equal(historical.scientificDecision, "abstain");
+});
+
+test("browser diagnostics bind polarity to the recorded snapshot, not the live catalog", async () => {
+  const entry = { id: "polarity", metrics: ["value"], metricDefinitions: { value: { direction: "higher" } }, limitations: [] };
+  const seeds = [1, 2, 3, 4];
+  const rows = seeds.flatMap(seed => ["A", "B"].map(arm => ({ arm, seed, state: { value: Number(arm === "B") } })));
+  const study = { entry, spec: { id: entry.id }, design: { seeds, steps: 1, arms: { A: {}, B: {} } }, runs: rows };
+  const run = { rows, status: "completed", measurementMetadataSnapshot: studyMeasurementMetadataSnapshot(entry) };
+  const recorded = await browserStudyDiagnostics(study, run);
+  assert.equal(recorded.scientificDecision, "supported");
+  entry.metricDefinitions.value.direction = "lower";
+  assert.deepEqual(await browserStudyDiagnostics(study, run), recorded);
+});
+
 test("server Study Cards distinguish saved outcomes from current qualification", () => {
   const entry = { id: "legacy-card", title: "Fixture", question: "Q?", metrics: ["value"] };
   const study = { entry, spec: { id: entry.id }, design: { arms: { A: {} }, seeds: [1], steps: 1 }, runs: [] };
@@ -543,7 +581,7 @@ test("server Study Cards distinguish saved outcomes from current qualification",
 test("historical limitation scope uses recorded metric identities and handles absent graphs", () => {
   const limitation = { id: "base-gap", classification: "assumed", quantity: "Base", basis: "Synthetic.", measurements: ["base"] };
   const saved = recordedStudyLimitations("historical", {
-    metricDependencyGraphVersion: 2,
+    metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
     metricsMeta: [
       { name: "base", dependencyGraphStatus: "complete", dependsOn: [] },
       { name: "rate", dependencyGraphStatus: "complete", dependsOn: ["base"] },
@@ -554,7 +592,7 @@ test("historical limitation scope uses recorded metric identities and handles ab
   assert.deepEqual(saved.entry.metrics, ["base", "rate", "cost"]);
   const projected = studyLimitations(saved.entry, ["cost", "newMetric"], saved.source);
   assert.deepEqual(projected[0].appliesTo, [{ metric: "cost", propagatedFrom: ["base"] }]);
-  assert.equal(saved.notice, null);
+  assert.match(saved.notice, /graph is incomplete/);
   const old = recordedStudyLimitations("historical", { limitations: [limitation] });
   assert.match(old.source, /metric dependency metadata unavailable/);
   assert.deepEqual(studyLimitations(old.entry, ["cost"], old.source), []);
@@ -563,12 +601,12 @@ test("historical limitation scope uses recorded metric identities and handles ab
 
 test("historical missing declarations differ from an explicitly empty list", () => {
   const metricsMeta = [{ name: "waiting" }];
-  const missing = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: 2 });
+  const missing = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION });
   assert.match(missing.notice, /limitation declarations are unavailable/);
   assert.doesNotMatch(missing.notice, /no recorded metric dependency metadata/);
   assert.deepEqual(missing.entry.limitations, []);
   const empty = recordedStudyLimitations("dummy", {
-    metricsMeta, metricDependencyGraphVersion: 2, limitations: [], limitationDeclarationsKnown: true,
+    metricsMeta, metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION, limitations: [], limitationDeclarationsKnown: true,
   });
   assert.match(empty.notice, /graph is unknown/);
   const missingBoth = recordedStudyLimitations("dummy", {});
@@ -584,12 +622,11 @@ test("historical missing declarations differ from an explicitly empty list", () 
 test("unversioned and unsupported recorded graphs warn without inferring missing edges", () => {
   const limitation = { id: "base-gap", classification: "assumed", quantity: "Base", basis: "Synthetic.", measurements: ["base"] };
   const metricsMeta = [{ name: "base", version: 1 }, { name: "rate", version: 1 }, { name: "cost", dependsOn: ["base"] }];
-  for (const version of [undefined, 1, 3]) {
+  for (const version of [undefined, 1, 2, METRIC_DEPENDENCY_GRAPH_VERSION + 1]) {
     const saved = recordedStudyLimitations("historical", { metricsMeta, metricDependencyGraphVersion: version, limitations: [limitation] });
     assert.match(saved.notice, /graph provenance is unavailable or unsupported/);
     assert.deepEqual(studyLimitations(saved.entry, ["rate"], saved.source), []);
-    assert.deepEqual(studyLimitations(saved.entry, ["cost"], saved.source)[0].appliesTo,
-      [{ metric: "cost", propagatedFrom: ["base"] }]);
+    assert.deepEqual(studyLimitations(saved.entry, ["cost"], saved.source), []);
   }
   const missingBoth = recordedStudyLimitations("historical", { metricsMeta });
   assert.match(missingBoth.notice, /graph provenance is unavailable or unsupported/);
@@ -599,10 +636,10 @@ test("unversioned and unsupported recorded graphs warn without inferring missing
       { name: "base", dependencyGraphStatus: "complete", dependsOn: [] },
       { name: "rate", dependencyGraphStatus: "complete", dependsOn: [] },
     ],
-    metricDependencyGraphVersion: 2,
+    metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
     limitations: [limitation],
   });
-  assert.equal(knownComplete.notice, null);
+  assert.match(knownComplete.notice, /graph is incomplete/);
   assert.deepEqual(studyLimitations(knownComplete.entry, ["rate"], knownComplete.source), []);
 });
 
@@ -1026,6 +1063,10 @@ test("/studies slash commands, context tracking, follow-ups, and run disambiguat
     const explained = await controller.handleCommand("/studies explain");
     assert.match(explained.text, /Supported/);
     assert.match(explained.text, /Synthetic RepoTown simulation/);
+    const localDiagnosis = await controller.handleCommand("/studies diagnose");
+    assert.equal(localDiagnosis.diagnosis.runId, resumed.runId);
+    assert.equal(localDiagnosis.diagnosis.remainingWork.trials, 0);
+    assert.equal(executedTrials.length, 8);
 
     const dash = await controller.handleCommand("/studies dashboard");
     assert.equal(dash.card.studyId, "quick-dummy");
@@ -1274,7 +1315,7 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   // Persisted in canonical `.repotown/runs/<runId>/` layout for CLI/MCP interoperability
   const persistedState = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "state.json"), "utf8"));
   const persistedManifest = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "manifest.json"), "utf8"));
-  assert.equal(persistedManifest.studyMetadata.metricDependencyGraphVersion, 2);
+  assert.equal(persistedManifest.studyMetadata.metricDependencyGraphVersion, METRIC_DEPENDENCY_GRAPH_VERSION);
   assert.equal(persistedState.status, "completed");
   assert.equal(persistedState.progress.completedTrials, 8);
   const persistedResults = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "results.json"), "utf8"));
@@ -1282,6 +1323,18 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
 
   // Direct GET /.repotown/studies/runs/:runId returns full rows for studies.html?run=<RUN_ID>
   const fetchedRun = await (await fetch(`${endpoint.href}/runs/${started.runId}`, { headers: authHeaders })).json();
+  const diagnosed = await serverController.handleCommand(`/studies diagnose ${started.runId}`);
+  const mcp = createStudiesMcpServer({ env: { ...process.env, REPOTOWN_STUDIES_DIR: studiesDir } });
+  const messages = [];
+  await mcp.handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "study_diagnose", arguments: { runId: started.runId } } }, message => messages.push(message));
+  assert.deepEqual(diagnosed.diagnosis, messages[0].result.structuredContent);
+  const cli = execFileSync("./repotown", ["studies", "diagnose", started.runId, "--json"], {
+    encoding: "utf8", env: { ...process.env, REPOTOWN_STUDIES_DIR: studiesDir },
+  });
+  assert.deepEqual(diagnosed.diagnosis, JSON.parse(cli));
+  assert.match(diagnosed.text, /Dependency graph:/);
+  assert.deepEqual(diagnosed.diagnosis.inspectionCost, { trials: 0, externalInferenceCalls: 0 });
   assert.equal(fetchedRun.rows.length, 8);
   assert.equal(fetchedRun.studyCard.decision.status, "supported");
   assert.match(fetchedRun.studyCard.limitationNotice, /graph is unknown/);

@@ -2,15 +2,16 @@ import { elements } from "./engine/modules/dom.js";
 import { gradeStrategies } from "./engine/modules/gameplay-graders.js";
 import { meanBarData } from "./engine/modules/ui/dashboard-data.js";
 import { meanBars } from "./engine/modules/ui/boxplot.js";
+import { browserStudyDiagnostics, formatStudyDiagnostics } from "./engine/modules/study-diagnostics.js";
 import { batch, derived, effect, onCleanup, render, state } from "./engine/modules/ui/reactive.js";
 import { responsibilityText } from "./organization.js";
 import { automationResults, inspectAutomation } from "./cracktro/studies/automation-results.js";
 import {
   catalog, consumeStudiesToken, dashboard, gameplayFamilies, isSnapshotExplore, lastRun, loadStudyRun,
-  lastRunMeasurementMetadata, registerStudy, resolveStudy, runStudy, savedStudies, savedStudiesKey, shareLink,
+  lastRunMeasurementMetadata, registerStudy, resolveStudiesApi, resolveStudy, runStudy, savedStudies, savedStudiesKey, shareLink,
   studyHistoricalDoc, studyLink, studyValue,
 } from "./studies.js";
-import { metricDefinition } from "./study-metrics.js";
+import { metricDefinition, validateMetricDependencyGraph } from "./study-metrics.js";
 
 const h = elements(document);
 const main = document.querySelector("main");
@@ -151,17 +152,15 @@ function isMeasurementMetadataSnapshot(snapshot) {
 }
 
 function recordedMeasurementMetadata(snapshot) {
-  const graphStatus = snapshot.metricDependencyGraphVersion === 2 &&
-    ["complete", "incomplete", "unknown"].includes(snapshot.metricDependencyGraphStatus)
-    ? snapshot.metricDependencyGraphStatus : "unknown";
+  const { status: graphStatus, coverage } = validateMetricDependencyGraph(snapshot);
   const declarationsKnown = snapshot.limitationDeclarationsKnown === true ||
     (snapshot.limitationDeclarationsKnown === undefined && snapshot.limitations.length > 0);
   return h("section", {},
     h("h3", {}, "Run-recorded measurement metadata"),
     h("p", {}, `Catalog entry ${snapshot.source.studyId} (template ${snapshot.source.templateId}), captured ${snapshot.capturedAt}. Study measurement version ${snapshot.measurementVersion}; metric dependency graph version ${snapshot.metricDependencyGraphVersion}.`),
     h("p", {}, "This snapshot was saved with the browser-local run. Browser storage can be edited; it is not an authenticated provenance record."),
-    graphStatus !== "complete" ? h("p", { class: "hint" },
-      `The recorded metric dependency graph is ${graphStatus}; downstream limitations may be missing.`) : null,
+    h("p", { class: "hint" }, `The recorded metric dependency graph is ${graphStatus} (${coverage}).`,
+      graphStatus !== "complete" ? " Downstream limitations may be missing." : ""),
     !declarationsKnown ? h("p", { class: "hint" }, "Recorded limitation declarations are unknown.") : null,
     h("p", { class: "hint" }, "The current title, design, plots and Inputs and assumptions use the currently loaded catalog. The limitation disclosures here use the run-recorded snapshot."));
 }
@@ -351,15 +350,16 @@ async function mount() {
     return;
   }
   const actions = h("div", { class: "actions" });
+  const diagnostics = h("section", { "aria-label": "Study diagnostics" });
   const output = h("div");
   const progress = h("progress", { hidden: true, max: runs.length, "aria-label": "Completed attempts" });
   const active = state(/** @type {AbortController | null} */ (null));
   const completed = state(0);
   const notice = state("");
   const persistedComplete = persisted?.rows?.length === runs.length;
-  const rows = persistedComplete ? persisted.rows : lastRun(study);
+  const rows = persistedComplete ? persisted.rows : persisted ? null : lastRun(study);
   const browserLocalRun = persisted?.source === "browser" || !persisted;
-  const measurementMetadataSnapshot = persistedComplete && persisted?.source === "browser"
+  const measurementMetadataSnapshot = persisted?.source === "browser"
     ? persisted.run?.measurementMetadataSnapshot ?? null
     : !persisted ? lastRunMeasurementMetadata(study) : null;
   const measurementMetadataUnavailable = Boolean(rows && browserLocalRun &&
@@ -367,6 +367,42 @@ async function mount() {
   const result = state(rows ? {
     rows, summary: undefined, measurementMetadataSnapshot, measurementMetadataUnavailable,
   } : null);
+  const initial = result.get();
+  const diagnosis = state(null);
+  async function inspectServerRun(runId) {
+    const api = await resolveStudiesApi();
+    if (!api) throw new Error("The local Studies API is unavailable.");
+    const response = await fetch(api.endpoint, {
+      method: "POST", mode: "same-origin", redirect: "error", cache: "no-store", signal,
+      headers: { Authorization: `Bearer ${api.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "diagnose", runId }),
+    });
+    const report = await response.json();
+    if (!response.ok) throw new Error(report.error ?? "Could not inspect this run.");
+    return report;
+  }
+  async function inspect() {
+    const snapshot = result.get();
+    const saved = snapshot === initial ? persisted : null;
+    try {
+      const report = saved?.source === "server" ? await inspectServerRun(requestedRunId) : await browserStudyDiagnostics(study, {
+        runId: saved?.run.runId, status: saved?.run.status ?? "completed",
+        rows: snapshot?.rows ?? saved?.rows, measurementMetadataSnapshot: snapshot?.measurementMetadataSnapshot ??
+          saved?.run.measurementMetadataSnapshot,
+      });
+      if (!signal.aborted && snapshot === result.get()) diagnosis.set(report);
+    } catch (error) {
+      notice.set(`Diagnostics unavailable: ${error.message}`);
+    }
+  }
+  render(diagnostics, h => {
+    const report = diagnosis.get();
+    return report ? [
+      h("div", { class: "heading" }, h("h2", {}, "Study diagnostics"),
+        download("Download diagnostics", `${spec.id}-diagnostics.json`, report, h)),
+      h("pre", {}, formatStudyDiagnostics(report)),
+    ] : null;
+  }, { signal });
   const browserRunnable = study.browserRunnable !== false;
   render(status, notice.get, { signal });
   effect(() => {
@@ -385,6 +421,7 @@ async function mount() {
         completed.set(done);
         notice.set(`${done} of ${total} attempts complete…`);
       }, { signal: AbortSignal.any([signal, controller.signal]) });
+      diagnosis.set(null);
       result.set({ ...next, measurementMetadataUnavailable: false });
       notice.set("Run complete. Saved in this browser.");
     } catch (error) {
@@ -435,6 +472,7 @@ async function mount() {
         title: browserRunnable ? "" : "Host study exceeds the 64-seed / 128-trial browser worker cap; run or resume via repotown CLI or MCP." },
       result.get() ? "Run again" : browserRunnable ? "Run study" : "Host-scale run (CLI / MCP)"),
       h("button", { hidden: !controller, onclick: () => controller?.abort(new DOMException("Cancelled by user.", "AbortError")) }, "Cancel"),
+      result.get() || persisted ? h("button", { onclick: inspect }, "Inspect evidence") : null,
       link ? h("button", { onclick: copy }, "Copy study link") : null,
       download("Download entry", `${spec.id}.json`, spec, h),
       !registered.get() ? h("button", { onclick: register }, "Register study") : null,
@@ -462,7 +500,7 @@ async function mount() {
     ...(historicalDoc ? [h("p", { class: "hint" }, "Current engine, not archived results. One step runs the full trial. Compare arms within the same workload only.")] : []),
     h("div", { class: "setup" }, h("p", {}, h("strong", {}, quantity(runs.length, "attempt")),
       ` · ${quantity(Object.keys(design.arms).length, "arm")} · ${quantity(design.seeds.length, "seed")} · ${quantity(design.steps, "step")}`),
-      actions, status, progress),
+      actions, status, progress), diagnostics,
     h("details", {}, h("summary", {}, "Inputs and assumptions"),
       h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
         entry.exploreMode === "aggregate" ? null : " · ", entry.exploreMode === "aggregate" ? null :

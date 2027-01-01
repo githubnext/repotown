@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { ADVANCED_OPERATIONS } from "../studies/advanced.mjs";
+import { formatStudyDiagnostics } from "../engine/study-diagnostics.js";
 import {
   createStudiesService,
   RUN_LIFECYCLE_STATES,
@@ -929,18 +930,50 @@ export const studiesCommand = {
 
     // ---------- Analysis ----------
     {
+      name: "adoption-morris",
+      category: "Analysis",
+      summary: "Inspect the amended screen, or run/resume one serial point",
+      positionals: [],
+      options: {
+        point: { type: "string", valueName: "INDEX", description: "Run or resume this index (0–31) in design order" },
+        analysis: { type: "boolean", description: "Analyze verified point records without dispatching trials" },
+      },
+      examples: ["repotown studies adoption-morris --json", "repotown studies adoption-morris --point 0 --json"],
+      async run({ values, cwd, repoRoot, stdout, signal }) {
+        const service = createStudiesService({ cwd, repoRoot });
+        if (values.point !== undefined && !/^\d+$/.test(values.point)) throw usageError("Expected a point index from 0 through 31.");
+        const point = parseNumberFlag(values.point, "--point", { integer: true, min: 0 });
+        if (values.analysis && point !== undefined) throw usageError("Use either --analysis or --point.");
+        const report = await withCliErrors(async () => {
+          if (!values.analysis) return service.adoptionMorris({ point, signal });
+          const { adoptionSensitivity } = await import("../studies/adoption-sensitivity.mjs");
+          return adoptionSensitivity((await service.adoptionMorris({ records: true })).panels);
+        });
+        await emitOutput(report, { values, stdout, formatText: r => values.analysis ? JSON.stringify(r, null, 2) :
+          `${r.completedPoints}/${r.plannedPoints} points; ${r.completedCells}/${r.plannedCells} cells. ` +
+          (r.nextPoint === null ? "Complete." : `Next: repotown studies adoption-morris --point ${r.nextPoint}`) });
+      },
+    },
+    {
       name: "adoption-cohort",
       category: "Analysis",
       summary: "Audit completed Phase 2G batches and report the fixed-cohort family",
       positionals: [{ name: "run_ids", required: true, description: "Comma-separated persisted run IDs" }],
-      options: {},
+      options: {
+        requalify: { type: "boolean", description: "Replay compatible batches and issue a separate current qualification and tail audit" },
+        jobs: { type: "string", valueName: "N", description: "Maximum parallel replay workers" },
+      },
       examples: ["repotown studies adoption-cohort <RUN_ID_1>,<RUN_ID_2> --json"],
-      async run({ positionals: [runIds], values, cwd, repoRoot, stdout }) {
+      async run({ positionals: [runIds], values, cwd, repoRoot, stdout, signal }) {
         const service = createStudiesService({ cwd, repoRoot });
-        const report = await withCliErrors(() => service.adoptionCohort(parseCsvList(runIds)));
+        const report = await withCliErrors(() => service.adoptionCohort(parseCsvList(runIds), {
+          requalify: Boolean(values.requalify), signal,
+          jobs: parseNumberFlag(values.jobs, "--jobs", { integer: true, min: 1 }),
+        }));
         await emitOutput(report, { values, stdout, formatText: r =>
           `Phase 2G: ${r.phase2g.observedSeeds} paired seeds; ${r.trialCount} audited cells.\n` +
           `${r.phase2g.qualification.message}\n` +
+          (r.requalification ? `Current synthetic assessment: ${r.requalification.failedChecks.join(", ") || "verified through cutoff only"}; empirical and intervention validity unqualified.\n` : "") +
           Object.entries(r.phase2g.family).map(([name, effect]) =>
             `  ${name}: ${effect.delta}, [${effect.simultaneousCi.join(", ")}], ${effect.decision}`).join("\n") });
       },
@@ -1090,7 +1123,7 @@ export const studiesCommand = {
     {
       name: "diagnose",
       category: "Analysis",
-      summary: "Inspect operational health, failed trials, censoring rates, sample adequacy, and remediations",
+      summary: "Inspect run health, qualification, graph coverage, evidence gaps, and remaining work without running trials",
       positionals: [{ name: "run_id", required: true, description: "Run ID or historical experiment ID" }],
       examples: ["repotown studies diagnose <RUN_ID>", "repotown studies diagnose <RUN_ID> --json"],
       async run({ positionals: [runId], values, cwd, repoRoot, stdout }) {
@@ -1101,6 +1134,7 @@ export const studiesCommand = {
           stdout,
           formatText: d => [
             `Diagnosis for ${d.runId}: ${d.health.toUpperCase()} (execution=${d.executionStatus}, decision=${d.scientificDecision})`,
+            formatStudyDiagnostics(d),
             ...(d.findings.length
               ? d.findings.map((/** @type {any} */ f) => `  [${f.severity}] ${f.code}: ${f.message}`)
               : ["  No operational or statistical issues detected."]),

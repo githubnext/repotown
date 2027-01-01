@@ -16,13 +16,28 @@
     "evidenceScope": "Names refer to scenario receipts, board offers, jobs, repository events, save state, ledgers or study projections, not necessarily exported columns. Latent truth and evaluation-only joins are not NPC observations."
   },
   "parameterEvidence": {
-    "version": 1,
+    "version": 2,
     "sourceRevision": "737c87b8fceff7a06971a7f6591c2ea3e89a6e76",
     "scope": "Bounded descriptive audit of 15 consequential inputs in the existing native adoption mechanisms. Not an exhaustive inventory, a runtime registry, a prior specification or a new calibration.",
     "interpretation": "Implementation links and defaults describe only the named path at sourceRevision. implementationSupport is a legal input bound, not an empirically plausible range. unknown is an explicit evidence gap. coupledTo records implementation dependencies, not measured correlations. lastValidationRevision means independently applicable parameter validation, not a source inspection or passing software test.",
+    "evidenceClasses": {
+      "directly observed": "The parameter itself was measured for the applicable population and unit.",
+      "indirectly estimated": "Applicable observations identify the parameter through a documented transformation.",
+      "literature-informed": "An explicit transfer from a source informs the value; related literature alone does not qualify.",
+      "calibrated": "A documented fit estimates the parameter for a declared target population.",
+      "hypothetical": "A synthetic assumption about work, behavior or quality to be tested.",
+      "convenience assumption": "A scenario constraint, neutral setting or illustrative valuation.",
+      "unknown": "The origin of the value cannot be classified."
+    },
+    "classificationScope": "evidenceClass concerns the numeric default, not its mechanism or a contextual source. assumptionOrigin describes the implemented choice, not undocumented author intent. mechanisms resolves to mechanism IDs and their authority lists. No historical source claim was reverified to establish a numeric range.",
+    "calibrationEligibility": {
+      "blocked": "Potential estimation target; the required observations or identification design are missing.",
+      "fixed-input": "Obtain the actual setting or valuation for the scenario; do not infer it by fitting adoption outcomes."
+    },
+    "sensitivityScope": "Only screenFactor names a direct input in the frozen Morris design. policyInvestigation changes a mode, not this input independently. Neither is an estimate or a prior. See spec/empirical/enterprise-calibration.md#native-adoption-research-priorities.",
     "gaps": [
       "No independently applicable empirical parameter estimates, fitted native-adoption priors or validation revisions identified.",
-      "No measured joint parameter correlations or quantitative sensitivity estimates identified.",
+      "No measured joint parameter correlations. Only verification minutes has direct, partial synthetic screening evidence; policy contrasts do not identify coefficients.",
       "Quality spread, trust weights and learning rates, defect size/quality exponents, testing trigger/observation coefficients, repair assumptions, calendars and many economic valuations remain outside this bounded audit.",
       "Generic test-asset defaults are not the defaults of every native testing adapter. Enterprise calibration and fixed review replay cannot validate these adoption parameters."
     ],
@@ -37,8 +52,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [1, 168]},
         "correlations": {"status": "unknown", "coupledTo": ["startDelay", "proficiency", "developerModel", "attention", "local-validation"]},
         "evidenceStrength": "Synthetic implementation assumption; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown",
-        "sensitivity": {"status": "unknown", "investigation": "./repotown studies run agent-adoption-verification --param implementation=matched --jobs 2"},
+        "evidenceClass": "hypothetical", "assumptionOrigin": "Default weighted manual work profile in the playbook manifest.",
+        "uncertainty": "Task mix, interruptions and proficiency can shift both the duration levels and their weights.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "Need active manual work by task and attempt, separated from delay, rework and productivity adjustments."},
+        "sensitivity": {"status": "unknown", "policyInvestigation": "./repotown studies run agent-adoption-verification --param implementation=matched --jobs 2"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -51,8 +69,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [1, 10080]},
         "correlations": {"status": "unknown", "coupledTo": ["delegationSpeedPercent", "STEERING", "sessionLimit", "supervisionCapacity"]},
         "evidenceStrength": "Synthetic implementation assumption; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown",
-        "sensitivity": {"status": "unknown", "investigation": "./repotown studies run agent-adoption-verification --param implementation=matched --jobs 2"},
+        "evidenceClass": "hypothetical", "assumptionOrigin": "Default weighted agent work profile before speed scaling.",
+        "uncertainty": "Task mix, tool version and unfinished or overlapping attempts affect measured duration.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "Machine service alone mixes nominal demand with the speed divisor; sponsor time and CI need separate clocks."},
+        "sensitivity": {"status": "unknown", "policyInvestigation": "./repotown studies run agent-adoption-verification --param implementation=matched --jobs 2"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -65,7 +86,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [1, 1000]},
         "correlations": {"status": "unknown", "coupledTo": ["rule.model.workMinutes/delegate", "supervision", "CI"]},
         "evidenceStrength": "Synthetic implementation assumption; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown", "sensitivity": "unknown",
+        "evidenceClass": "convenience assumption", "assumptionOrigin": "Neutral scaling of the delegated work draw in native settings.",
+        "uncertainty": "Tool-specific service speed on matched tasks is unmeasured.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "Scaling demand and divisor together can preserve duration. Anchor demand before comparing service across tool versions."},
+        "sensitivity": {"status": "unknown"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -78,7 +103,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [0, 8]},
         "correlations": {"status": "unknown", "coupledTo": ["supervisionCapacity", "wipLimit", "CI", "delegation-permission"]},
         "evidenceStrength": "Synthetic capacity constraint; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown", "sensitivity": "unknown",
+        "evidenceClass": "convenience assumption", "assumptionOrigin": "Configured per-resident claim cap, overridden in study arms.",
+        "uncertainty": "Local entitlements and CI slot retention may differ from the simulated rule.",
+        "calibration": "unknown", "calibrationEligibility": "fixed-input",
+        "identifiability": {"status": "unknown", "limitation": "Peak concurrency need not reach the assigned limit. Obtain the configured cap and blocked claims."},
+        "sensitivity": {"status": "unknown"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -91,7 +120,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [1, 32]},
         "correlations": {"status": "unknown", "coupledTo": ["coordinationTooling", "sessionLimit", "STEERING"]},
         "evidenceStrength": "Synthetic saturation assumption; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown", "sensitivity": "unknown",
+        "evidenceClass": "hypothetical", "assumptionOrigin": "Base saturation threshold in the developer supervision model.",
+        "uncertainty": "Coordination tooling, proficiency and task difficulty can change the load response.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "A binding session cap can mask overload; observe delay and error under varied active loads at fixed tooling."},
+        "sensitivity": {"status": "unknown"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -104,21 +137,28 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": "unknown"},
         "correlations": {"status": "unknown", "coupledTo": ["proficiency", "setupMinutes", "supervisionCapacity", "attention"]},
         "evidenceStrength": "Synthetic stage-time assumptions; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown", "sensitivity": "unknown",
+        "evidenceClass": "hypothetical", "assumptionOrigin": "Fixed stage durations indexed by the sponsor's proficiency.",
+        "uncertainty": "Stage frequency, task mix and differences within each proficiency level are unmeasured.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "Aggregate shares mix frequency and duration. Time individual stages separately from reconstruction and review."},
+        "sensitivity": {"status": "unknown"},
         "lastValidationRevision": "unknown"
       },
       {
         "identity": "game.simulation.aiTrust.verificationMinutes", "mechanisms": ["delegation-utility", "review-quotation"],
-        "implementation": [{"path": "src/engine/playbooks/ai-trust.js", "symbol": "VERIFICATION_MINUTES"}, {"path": "src/engine/playbooks/review-quotation.js", "symbol": "override"}],
+        "implementation": [{"path": "src/engine/playbooks/ai-trust.js", "symbol": "VERIFICATION_MINUTES"}, {"path": "src/engine/playbooks/review-quotation.js", "symbol": "override"}, {"path": "src/engine/adoption-treatment.js", "symbol": "resolveTreatment"}, {"path": "public/cracktro/studies/ai-trust-town.js", "symbol": "aiTrustTown"}],
         "units": "Perceived delegation review minutes; under overriding review policies, inspection minutes per size unit.",
-        "default": {"value": 60, "scope": "trustSettings; aiTrustTown supplies arm.minutes, normally 30 before policy overrides."},
+        "default": {"value": 60, "scope": "trustSettings; aiTrustTown normally supplies 30 before overrides; adoption resolveTreatment defaults to 15."},
         "population": "Native trust-enabled delegation choices and selected review quotation policies.",
         "empiricalSource": "unknown",
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [1, 1440]},
         "correlations": {"status": "unknown", "coupledTo": ["aiTrust.weights.reviewCost", "reviewEffort", "size", "reviewRoute"]},
         "evidenceStrength": "Synthetic perceived/service input; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown",
-        "sensitivity": {"status": "unknown", "investigation": "./repotown studies run agent-adoption-verification --param reviewEffort=matched --jobs 2"},
+        "evidenceClass": "hypothetical", "assumptionOrigin": "Trust prior reused as an inspection quote under selected policies.",
+        "uncertainty": "Perceived and actual inspection costs may differ by reviewer, change size and route.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "Elicit expected effort before delegation and observe inspection separately. Changing this setting can affect both."},
+        "sensitivity": {"status": "exploratory-synthetic", "screenFactor": "verificationMinutes", "receipt": "spec/empirical/fixtures/agent-adoption-qualification-v1.json#/morris/balanced", "policyInvestigation": "./repotown studies run agent-adoption-verification --param reviewEffort=matched --jobs 2"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -131,8 +171,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": "unknown"},
         "correlations": {"status": "unknown", "coupledTo": ["quality.spread", "agentUpgrade", "repair.defectDensity", "initialQuality", "skills"]},
         "evidenceStrength": "Synthetic quality assumption; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown",
-        "sensitivity": {"status": "unknown", "investigation": "./repotown studies run agent-adoption-verification --param defects=matched --jobs 2"},
+        "evidenceClass": "hypothetical", "assumptionOrigin": "AI Trust town fallback mean for simulated producer health.",
+        "uncertainty": "Tool generation, task selection and the assumed score spread affect the modeled quality mix.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "Counts also depend on density and quality exponent. Independently assess first submissions and justify a score mapping."},
+        "sensitivity": {"status": "unknown", "policyInvestigation": "./repotown studies run agent-adoption-verification --param defects=matched --jobs 2"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -145,8 +188,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [0, 100]},
         "correlations": {"status": "unknown", "coupledTo": ["sizeExponent", "qualityExponent", "producer-quality", "burstStrengthPercent", "dispersion"]},
         "evidenceStrength": "Synthetic defect-generation assumption; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown",
-        "sensitivity": {"status": "unknown", "investigation": "./repotown studies run agent-adoption-verification --param defects=matched --jobs 2"},
+        "evidenceClass": "hypothetical", "assumptionOrigin": "Scale coefficient of the native defect intensity function.",
+        "uncertainty": "Unseen introductions, repair lineage, size scaling and burst history affect count inference.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "Escapes mix generation and detection. Adjudicate distinct introductions by change size, producer quality and attempt."},
+        "sensitivity": {"status": "unknown", "policyInvestigation": "./repotown studies run agent-adoption-verification --param defects=matched --jobs 2"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -159,8 +205,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [1, 168]},
         "correlations": {"status": "unknown", "coupledTo": ["reviewEffort", "verificationMinutes", "size", "architecture", "calendar"]},
         "evidenceStrength": "Synthetic service assumption; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown",
-        "sensitivity": {"status": "unknown", "investigation": "./repotown studies run agent-adoption-verification --param reviewEffort=matched --jobs 2"},
+        "evidenceClass": "hypothetical", "assumptionOrigin": "Default weighted review work profile before quotation adjustments.",
+        "uncertainty": "Change size, architecture and route selection can shift service demand.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "unknown", "limitation": "Observe active inspection by seat and revision without quote overrides; latency and comments do not measure it."},
+        "sensitivity": {"status": "unknown", "policyInvestigation": "./repotown studies run agent-adoption-verification --param reviewEffort=matched --jobs 2"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -173,9 +222,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": [0, 1]},
         "correlations": {"status": "unknown", "coupledTo": ["trigger", "observability", "specificationAmbiguity", "assumptionCorrelation"]},
         "evidenceStrength": "Synthetic numerical assumption; referenced testing evidence has different populations and estimands.",
-        "calibration": "unknown",
-        "identifiability": {"status": "Not separately identified from trigger and observation probabilities by aggregate escape counts alone.", "source": "spec/empirical/testing-effectiveness.md#133-parameter-uncertainty-and-structural-non-identifiability"},
-        "sensitivity": "unknown", "lastValidationRevision": "unknown"
+        "evidenceClass": "hypothetical", "assumptionOrigin": "Testing model fallback selected by assertion generation strategy.",
+        "uncertainty": "Asset provenance, specification ambiguity and shared assumptions affect recognition.",
+        "calibration": "unknown", "calibrationEligibility": "blocked",
+        "identifiability": {"status": "not identified from aggregate escapes", "limitation": "Separate trigger, observation and recognition on known faults by asset origin and confirm fallback exposure.", "source": "spec/empirical/testing-effectiveness.md#133-parameter-uncertainty-and-structural-non-identifiability"},
+        "sensitivity": {"status": "unknown"}, "lastValidationRevision": "unknown"
       },
       {
         "identity": "game.simulation.testing.hourlyEngineeringCost", "mechanisms": ["testing-economics"],
@@ -187,7 +238,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": "unknown"},
         "correlations": {"status": "unknown", "coupledTo": ["scheduledHours", "occupiedHours", "repairHours", "testingLabor"]},
         "evidenceStrength": "Illustrative valuation; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown", "sensitivity": "unknown",
+        "evidenceClass": "convenience assumption", "assumptionOrigin": "Illustrative testing labor rate reused to value scheduled adoption payroll.",
+        "uncertainty": "Compensation mix, overhead and allocation conventions are organization-specific.",
+        "calibration": "unknown", "calibrationEligibility": "fixed-input",
+        "identifiability": {"status": "unknown", "limitation": "Reconcile loaded payroll with scheduled hours; occupied, review and repair hours are overlapping views."},
+        "sensitivity": {"status": "unknown"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -200,12 +255,16 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": "unknown"},
         "correlations": {"status": "unknown", "coupledTo": ["runnerServiceHours", "runnerCapacity", "workflow"]},
         "evidenceStrength": "Illustrative valuation; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown", "sensitivity": "unknown",
+        "evidenceClass": "convenience assumption", "assumptionOrigin": "Illustrative testing rate applied to runner service.",
+        "uncertainty": "Runner class, price period, discounts and billing increments are unspecified.",
+        "calibration": "unknown", "calibrationEligibility": "fixed-input",
+        "identifiability": {"status": "unknown", "limitation": "Match invoices to metered service by runner class and period, excluding queue time."},
+        "sensitivity": {"status": "unknown"},
         "lastValidationRevision": "unknown"
       },
       {
         "identity": "adoptionEconomics.usdPerMillionTokenEquivalents", "mechanisms": ["inference-and-payroll"],
-        "implementation": [{"path": "public/cracktro/studies/adoption-economics.js", "symbol": "usdPerMillionTokenEquivalents"}],
+        "implementation": [{"path": "public/cracktro/studies/adoption-economics.js", "symbol": "usdPerMillionTokenEquivalents"}, {"path": "src/engine/playbooks/attention.js", "symbol": "ctx.stats.tokenCost"}],
         "units": "Modeled USD per million token equivalents, not measured API tokens.",
         "default": {"value": 10, "scope": "Fixed adoptionEconomics valuation, not a runtime configuration knob."},
         "population": "Native adoption agent-session cost projection; testing inference charges are added separately.",
@@ -213,7 +272,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": "unknown"},
         "correlations": {"status": "unknown", "coupledTo": ["stats.tokenCost", "testing.categories.inference"]},
         "evidenceStrength": "Illustrative valuation; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown", "sensitivity": "unknown",
+        "evidenceClass": "convenience assumption", "assumptionOrigin": "Fixed adoption valuation for simulated session token equivalents.",
+        "uncertainty": "Model, token type, cache use and the equivalent-to-token mapping are unspecified.",
+        "calibration": "unknown", "calibrationEligibility": "fixed-input",
+        "identifiability": {"status": "unknown", "limitation": "Link metered usage to charges and establish a unit conversion. Testing inference charges are separate."},
+        "sensitivity": {"status": "unknown"},
         "lastValidationRevision": "unknown"
       },
       {
@@ -226,7 +289,11 @@
         "plausibleRangePrior": {"empirical": "unknown", "implementationSupport": "unknown"},
         "correlations": {"status": "unknown", "coupledTo": ["cleanMerges", "latentDefects", "cutoff", "modeledCostUsd"]},
         "evidenceStrength": "Illustrative valuation; workplace applicability unknown.",
-        "calibration": "unknown", "identifiability": "unknown", "sensitivity": "unknown",
+        "evidenceClass": "convenience assumption", "assumptionOrigin": "Fixed adoption benefit assigned to each simulated clean delivery.",
+        "uncertainty": "Value heterogeneity, delayed failures and alternative uses of labor are unmeasured.",
+        "calibration": "unknown", "calibrationEligibility": "fixed-input",
+        "identifiability": {"status": "unknown", "limitation": "Merge counts cannot identify benefits. Track downstream value and later failures against a counterfactual."},
+        "sensitivity": {"status": "unknown"},
         "lastValidationRevision": "unknown"
       }
     ]

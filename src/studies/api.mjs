@@ -13,7 +13,7 @@ import games from "../engine/gameplay.contributes.json" with { type: "json" };
 import { isObject } from "../engine/util.js";
 import { assertContinuationComparison } from "../engine/study-lineage.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
-import { phase2gCohort } from "./adoption-cohort.mjs";
+import { phase2gCohort, requalifyAdoptionCohort } from "./adoption-cohort.mjs";
 import {
   buildStudyJsonSchema,
   conflictStudyError,
@@ -31,9 +31,10 @@ import { assessFidelitySelection, buildStudyExecutionPlan, FIDELITY_SELECTION_SC
 import {
   createSanitizedBundle,
   METRIC_DEPENDENCY_GRAPH_VERSION,
+  readGitCommit,
+  recordedStudyFingerprints,
   sha256File,
-  sha256Hex,
-  studyDefinitionFingerprint,
+  studyImplementationFingerprint,
   writePrivateOutsideRepo,
 } from "./provenance.mjs";
 import {
@@ -48,6 +49,7 @@ import {
 } from "./semantics.mjs";
 import {
   createRunsStore,
+  withAdoptionWorker,
   executeTrialInWorker,
   RUN_LIFECYCLE_STATES,
 } from "./store.mjs";
@@ -235,9 +237,10 @@ export function recomputeResultsFromRecord(rec, options = {}) {
   const orderedTrials = getOrderedCheckpointTrials(rec);
   const graphVersion = rec.manifest.studyMetadata?.metricDependencyGraphVersion;
   const preserveLegacyOutcomeSemantics = options.preserveLegacyOutcomeSemantics ??
-    (graphVersion === undefined || graphVersion < METRIC_DEPENDENCY_GRAPH_VERSION);
+    (graphVersion === undefined || graphVersion < 2);
   const recordedMetrics = rec.manifest.studyMetadata?.metricsMeta ?? [];
-  const metricsMeta = graphVersion === METRIC_DEPENDENCY_GRAPH_VERSION || preserveLegacyOutcomeSemantics
+  const metricsMeta = graphVersion === METRIC_DEPENDENCY_GRAPH_VERSION || preserveLegacyOutcomeSemantics ||
+    (graphVersion === 2 && options.preserveLegacyOutcomeSemantics === undefined)
     ? recordedMetrics
     : recordedMetrics.map((/** @type {any} */ metric) => ({ ...metric, dependencyGraphStatus: "unknown" }));
   const fresh = reduceStudyResults({
@@ -248,6 +251,7 @@ export function recomputeResultsFromRecord(rec, options = {}) {
     interpretation: rec.manifest.studyMetadata?.interpretation ?? null,
     odd: rec.manifest.studyMetadata?.oddFile ?? null,
     measurementVersion: rec.manifest.protocol?.measurementVersion ?? null,
+    metricDependencyGraphVersion: graphVersion,
     executionStatus: rec.state?.status ?? "completed",
     armNames: Object.keys(rec.manifest.design?.arms ?? {}),
     seeds: rec.manifest.design?.seeds ?? [],
@@ -272,7 +276,7 @@ export function recomputeResultsFromRecord(rec, options = {}) {
 }
 
 /**
- * Keep the outcome written by a pre-v2 run distinct from a current graph-qualified replay.
+ * Keep the outcome written by a historical run distinct from a current graph-qualified replay.
  * The recorded value is read only from the saved results artifact; missing values stay unknown.
  * @param {Record<string, any>} rec
  * @param {Record<string, any>} summary
@@ -295,7 +299,7 @@ function addPreV2OutcomeContext(rec, summary) {
     ...(!recordedScientificOutcome && {
       scientificOutcome: {
         decision: "abstain",
-        reason: "No scientific decision was present in the saved pre-v2 results artifact; the recorded historical outcome is unknown.",
+        reason: "No scientific decision was present in the saved historical results artifact; the recorded historical outcome is unknown.",
         primaryMetric: null,
         referenceArm: summary.referenceArm,
         bestCandidateArm: null,
@@ -1181,6 +1185,10 @@ export function createStudiesService(config = {}) {
       throw validationStudyError(check.errors.map(e => `${e.path}: ${e.message}`).join("; "), check.errors);
     }
 
+    if (check.resolved.definition.id.startsWith("adoption-morris-v2-") ||
+        options.idempotencyKey?.trim().startsWith("adoption-morris-v2-"))
+      throw validationStudyError("Use 'repotown studies adoption-morris --point INDEX' for the amended screen.");
+
     // Bound worker concurrency against runtime trial/iteration caps so parallel workers never overshoot maxTrials/maxIterations
     let cappedJobs = options.jobs;
     const mergedBudget = { ...(check.resolved.budget ?? {}), ...(options.budget ?? {}) };
@@ -1380,6 +1388,7 @@ export function createStudiesService(config = {}) {
       } : {}),
       executionStatus: loaded.state.status,
       scientificOutcome: summary.scientificOutcome,
+      ...(summary.qualification && { qualification: summary.qualification }),
       ...(summary.recordedOutcomeStatus ? {
         recordedOutcomeStatus: summary.recordedOutcomeStatus,
         recordedScientificOutcome: summary.recordedScientificOutcome,
@@ -1414,12 +1423,29 @@ export function createStudiesService(config = {}) {
     return projectFields(payload, options.fields);
   }
 
-  /** @param {string[]} runIds */
-  async function adoptionCohort(runIds) {
+  /**
+   * @param {string[]} runIds
+   * @param {{requalify?: boolean, jobs?: number, signal?: AbortSignal}} [options]
+   */
+  async function adoptionCohort(runIds, options = {}) {
     if (!Array.isArray(runIds) || !runIds.length || runIds.some(id => typeof id !== "string" || !id.trim()) ||
         new Set(runIds).size !== runIds.length)
       throw validationStudyError("Supply unique persisted run IDs for the Phase 2G cohort.");
-    return phase2gCohort(runIds.map(id => store.loadRunRecord(id)));
+    const records = runIds.map(id => store.loadRunRecord(id))
+      .sort((a, b) => a.manifest.design.seeds[0] - b.manifest.design.seeds[0]);
+    const report = phase2gCohort(records);
+    if (!options.requalify) return report;
+    const { resolved, errors } = await validateAndResolveStudy("agent-adoption-verification", baseContext);
+    if (!resolved) throw validationStudyError("Cannot resolve the adoption protocol.", errors);
+    const { adoptionRuntimeSha256 } = await import("./adoption-morris.mjs");
+    const { entry, metricsMeta, design, workerFilePath, recipeFilePath, oddFilePath } = resolved;
+    const requalification = await requalifyAdoptionCohort(records, report, {
+      entry, metricsMeta, model: design.model, arms: design.arms, steps: design.steps, batchSteps: design.batchSteps,
+      oddSha256: sha256File(oddFilePath),
+      fingerprints: studyImplementationFingerprint(workerFilePath, recipeFilePath, repoRoot),
+      revision: readGitCommit(repoRoot), runtimeSha256: adoptionRuntimeSha256(repoRoot),
+    }, runId => verify(runId, options));
+    return { ...report, requalification };
   }
 
   /**
@@ -1927,15 +1953,41 @@ export function createStudiesService(config = {}) {
     const loaded = await loadRunOrArchive(runId);
     const reducedSummary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
     const summary = loaded.historical ? reducedSummary : addPreV2OutcomeContext(loaded, reducedSummary);
-    return {
+    const { studyDiagnostics } = await import("../engine/study-diagnostics.js");
+    const manifest = loaded.manifest;
+    const metadata = {
+      metricsMeta: [], ...manifest?.studyMetadata, templateId: manifest?.templateId,
+      measurementVersion: manifest?.protocol?.measurementVersion ?? summary?.measurementVersion,
+    };
+    /** @type {Array<{source: string, runId?: string, definitionSha256?: string, count?: number}>} */
+    const evidenceRefs = loaded.historical ? [{ source: "historical archive", runId }]
+      : [{ source: "manifest.json", definitionSha256: manifest.fingerprints?.definitionSha256 },
+        { source: "verified checkpoints", count: loaded.checkpoints?.size ?? 0 }];
+    const diagnosis = await studyDiagnostics(metadata, {
       ...diagnoseStudyRun(loaded.state, summary),
       ...(summary?.recordedOutcomeStatus ? {
+        scientificDecision: summary.recordedOutcomeMatchesReplay === true
+          ? summary.completenessQualifiedOutcome?.decision ?? "abstain" : "abstain",
         recordedOutcomeStatus: summary.recordedOutcomeStatus,
         recordedScientificOutcome: summary.recordedScientificOutcome,
         recordedOutcomeMatchesReplay: summary.recordedOutcomeMatchesReplay,
         completenessQualifiedOutcome: summary.completenessQualifiedOutcome,
       } : {}),
-    };
+    }, evidenceRefs);
+    if (metadata.templateId !== "agent-adoption-verification") return diagnosis;
+    const { default: audit } = await import("../../spec/agent-adoption-mechanisms.json", { with: { type: "json" } });
+    const parameterEvidenceGaps = audit.parameterEvidence.parameters
+      .filter(row => row.calibration === "unknown").map(row => row.identity);
+    evidenceRefs.push({ source: "spec/agent-adoption-mechanisms.json#parameterEvidence" });
+    try {
+      const { diagnoseMorris } = await import("./adoption-morris.mjs");
+      const morris = await diagnoseMorris(store, baseContext);
+      return { ...diagnosis, parameterEvidenceGaps, morris };
+    } catch (error) {
+      if (!(error instanceof StudyError)) throw error;
+      return { ...diagnosis, parameterEvidenceGaps, morris: { status: "unavailable", reason: error.message },
+        failedChecks: [...diagnosis.failedChecks, "MORRIS_PROGRESS_UNVERIFIED"] };
+    }
   }
 
   /**
@@ -2142,6 +2194,10 @@ export function createStudiesService(config = {}) {
       throw err;
     }
     const { manifest, checkpoints } = rec;
+    if (manifest.executionContract?.amendment) {
+      const { validateMorrisReplay } = await import("./adoption-morris.mjs");
+      await validateMorrisReplay(store, baseContext, manifest);
+    }
     /** @type {Array<Record<string, any>>} */
     const planItems = options.trialIndex !== undefined
       ? manifest.trialsPlan.filter((/** @type {any} */ t) => t.trialIndex === Number(options.trialIndex))
@@ -2166,7 +2222,7 @@ export function createStudiesService(config = {}) {
     const replayed = new Array(planItems.length);
     const iter = planItems.entries();
     await Promise.all(
-      Array.from({ length: maxJobs }, async () => {
+      Array.from({ length: maxJobs }, () => withAdoptionWorker(manifest.templateId, async slot => {
         for (const [idx, item] of iter) {
           replayed[idx] = await trialRunner(
             {
@@ -2178,10 +2234,10 @@ export function createStudiesService(config = {}) {
               batchSteps: item.batchSteps,
               trajectory: Array.isArray(checkpoints.get(item.trialIndex)?.trial?.states),
             },
-            { signal: options.signal },
+            { signal: options.signal, slot },
           );
         }
-      }),
+      })),
     );
 
     const mismatches = [];
@@ -2202,8 +2258,9 @@ export function createStudiesService(config = {}) {
       }
     }
 
-    const currentWorkerSha = sha256File(fileURLToPath(new URL(manifest.design.model, recipeUrl)));
-    const implementationMatches = currentWorkerSha === manifest.fingerprints.workerSha256;
+    const current = studyImplementationFingerprint(fileURLToPath(modelHref), fileURLToPath(recipeUrl), repoRoot);
+    const implementationMatches = Object.entries(current).every(([key, digest]) =>
+      digest && digest === manifest.fingerprints[key]);
 
     return {
       runId,
@@ -2212,6 +2269,7 @@ export function createStudiesService(config = {}) {
       replayedCount: replayed.length,
       matchesOriginal: mismatches.length === 0,
       implementationMatches,
+      currentImplementationDigest: current.implementationDigest,
       mismatches,
       trials: replayed,
     };
@@ -2277,46 +2335,10 @@ export function createStudiesService(config = {}) {
     const { manifest, state, checkpoints } = rec;
     const runDir = rec.runDir ?? store.getRunDir(runId);
 
-    const expectedSeedManifest = manifest.trialsPlan.map((/** @type {any} */ t) => ({
-      trialIndex: t.trialIndex,
-      trialId: t.trialId,
-      arm: t.arm,
-      seed: t.seed,
-      steps: t.steps,
-      configSha256: sha256Hex(t.config),
-    }));
-    const recomputedSeedSha = sha256Hex(expectedSeedManifest);
+    const { seedManifestSha256: recomputedSeedSha, definitionSha256: recomputedDefSha } =
+      recordedStudyFingerprints(manifest);
     const seedManifestValid = recomputedSeedSha === manifest.fingerprints.seedManifestSha256;
-
-    const recomputedDefSha = studyDefinitionFingerprint({
-      templateId: manifest.templateId,
-      studyId: manifest.studyId,
-      gameplay: manifest.protocol.gameplay,
-      workTransitions: manifest.protocol.workTransitions,
-      measurementVersion: manifest.protocol.measurementVersion,
-      model: manifest.design.model,
-      steps: manifest.design.steps,
-      batchSteps: manifest.design.batchSteps,
-      seeds: manifest.design.seeds,
-      arms: manifest.design.arms,
-      question: manifest.protocol.question,
-      interpretation: manifest.studyMetadata?.interpretation ?? null,
-      metrics: manifest.studyMetadata?.metricsMeta ?? [],
-      metricDependencyGraphVersion: manifest.studyMetadata?.metricDependencyGraphVersion,
-      ...(manifest.studyMetadata?.limitationDeclarationsKnown !== undefined && {
-        limitationDeclarationsKnown: manifest.studyMetadata.limitationDeclarationsKnown,
-      }),
-      factorial: manifest.studyMetadata?.factorial ?? null,
-      limitations: manifest.studyMetadata?.limitations ?? [],
-    });
     const definitionManifestValid = recomputedDefSha === manifest.fingerprints.definitionSha256;
-
-    const recipePath = join(repoRoot, "public/cracktro/studies", `${manifest.templateId}.json`);
-    const workerPath = join(repoRoot, "public/cracktro/studies", manifest.design.model.replace(/^\.\//, ""));
-    const currentWorkerSha = sha256File(workerPath);
-    const currentRecipeSha = sha256File(recipePath);
-    const implementationMatches = currentWorkerSha === manifest.fingerprints.workerSha256 &&
-      currentRecipeSha === manifest.fingerprints.recipeSha256;
 
     const completeCheckpoints = checkpoints.size === manifest.design.totalTrials;
     const orderedCheckpointTrials = getOrderedCheckpointTrials(rec);
@@ -2352,7 +2374,8 @@ export function createStudiesService(config = {}) {
     const checks = [
       { id: "definition-fingerprint", ok: definitionManifestValid, expected: manifest.fingerprints.definitionSha256, actual: recomputedDefSha },
       { id: "seed-manifest-fingerprint", ok: seedManifestValid, expected: manifest.fingerprints.seedManifestSha256, actual: recomputedSeedSha },
-      { id: "implementation-fingerprint", ok: implementationMatches, expected: manifest.fingerprints.workerSha256, actual: currentWorkerSha },
+      { id: "implementation-fingerprint", ok: replayOutcome.implementationMatches,
+        expected: manifest.fingerprints.implementationDigest, actual: replayOutcome.currentImplementationDigest },
       { id: "complete-checkpoints", ok: completeCheckpoints, expected: manifest.design.totalTrials, actual: checkpoints.size },
       { id: "trials-log-integrity", ok: trialsMatch },
       { id: "results-reduction-integrity", ok: resultsMatch },
@@ -2645,6 +2668,10 @@ export function createStudiesService(config = {}) {
     retry,
     results,
     adoptionCohort,
+    async adoptionMorris(options = {}) {
+      const { adoptionMorris } = await import("./adoption-morris.mjs");
+      return adoptionMorris(store, baseContext, options);
+    },
     metrics,
     compare,
     explain,
