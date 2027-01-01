@@ -4,6 +4,25 @@ import { compressIntake, resolveTreatment } from "../src/engine/adoption-treatme
 import { createStudiesService } from "../src/studies/api.mjs";
 import { checkPressure } from "../src/studies/adoption-structural-report.mjs";
 import { structuralPanels } from "../src/studies/adoption-structural.mjs";
+import receipt from "../spec/empirical/fixtures/agent-adoption-structural-v1.json" with { type: "json" };
+import historical from "../spec/empirical/fixtures/agent-adoption-calibration-v1.json" with { type: "json" };
+import { sha256Hex } from "../src/studies/provenance.mjs";
+
+test("published structural replay retains the original control and all failed predictions", () => {
+  const { scorecard, runs, audit } = receipt;
+  assert.equal(scorecard.historical.canonicalSha256, sha256Hex(historical));
+  assert.deepEqual(Object.keys(runs), Object.keys(structuralPanels().specs));
+  assert.deepEqual(scorecard.replay.changedControlTrials, []);
+  assert.deepEqual(scorecard.replay.predictions.regular.misses, historical.scorecard.synthetic.holdoutMisses);
+  for (const [i, point] of historical.scorecard.D2.entries()) {
+    for (const [key, brackets] of Object.entries(point.reversals))
+      assert.deepEqual(scorecard.maps.regular[i].reversals[key], brackets);
+  }
+  assert.deepEqual(audit.development.missingPanels, []);
+  assert.deepEqual(scorecard.diagnostics.arrivals.survivors, []);
+  assert.equal(scorecard.calibration.historyMatching, null);
+  assert.equal(scorecard.calibration.abcSmc, null);
+});
 
 test("structural panels are separate from calibration, reject incomplete reductions and validate as Studies", async () => {
   const service = createStudiesService();

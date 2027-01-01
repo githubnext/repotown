@@ -146,7 +146,7 @@ function diagnostics({ arrivals, staffing, concurrency, detection, exposures }) 
         const { checks, triggered, observed, recognized, confirmations } = detection.probes[k];
         return { checks, triggered, observed, recognized, confirmations };
       }) },
-    parityAt15Minutes: example.contrasts,
+    parityAt15Minutes: example.contrasts, repairControls: exposures.repairControls,
   };
 }
 

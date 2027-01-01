@@ -1,13 +1,26 @@
 import { isDeepStrictEqual as same } from "node:util";
 import { resolveTreatment } from "../engine/adoption-treatment.js";
 import { group, mean, ratio, sum } from "../engine/experiment-statistics.js";
-import { intensity } from "../engine/playbooks/quality.js";
+import { defectCount, intensity } from "../engine/playbooks/quality.js";
+import { random } from "../engine/util.js";
 import { calibrationPanels, hazards, holdout, minutes } from "./adoption-calibration.mjs";
 import { productionMetrics } from "./adoption-production.mjs";
 
 const arms = "ABEF";
 const key = ({ seed, arm, resolved: r }) => `${seed}/${arm}/${r.minutes}/${r.agentHazard}`;
 const risk = lambda => -Math.expm1(-lambda);
+
+// Fixed code edits with room for another defect. Attempt receipts do not
+// identify the ability and changed code size of every observed repair.
+function repairControls(repair) {
+  return [0, 1, 40].map(lines => {
+    const lambda = intensity({ repair, burstStrengthPercent: 0 }, lines, repair.agentQuality, []);
+    const counts = Array.from({ length: 256 }, (_, i) =>
+      defectCount(lambda, random(`structural-repair:${i}`), repair.dispersion));
+    return { lines, ability: repair.agentQuality, lambda, draws: counts.length,
+      affected: counts.filter(Boolean).length, introductions: sum(counts) };
+  });
+}
 
 // One observation per initial pull, even if it never reached review or had no findings.
 function assessments(row) {
@@ -143,5 +156,8 @@ export function exposures(rows) {
     const { A, B, E, F } = observations;
     return { minutes: quote, agentHazard, observations, contrasts: { "B-A": compare(B, A), "F-E": compare(F, E) } };
   }));
-  return { protocol: "structural-hazards/v1", seeds: holdout, grid };
+  const repair = rows[0].effective.assumptions.repair;
+  if (rows.some(row => !same(row.effective.assumptions.repair, repair)))
+    throw new Error("Unmatched repair assumptions");
+  return { protocol: "structural-hazards/v1", seeds: holdout, grid, repairControls: repairControls(repair) };
 }

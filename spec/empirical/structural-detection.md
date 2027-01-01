@@ -12,6 +12,19 @@ policy contrast, not a fixed-suite experiment. `contrast` subtracts
 targeted from independent, averaging masks within each seed before
 bootstrapping the four town differences. These are development diagnostics.
 
+**First losses.** Of 195 targeted executions, 118 had no live defect
+to exercise. The remaining 77 encountered 120 matching asset–fault
+pairs: 76 never triggered, 35 triggered without observation, two reached
+the oracle without recognition and seven were recognized. Among the
+165 useful executions alone there were 114 matching pairs, 43 triggers,
+nine observations and the same seven recognitions. These are simulated
+trigger events, not recovered input strings. No observed pair proved
+independent: three shared sources and four lacked decisive provenance.
+With the specification switch, 129 matching pairs still produced only
+44 triggers, nine observations and seven recognitions. Separating a
+single recorded dimension (model, specification or oracle) in the
+controlled probes never made the remaining shared dimensions independent.
+
 Read [`detection`](../../src/studies/structural-detection.mjs) in three units:
 
 1. **Generated assets and executions.** Exclude seeded suites and cohorts

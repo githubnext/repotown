@@ -50,3 +50,16 @@ pre-cap. Do not count the author-assumption label as another introduction.
 Review pressure, feedback and work remaining at cutoff can change who is
 assessed. These sensitivities cannot locate delivery reversals on their
 own; read the native pressure surfaces separately.
+
+At parity and 15 minutes the four A towns produced 21 initial defects
+on 44 assessed tasks (1,762 lines); B produced 30 on 61 (2,443 lines).
+The totals alone obscure similar per-assessment rates. Across the 224
+sampled-review cells there were 674 repair revisions, **zero** repair
+introductions and zero CI retries. Reused towns and repeated manual
+controls are not independent draws. This does not establish safe repairs.
+`repairControls` uses the native intensity and count sampler with the
+configured agent repair quality, no history burst and spare defect slots.
+Compare zero, one and 40 changed code lines with the same 256 random
+addresses. These are incidence controls, not an inferred distribution of
+repair size or ability. The repair-push fixture in the testing quality
+suite separately checks the native regression lineage and verification.

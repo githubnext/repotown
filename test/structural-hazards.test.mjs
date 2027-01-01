@@ -25,6 +25,9 @@ before(() => {
 
 test("hazard accounting includes unaffected assessments and separates introductions from inherited targets", () => {
   const report = exposures(rows);
+  const [none, small, large] = report.repairControls;
+  assert.equal(none.introductions, 0);
+  assert.ok(small.affected > 0 && small.affected < large.affected);
   assert.deepEqual(exposures(rows.toReversed()), report);
   const { A, B, F } = report.grid[0].observations;
   assert.equal(A[0].agent.defectsPerAssessment, null);

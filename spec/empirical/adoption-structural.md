@@ -6,6 +6,63 @@ The [#644 receipt](fixtures/agent-adoption-calibration-v1.json) at
 All its observations, **including** seeds 830101–4, are development data.
 Neither replay nor a new treatment on these towns restores independence.
 
+**Decision: abstain.** The [published receipt](fixtures/agent-adoption-structural-v1.json)
+covers 45 completed Studies runs and 1,256 cells. The eight historical
+queue panels and the transfer panel reproduce their trial digests; all
+original decision surfaces and the identities of the 16 missed predictions
+reproduce. The new comparisons explain mechanisms, not improved external
+validity. No new workplace evidence was available, no process passed the
+public screen, and neither history matching nor ABC-SMC ran.
+
+## Residual scorecard
+
+| Endpoint | #644 | Structural check | What remains |
+|---|---|---|---|
+| Public arrivals | 0/96 comparisons supported volume **and** burstiness | Replay 0/96. At parity, 0/12 regular and 0/12 compressed. No survivor among four public forecast laws. | Daily batching alone cannot reproduce these opening patterns. Public openings do not identify exogenous task intake. |
+| Staffing | 8/24 interval checks covered both target towns | Replay 8/24; compressed 11/24. Waiting error falls, inspection error rises. | All four wait forecasts still miss; do not replace the original target with the easier scenario. |
+| Sessions | No second session in 20/20 accepted comparisons | On a separate four-town block, 0/4 use the spare slot with ordinary intake, 4/4 with compression. | A second eligible task matters. Simultaneous execution did not ensure more clean deliveries. |
+| Generated tests | 165 useful executions, zero independent confirmations | 185 useful with the specification switch; still zero independent. Fully separate positive control: 172 independent recognitions in 320 injected cases. | Most evaluation pairs fail to trigger. The seven native confirmations are three correlated and four unknown, not seven negatives. |
+| Downstream ranking | Neither approximation matches either ranking | Neither indivisibility alone nor adding onsite costs recovers the native ordering. | A smaller service residual need not preserve a policy ranking. |
+
+### Staffing error
+
+Mean absolute error of the **four arm-level mean effects** against the
+two synthetic target towns. The coverage rule above instead checks each
+individual target. These are not independent test cases.
+
+| Intake | Submissions | Merges | Clean merges | Introductions | Inspection h | Waiting h |
+|---|---:|---:|---:|---:|---:|---:|
+| Regular | 0.125 | 1.520 | 1.650 | 1.124 | 1.854 | 75.490 |
+| Compressed | 0.053 | 0.337 | 1.320 | 1.738 | 3.032 | 43.834 |
+
+For F−B the original forecast of +20.41 inspection hours compares with
++15.51 realized. Extra preparation accounts for −15.54 hours of the
+−4.90-hour residual, partly offset by +11.95 from less blocked time.
+On the separate native B tape, adding individual lanes, variation, eligibility
+and setup lowers first-assignment wait MAE from 226.11 to 71.28 hours
+but increases partial-inspection MAE from 4.81 to 5.02 hours. Neither
+contrast supports scaling every reviewer by one efficiency coefficient.
+
+### Clean-delivery decision reversals
+
+Brackets are adjacent **nonzero** opposite signs of the four-town mean
+adoption effect on the seven-point grid. Parentheses count whole-town
+bootstrap draws with **no** reversal out of 1,000, not a probability of
+real-world benefit. A dash means positive throughout the sampled range.
+
+| Intake / quote | Sampled, 2 | Sampled, 4 | Fixed, 2 | Fixed, 4 |
+|---|---|---|---|---|
+| Regular / 15 | **1.25–1.5** (0) | **2–2.5** (71) | 2–2.5 (363) | 2–2.5 (417) |
+| Regular / 30 | 1.5–2 (46) | 2–2.5 (7) | 2–2.5 (264) | 2–2.5 (376) |
+| Compressed / 15 | 1.5–2.5 (131) | — (698) | 2–2.5 (307) | 2–2.5 (404) |
+| Compressed / 30 | 0.5–0.75 (156) | — (1,000) | 1.25–1.5 (285) | — (1,000) |
+
+At compressed 15 minutes with two sampled reviewers the mean ties at
+2×. At regular 30 minutes with four fixed reviewers it touches zero at
+1.5× and becomes positive again at 2×. Neither tie is itself a reversal.
+`scorecard.maps` retains the deltas and every resampled bracket. Four
+spent seeds are insufficient to establish a safe operating threshold.
+
 ## Pre-analysis contract
 
 * Reapply the frozen five-point synthetic population, not inference, to the
@@ -92,6 +149,9 @@ to replay a complete run. Do not substitute seeds. Compare `trialDigest`
 per panel and `analysisDigest` over the entire reduction including the
 scorecard, excluding execution metadata. IDs, revisions and elapsed time
 are local; the worker fingerprint alone does not cover all imports.
+Reverse-order reduction reproduced the full analysis digest. Separate
+`studies verify` replays covered `parallel`, `pressure-100-15` and
+`targeted`, not all 45 panels.
 
 Separately run `./repotown studies run deterministic-continuation --arms
 Single,Repeated --seeds 19,41 --jobs 1` and verify its ID. This control
