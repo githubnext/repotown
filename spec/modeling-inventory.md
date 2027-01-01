@@ -208,6 +208,28 @@ enforcement, and final-head replay coverage have not been measured here.
 The existing enterprise calibration adapter is reused, not replaced. The
 above changes do not establish that the requested consolidation is complete.
 
+#### Exploratory host-cost measurements
+
+On the same shared host with Node 26.15.1, three sequential runs per
+revision used `npm run --silent perf -- --seed 42 --repos 10 --clients 2
+--rounds 100`: 20 replicas, 2,000 transactions and ten warmup rounds.
+This exercises town ticks, in-process MessageChannel replication, issue
+edits and reconciliation, not Studies execution, WebGL or WAN behavior.
+
+| Revision | Wall ms median (range) | Round p50 ms median (range) | Round p95 ms median (range) | Peak RSS KiB median (range) |
+| --- | ---: | ---: | ---: | ---: |
+| `2589c57a6a0599dd64a720a5ac4ff207f87c70a4` | 1,743.078 (1,542.369–2,170.974) | 13.623 (12.746–17.636) | 34.156 (28.660–37.946) | 205,840 (203,904–207,528) |
+| `e830164e2c7f6e410f58e4d5da5e1231f9498e65` | 4,874.910 (3,478.195–149,614.732) | 45.615 (31.817–128.451) | 83.135 (61.727–3,978.455) | 201,400 (144,436–202,292) |
+
+Median client-prediction p50 was 4.414 versus 16.971 ms; upstream and
+downstream byte counts matched. Available host memory fell to about 87 MiB,
+with no swap, and load changed substantially. These results are exploratory,
+not an attributable runtime or memory overhead estimate. A two-seed,
+16-cell adoption Study attempt completed twice on the baseline and once
+on the integration revision; further baseline attempts hit initialization
+deadlines and the integration replay was interrupted. Thus neither Studies
+execution nor replay has a defensible three-run comparison here.
+
 For the scoped adoption parameter audit, `main` at `2589c57` has no
 `parameterEvidence` section. The current [audit](agent-adoption-mechanisms.json)
 records 15 inputs; eight link existing empirical-reference catalogs for
