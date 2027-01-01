@@ -281,7 +281,10 @@ function addPreV2OutcomeContext(rec, summary) {
   const savedOutcome = rec.onDiskResults?.scientificOutcome;
   const recordedScientificOutcome = savedOutcome && typeof savedOutcome === "object" &&
     typeof savedOutcome.decision === "string" ? savedOutcome : null;
-  const qualified = recomputeResultsFromRecord(rec, { preserveLegacyOutcomeSemantics: false });
+  const hasVerifiedCheckpoints = rec.checkpoints instanceof Map && rec.checkpoints.size > 0;
+  const qualified = hasVerifiedCheckpoints
+    ? recomputeResultsFromRecord(rec, { preserveLegacyOutcomeSemantics: false })
+    : null;
   return {
     ...summary,
     ...(!recordedScientificOutcome && {
@@ -298,7 +301,7 @@ function addPreV2OutcomeContext(rec, summary) {
     }),
     recordedScientificOutcome,
     recordedOutcomeStatus: recordedScientificOutcome ? "recorded" : "unknown",
-    recordedOutcomeMatchesReplay: recordedScientificOutcome
+    recordedOutcomeMatchesReplay: recordedScientificOutcome && hasVerifiedCheckpoints
       ? isDeepStrictEqual(
         stripGeneratedAt(recordedScientificOutcome),
         stripGeneratedAt(summary.scientificOutcome),
