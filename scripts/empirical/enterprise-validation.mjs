@@ -11,40 +11,100 @@ import { compareEffects } from "./interventions.mjs";
 
 export const digest = data => createHash("sha256").update(canonical(data)).digest("hex");
 export const partitionId = log => digest(log.events ? log.events.map(digest).sort() : log.fingerprint);
+export const EVENT_IDENTITY_PROTOCOL = "source-event-id-v1";
+const isFingerprint = value => typeof value === "string" && /^[a-f\d]{64}$/.test(value);
 const record = (keys, f) => Object.fromEntries(keys.map(k => [k, f(k)]));
 const splitFields = { team: "team", repository: "repo", enterprise: "enterprise", regime: "regime" };
 const count = (log, from, to, type = "complete") => log.events.filter(e => e.type === type && e.at >= from && e.at < to).length;
 
-export function partitions(data, used = []) {
+function provenanceIds(source, rows) {
+  if (typeof source?.provenanceNamespace !== "string" || !source.provenanceNamespace.trim() ||
+      source.provenanceNamespace !== source.provenanceNamespace.trim())
+    throw new Error("Event identity requires a nonempty, trimmed provenanceNamespace on every partition");
+  if (!Array.isArray(rows) || !rows.length || rows.some(row =>
+    typeof row?.id !== "string" || !row.id || row.id !== row.id.trim()))
+    throw new Error("Event identity requires nonempty rows with stable record IDs");
+  const ids = rows.map(row => row.id);
+  if (new Set(ids).size !== ids.length) throw new Error("Event identity requires unique record IDs per partition");
+  return new Set(ids.map(id => digest([source.provenanceNamespace, id])));
+}
+
+function partitionKey(source, rows, log, identity) {
+  return identity ? digest([...provenanceIds(source, rows)].sort()) : partitionId(log);
+}
+
+const overlap = (left, right) => [...left].filter(id => right.has(id));
+
+export function partitions(data, used = [], usedProvenance = null) {
   const { calibration, holdouts = [], intervention } = data;
   if (data.version !== 1 || !calibration.length) throw new Error("Missing calibration observations");
   const { start, end } = calibration[0];
   const ids = new Set(used);
+  const identity = data.design?.eventIdentity ?? null;
+  if (identity !== null && identity !== EVENT_IDENTITY_PROTOCOL) throw new Error("Unsupported event identity protocol");
+  if (identity && used.length && (usedProvenance?.identity !== identity ||
+      !Array.isArray(usedProvenance.fingerprints) || usedProvenance.fingerprints.some(value => !isFingerprint(value))))
+    throw new Error("Event identity requires a compatible --used artifact with provenance");
+  const previousProvenance = new Set(usedProvenance?.fingerprints ?? []);
+  const calibrationProvenance = new Set();
+  const allProvenance = new Set(previousProvenance);
+  const allPartitionFingerprints = new Set(usedProvenance?.partitionFingerprints ?? []);
   const contamination = [];
   function register(log) {
-    const id = partitionId(log);
+    const id = partitionKey(log, log.events, log, identity);
     if (ids.has(id)) throw new Error("Repeated calibration or confirmation data");
     ids.add(id);
     return id;
   }
   const training = calibration.map(log => {
     if (log.start !== start || log.end !== end) throw new Error("Unmatched training windows");
+    if (identity && !Array.isArray(log.events)) throw new Error("Event identity requires raw event logs");
     if (log.events?.some(e => e.at < start || e.at >= end || data.design?.excludeTeam &&
         (!e.team || e.team === data.design.excludeTeam)))
       throw new Error("Training contains protected rows");
-    return register(log);
+    const id = register(log);
+    if (identity) {
+      const current = provenanceIds(log, log.events);
+      if (overlap(current, allProvenance).length)
+        throw new Error("Overlapping calibration or previously registered provenance IDs");
+      for (const fingerprint of current) {
+        allProvenance.add(fingerprint);
+        calibrationProvenance.add(fingerprint);
+      }
+    }
+    return id;
   });
-  const candidates = holdouts.map(row => ({ ...row, id: partitionId(row.log) }));
+  const candidates = holdouts.map(row => ({ ...row, id: partitionKey(row.log, row.log.events, row.log, identity),
+    provenance: identity ? provenanceIds(row.log, row.log.events) : new Set() }));
   const counts = group(candidates, row => row.id, rows => rows.length);
-  const interventionId = intervention ? partitionId({ events: intervention.units }) : null;
+  const interventionId = intervention ? partitionKey(intervention, intervention.units,
+    { events: intervention.units }, identity) : null;
+  const interventionProvenance = identity && intervention ? provenanceIds(intervention, intervention.units) : new Set();
+  const sharedHoldoutProvenance = candidates.map(() => new Set());
+  const holdoutOwners = new Map();
+  for (const [index, candidate] of candidates.entries()) for (const fingerprint of candidate.provenance) {
+    const owners = holdoutOwners.get(fingerprint) ?? [];
+    owners.push(index);
+    holdoutOwners.set(fingerprint, owners);
+  }
+  for (const [fingerprint, owners] of holdoutOwners)
+    if (owners.length > 1) for (const index of owners) sharedHoldoutProvenance[index].add(fingerprint);
   const validation = [];
-  for (const { role, log, population, id } of candidates) {
+  const validHoldoutProvenance = new Set();
+  for (const [index, { role, log, population, id, provenance }] of candidates.entries()) {
     if (role !== "future" && !Object.hasOwn(splitFields, role)) throw new Error("Unknown holdout role");
     const copies = counts[id];
-    if (ids.has(id) || copies > 1 || id === interventionId) {
-      contamination.push({ role, id, reason: ids.has(id) ? "Previously registered calibration or confirmation data" :
-        copies > 1 ? "Duplicate holdout fingerprints" : "Fingerprint also assigned to the intervention",
-      copies });
+    const shared = new Set([...overlap(provenance, previousProvenance), ...overlap(provenance, calibrationProvenance),
+      ...overlap(provenance, interventionProvenance), ...sharedHoldoutProvenance[index]]);
+    if (ids.has(id) || copies > 1 || id === interventionId || shared.size) {
+      const reason = ids.has(id) ? "Previously registered calibration or confirmation data" :
+        copies > 1 ? "Duplicate holdout fingerprints" : id === interventionId ?
+          "Fingerprint also assigned to the intervention" :
+          overlap(provenance, previousProvenance).length ? "Shared provenance IDs with previously registered data" :
+            overlap(provenance, calibrationProvenance).length ? "Shared provenance IDs with calibration data" :
+              sharedHoldoutProvenance[index].size ? "Shared provenance IDs with another holdout" :
+                "Shared provenance IDs with the intervention";
+      contamination.push({ role, id, reason, copies, ...(shared.size ? { sharedRecords: shared.size } : {}) });
       continue;
     }
     if (log.events?.some(e => e.at < log.start || e.at >= log.end)) throw new Error("Unbounded holdout");
@@ -64,31 +124,68 @@ export function partitions(data, used = []) {
     }
     ids.add(id);
     validation.push({ role, id, start: log.start, end: log.end, population: population ?? null });
+    for (const fingerprint of provenance) validHoldoutProvenance.add(fingerprint);
   }
   if (intervention && intervention.units.some(u => u.exposure !== null &&
       intervention.origin + intervention.period * u.exposure < end)) throw new Error("Post-treatment calibration");
   let retainedIntervention = null;
   if (intervention) {
-    if (ids.has(interventionId)) contamination.push({ role: "intervention", id: interventionId,
-      reason: "Previously registered calibration or confirmation data", copies: 1 });
+    const shared = new Set([...overlap(interventionProvenance, previousProvenance),
+      ...overlap(interventionProvenance, calibrationProvenance), ...overlap(interventionProvenance, validHoldoutProvenance)]);
+    if (ids.has(interventionId) || shared.size) {
+      const reason = ids.has(interventionId) ? "Previously registered calibration or confirmation data" :
+        overlap(interventionProvenance, previousProvenance).length ? "Shared provenance IDs with previously registered data" :
+          overlap(interventionProvenance, calibrationProvenance).length ? "Shared provenance IDs with calibration data" :
+            "Shared provenance IDs with a holdout";
+      contamination.push({ role: "intervention", id: interventionId, reason, copies: 1,
+        ...(shared.size ? { sharedRecords: shared.size } : {}) });
+    }
     else {
       ids.add(interventionId);
       retainedIntervention = interventionId;
     }
   }
+  for (const candidate of candidates) for (const fingerprint of candidate.provenance) allProvenance.add(fingerprint);
+  for (const fingerprint of interventionProvenance) allProvenance.add(fingerprint);
+  if (identity) {
+    for (const log of calibration) allPartitionFingerprints.add(partitionId(log));
+    for (const row of holdouts) allPartitionFingerprints.add(partitionId(row.log));
+    if (intervention) allPartitionFingerprints.add(partitionId({ events: intervention.units }));
+  }
   return freeze({ start, end, training, validation, intervention: retainedIntervention,
+    ...(identity && { eventIdentity: identity, provenanceFingerprints: [...allProvenance].sort(),
+      partitionFingerprints: [...allPartitionFingerprints].sort() }),
     ...(contamination.length ? { contamination } : {}),
     protectedPatterns: Object.keys(patterns).filter(k => patterns[k].role === "validation") });
 }
 
 export function holdoutsForPlan(data, plan) {
   const allowed = new Set(plan.validation.map(row => row.id));
-  return (data.holdouts ?? []).filter(row => allowed.has(partitionId(row.log)));
+  return (data.holdouts ?? []).filter(row => allowed.has(partitionKey(row.log, row.log.events, row.log, plan.eventIdentity)));
 }
 
-export function usedPartitionIds(plan) {
+export function usedPartitionIds(plan, identity = null) {
+  if (plan.eventIdentity && identity === null) return usedWholePartitionFingerprints(plan);
+  if (identity && plan.eventIdentity !== identity)
+    throw new Error("The --used artifact lacks compatible event identity provenance");
   return [...new Set([...plan.training, ...plan.validation.map(row => row.id), plan.intervention,
     ...(plan.contamination ?? []).map(row => row.id)].filter(Boolean))];
+}
+
+export function usedWholePartitionFingerprints(plan) {
+  if (plan.eventIdentity) {
+    if (!Array.isArray(plan.partitionFingerprints) || plan.partitionFingerprints.some(value => !isFingerprint(value)))
+      throw new Error("The --used artifact lacks whole-partition fingerprints");
+    return [...new Set(plan.partitionFingerprints)];
+  }
+  return usedPartitionIds(plan);
+}
+
+export function usedProvenanceFingerprints(plan, identity) {
+  if (plan.eventIdentity !== identity || !Array.isArray(plan.provenanceFingerprints) ||
+      plan.provenanceFingerprints.some(value => !isFingerprint(value)))
+    throw new Error("The --used artifact lacks compatible event identity provenance");
+  return [...new Set(plan.provenanceFingerprints)];
 }
 
 export function draws(mixture, n, seed) {
