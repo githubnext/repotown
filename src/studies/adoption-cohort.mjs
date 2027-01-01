@@ -8,10 +8,12 @@ const provenanceKeys = ["gitCommit", "workerSha256", "recipeSha256", "oddSha256"
 
 /** Describe whether the specialized family result meets the current dependency-graph gate. */
 export function phase2gOutcomeQualification(metadata = {}) {
-  const metrics = metadata.metricsMeta ?? [];
+  const metrics = Array.isArray(metadata.metricsMeta) ? metadata.metricsMeta : [];
+  const limitationDeclarationsPresent = Array.isArray(metadata.limitations);
   const scopedLimitations = metrics.some(metric =>
     metric.limitations?.some(limitation => Array.isArray(limitation.measurements))) ||
-    metadata.limitations?.some(limitation => Array.isArray(limitation.measurements));
+    (limitationDeclarationsPresent &&
+      metadata.limitations.some(limitation => Array.isArray(limitation.measurements)));
   const graphComplete = metadata.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
     metrics.length > 0 && metrics.every(metric =>
       metric.dependencyGraphStatus === "complete" && Array.isArray(metric.dependsOn));
@@ -19,14 +21,19 @@ export function phase2gOutcomeQualification(metadata = {}) {
     metric.dependencyGraphStatus === "incomplete" ||
     (metric.dependencyGraphStatus === "complete" && !Array.isArray(metric.dependsOn)));
   const graphStatus = graphComplete ? "complete" : graphIncomplete ? "incomplete" : "unknown";
-  const status = scopedLimitations && !graphComplete ? "not-qualified" : "eligible";
+  const status = !limitationDeclarationsPresent || (scopedLimitations && !graphComplete)
+    ? "not-qualified"
+    : "eligible";
   return {
     status,
     graphStatus,
     graphVersion: metadata.metricDependencyGraphVersion ?? null,
-    scopedLimitationsPresent: scopedLimitations,
-    message: status === "not-qualified"
-      ? `The Phase 2G family scorecard is preserved as computed, but its decision labels are not graph-completeness-qualified: measurement-scoped limitations are present and the dependency graph is ${graphStatus}. Treat family decisions as descriptive; downstream affected metrics cannot be ruled out.`
+    limitationDeclarationsPresent,
+    scopedLimitationsPresent: limitationDeclarationsPresent ? scopedLimitations : null,
+    message: !limitationDeclarationsPresent
+      ? "The Phase 2G family scorecard is preserved as computed, but limitation declarations are missing; their absence cannot be inferred. Treat family decisions as descriptive and not qualified."
+      : status === "not-qualified"
+        ? `The Phase 2G family scorecard is preserved as computed, but its decision labels are not graph-completeness-qualified: measurement-scoped limitations are present and the dependency graph is ${graphStatus}. Treat family decisions as descriptive; downstream affected metrics cannot be ruled out.`
       : "The Phase 2G family scorecard is preserved as computed; the dependency-graph gate does not block its interpretation.",
   };
 }
