@@ -96,16 +96,16 @@ function pawn({ nx, ny, heights, colors }, avatar, T) {
   const dome = (x, y, rx, ry, height) => height * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - (y / ry) ** 2));
   for (let y = 1; y < ny; y++) for (let x = 1; x < nx; x++) {
     const u = 2 * x / nx - 1, v = 2 * y / ny - 1;
-    let h = duck ? dome(u, v + 0.06, 0.69, 0.83, 5.8) : dome(u, v, 0.82, 0.73, 6.8);
+    let h = duck ? dome(u, v - 0.06, 0.69, 0.83, 5.8) : dome(u, v, 0.82, 0.73, 6.8);
     let color = body;
-    const head = duck ? dome(u, v - 0.26, 0.48, 0.46, 10.1) : dome(u, v, 0.58, 0.55, 11.2);
+    const head = duck ? dome(u, v + 0.26, 0.48, 0.46, 9.2) : dome(u, v, 0.58, 0.55, 11.2);
     if (head > h) h = head;
     if (cat) {
       const ears = dome(Math.abs(u) - 0.47, v + 0.15, 0.24, 0.31, 11.2);
       if (ears > h) h = ears;
     }
     if (duck) {
-      const bill = dome(u, v - 0.68, 0.34, 0.24, 5.6);
+      const bill = dome(u, v + 0.68, 0.34, 0.24, 5.6);
       if (bill > h) { h = bill; color = T.warn; }
     }
     const k = y * (nx + 1) + x;
