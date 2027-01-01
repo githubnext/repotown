@@ -2675,14 +2675,15 @@ export function createStudiesService(config = {}) {
     retry,
     results,
     adoptionCohort,
-    async adoptionPanels(runIds, point) {
+    async adoptionPanels(runIds, point, calibration = false) {
       const { adoptionPanels } = await import("./adoption-panels.mjs");
-      const design = adoptionPanels(repoRoot);
+      const design = calibration ? (await import("./adoption-calibration.mjs")).calibrationPanels() : adoptionPanels(repoRoot);
       if (point !== undefined) {
         if (!Object.hasOwn(design.specs, point)) throw validationStudyError("Unknown adoption panel point.");
         return design.specs[point];
       }
       if (!runIds) return design;
+      if (calibration) throw validationStudyError("Calibration reduction is not yet available.");
       const { analyzeMechanisms } = await import("./adoption-mechanisms.mjs");
       return analyzeMechanisms(design, runIds, store.loadRunRecord);
     },

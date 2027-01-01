@@ -932,9 +932,10 @@ export const studiesCommand = {
     {
       name: "adoption-panels",
       category: "Analysis",
-      summary: "Inspect Phase 2G.2, emit a variant for studies run, or reduce completed runs",
+      summary: "Inspect adoption panels, emit a variant for studies run, or reduce completed runs",
       positionals: [],
       options: {
+        calibration: { type: "boolean", description: "Use Phase 2G.3 calibration instead of the historical mechanism panels" },
         point: { type: "string", valueName: "NAME", description: "Emit one declared Studies variant" },
         runs: { type: "string", valueName: "IDS", description: "Comma-separated completed run IDs" },
       },
@@ -943,7 +944,7 @@ export const studiesCommand = {
         if (values.point !== undefined && values.runs !== undefined) throw usageError("Use either --point or --runs.");
         const service = createStudiesService({ cwd, repoRoot });
         const report = await withCliErrors(() => service.adoptionPanels(
-          values.runs === undefined ? undefined : parseCsvList(values.runs), values.point));
+          values.runs === undefined ? undefined : parseCsvList(values.runs), values.point, values.calibration));
         await emitOutput(report, { values, stdout, formatText: r => JSON.stringify(r, null, 2) });
       },
     },

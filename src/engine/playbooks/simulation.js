@@ -226,12 +226,13 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     // A configured test runs against the patch even without a review playbook.
     const assess = managed || !!p.architecture;
     const initial = assess && p.quality == null;
-    if (initial) produce(ctx, p, e);
+    const initialHazard = initial && produce(ctx, p, e);
     if (ctx.testing && !preview && p.quality != null) produceTestingDefects(ctx, p);
     if (initial && !preview && ctx.implementationStudy) {
       const traits = ctx.testing?.defects.get(p.key);
       ctx.implementationStudy.assessed({
         target: e.closes, pull: id, quality: p.quality, matched: ctx.implementationStudy.matchDefects,
+        ...(initialHazard && { initialHazard }),
         defects: p.bugs.map(({ type, kind, severity, blocking, initialMinutes }, index) => ({
           type, kind, severity, blocking, initialMinutes,
           discoverability: structuredClone(traits?.[index]?.discoverability),
@@ -2360,6 +2361,9 @@ export function createPlaybooks(host, saved) {
       if (typeof options?.matchImplementation !== "boolean" || typeof options.matchDefects !== "boolean" ||
           typeof options.claimed !== "function" || typeof options.assessed !== "function")
         fail("Invalid implementation study options");
+      const { agentHazard } = options;
+      if (agentHazard !== undefined && (options.matchDefects || !Number.isFinite(agentHazard) || agentHazard < .5 || agentHazard > 2.5))
+        fail("Invalid native agentHazard");
       ctx.implementationStudy = { ...options };
     },
     observeTestingStudy(options) {

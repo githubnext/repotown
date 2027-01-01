@@ -69,6 +69,13 @@ function audit({ arm, seed, config, state }) {
       new Set(funnel.opportunities).size !== funnel.generated))
     throw new Error(`Unmatched adoption testing exposure: ${arm}/${seed}`);
   const authors = ["ada", "bea", "cam", "dev"];
+  const hazards = tasks.assessments.flatMap(a => a.initialHazard ? [a.initialHazard] : []);
+  if (hazards.length !== (t.agentHazard === undefined ? 0 : v.agentSubmissions) ||
+      hazards.some(h => h.ratio !== t.agentHazard || !(h.humanIntensity >= 0) ||
+        h.intensity !== h.humanIntensity * h.ratio) ||
+      t.extraSession && authors.some(id => row.population[id].sessionLimit !== 2) ||
+      t.specialist && !same(e.reviewerDomains.eli, ["api"]))
+    throw new Error(`Unmatched calibration exposure: ${arm}/${seed}`);
   const reviewers = ["eli", "fay", "gus", "hal"].slice(0, t.reviewers);
   const reviewOnly = ["review-only", "reallocation"].includes(t.staffing) ? reviewers.slice(2) : [];
   const roster = t.staffing === "cross-trained" ? authors.concat(reviewers) : reviewers;
@@ -216,7 +223,7 @@ export function adoptionReport(trials, seeds, armNames, selected = null, options
     headline: "Single cell or inactive treatment. Inspect exposure; no factorial claim." };
   if (options.analysis === "phase-2g" && (
     [...armNames].sort().join("") !== "ABCDEFGH" ||
-    rows.some(({ resolved: t }) => t.panel !== "matched" || t.horizonDays !== 4 || t.testingMode || t.policy !== "guarded" ||
+    rows.some(({ resolved: t }) => t.panel !== "matched" || t.horizonDays !== 4 || t.testingMode || t.agentHazard !== undefined || t.policy !== "guarded" ||
       t.implementation !== "native" || t.defects !== "native" || t.staffing !== "review-only" ||
       t.strategy !== "traditional-ci" || t.minutes !== 15 || t.workTransition.mode !== "remote" ||
       t.reviewEffort !== ("CDGH".includes(t.arm) ? "fixed" : "baseline"))

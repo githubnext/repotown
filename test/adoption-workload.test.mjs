@@ -3,6 +3,9 @@ import test from "node:test";
 import town from "../public/engine/modules/index.js";
 import { aiTrustTown, arrivals } from "../public/cracktro/studies/ai-trust-town.js";
 import { prepareWorkload } from "../public/cracktro/studies/adoption-workload.js";
+import { defineQuality } from "../src/engine/quality.js";
+import { defectLedger, produce, revise } from "../src/engine/playbooks/quality.js";
+import { settings } from "../src/engine/playbooks/settings.js";
 
 function run(adopters, changes = {}, rewrite = false) {
   const seed = 223;
@@ -62,6 +65,46 @@ test("matched task quotes and initial defect traits survive different producers 
     assert.ok(reordered);
   }
   assert.notEqual(nativeDefects.values.initialDefects, access.values.initialDefects);
+});
+
+test("native agent hazard scales the same human count stream, not producer quality or regressions", () => {
+  function assess(agent, agentHazard, defectDensity = 4) {
+    const config = settings({ developers: { ada: { skills: { api: 75 } } }, repair: { defectDensity } });
+    const pull = { size: 200, author: agent ? "copilot" : "mona" };
+    const p = { key: "p", id: "p", episode: 1, domain: "api", regions: ["a"], revision: 0, history: [], bugs: [],
+      ...(agent ? { sponsor: "ada" } : { author: "ada" }) };
+    const ctx = { config, ledger: defectLedger(), now: 0, seed: 4, model: { byId: new Map([[p.id, pull]]) },
+      quality: defineQuality({ copilot: { mean: 40, spread: 0 } }), implementationStudy: { agentHazard } };
+    produce(ctx, p, pull);
+    const { quality, bugs } = p;
+    revise(ctx, p, { id: "ada", skills: { api: 75 } }, { changedLines: 200, findings: [] });
+    return { quality, bugs, regressions: p.bugs.slice(bugs.length) };
+  }
+  const historical = assess(true), human = assess(false);
+  assert.notEqual(historical.quality, human.quality);
+  assert.ok(historical.regressions.length);
+  const counts = [];
+  for (const ratio of [.5, 1, 2.5]) {
+    const delegated = assess(true, ratio);
+    assert.equal(delegated.quality, historical.quality);
+    assert.deepEqual(delegated.bugs, assess(false, undefined, 4 * ratio).bugs);
+    assert.deepEqual(delegated.regressions, historical.regressions);
+    counts.push(delegated.bugs.length);
+  }
+  assert.ok(counts[0] < counts[1] && counts[1] < counts[2]);
+});
+
+test("native hazard receipts cover only delegated initial assessments", () => {
+  const native = { defects: "native", agentHazard: 1 };
+  const { claims, assessments } = run(4, native).receipts;
+  assert.ok(assessments.some(a => a.initialHazard?.humanIntensity > 0));
+  for (const { target, initialHazard } of assessments) {
+    assert.equal(Boolean(initialHazard), claims.find(c => c.target === target).action === "delegate");
+    if (initialHazard) assert.equal(initialHazard.intensity, initialHazard.humanIntensity);
+  }
+  assert.deepEqual(run(0, native).receipts, run(0, { defects: "native" }).receipts);
+  assert.throws(() => run(4, { agentHazard: 1 }), /agentHazard/);
+  assert.throws(() => run(4, { ...native, agentHazard: NaN }), /agentHazard/);
 });
 
 test("endogenous releases retain the common tape and add one opportunity per previous-day submitter", () => {

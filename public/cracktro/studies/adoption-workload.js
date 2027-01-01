@@ -17,6 +17,8 @@ export function prepareWorkload(seed, scenario, treatment) {
   if (canonical(scenario.data.issues.map(tuple)) !== canonical(demand[0]))
     throw new Error("Unmatched initial adoption tasks");
   const receipts = { claims: [], assessments: [] };
+  const delegates = new Map();
+  if (treatment.extraSession) receipts.peakDelegatedSessions = 0;
   const active = new Map(), submitted = new Set(), started = new Set();
   let nextDay = 0, extraTasks = 0, cancelledImplementations = 0, abandoned = 0;
   let concurrentImplementations = 0, concurrentAuthorTasks = 0;
@@ -26,6 +28,7 @@ export function prepareWorkload(seed, scenario, treatment) {
     world.playbooks.observeImplementationStudy({
       matchImplementation: treatment.implementation === "matched",
       matchDefects: treatment.defects === "matched",
+      agentHazard: treatment.agentHazard,
       claimed(row) { receipts.claims.push(row); },
       assessed(row) { receipts.assessments.push(row); },
     });
@@ -35,6 +38,10 @@ export function prepareWorkload(seed, scenario, treatment) {
       if (active.has(target)) throw new Error("Duplicate active implementation");
       started.add(target);
       active.set(target, owner);
+      if (treatment.extraSession && action === "delegate") {
+        delegates.set(owner, (delegates.get(owner) ?? 0) + 1);
+        receipts.peakDelegatedSessions = Math.max(receipts.peakDelegatedSessions, delegates.get(owner));
+      }
       concurrentImplementations = Math.max(concurrentImplementations, active.size);
       concurrentAuthorTasks = Math.max(concurrentAuthorTasks, [...active.values()].filter(id => id === owner).length);
     });
@@ -42,6 +49,7 @@ export function prepareWorkload(seed, scenario, treatment) {
       if (!implementation(action)) return;
       if (active.get(target) !== owner) throw new Error("Unmatched implementation release");
       active.delete(target);
+      if (treatment.extraSession && action === "delegate") delegates.set(owner, delegates.get(owner) - 1);
       if (completed) submitted.add(owner);
       else cancelledImplementations++;
     }
