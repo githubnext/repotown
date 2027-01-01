@@ -67,18 +67,17 @@ node scripts/study.mjs pilot lab private/frozen.json --out private/laboratory.js
 node --test test/empirical-pilot.test.mjs
 ```
 
-The optional `pilot evidence` view reads the sealed registration without
-changing it or rerunning the forecast. Each outcome retains its exact
-per-stratum Phase 4 forecast assessments and the source's general limitations;
-the latter are provenance, not inferred metric-specific causal dependencies.
-Missing assessments, an unavailable matching calibration, native scenarios,
-and disagreements cannot become supported. Even matching supported forecast
-cells are only conditionally supported here: they do not validate an
-intervention. Secondary outcomes without sealed assessments remain
-inconclusive; `rankingInputs` identifies the primary and safety outcomes
-without changing the original ranking. The view reports synthetic scope only
-for simulated pilots and makes no stronger scope claim for other pilots.
-It does not replace the original sealed forecast or its decision gates.
+The optional `pilot evidence` view reads the registration without changing it
+or rerunning the forecast. It retains the archive's per-stratum assessments
+and, when the claimed calibration fingerprint matches, shows the current
+Phase 4 source's general limitations. That match and the self-reported digest
+do not authenticate the archive or establish its calibration linkage. The
+assessments and declared evidence are unverified, the claim scope is
+unestablished, and every outcome remains inconclusive, even if an archive
+claims support. Source limitations are not inferred metric-specific causal
+dependencies. `rankingInputs` identifies primary and safety outcomes without
+changing the original ranking. The view does not replace the original
+forecast or its decision gates.
 
 Open **Studies → The Policy Laboratory** or import `report.json` into the
 calibration dashboard. Diagnose the constraint, choose routing and a forecast,
