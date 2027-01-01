@@ -94,6 +94,7 @@ export function qualifyExposure(intervention, estimand, reference = null) {
   const matched = mode === "matched" && reference?.mode === "matched" && intervention.executionMetric === reference.executionMetric &&
     Number.isInteger(intervention.seed) && intervention.seed === reference.seed &&
     Array.isArray(opportunities) && opportunities.length > 0 && Array.isArray(reference.opportunities) &&
+    new Set(opportunities).size === opportunities.length &&
     opportunities.length === execution && execution === reference.execution && execution === reference.opportunities.length &&
     opportunities.every((id, i) => typeof id === "string" && id && id === reference.opportunities[i]);
   return matched ? { status: "eligible", reason: "matched-opportunities" }

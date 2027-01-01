@@ -65,6 +65,10 @@ intervals. Mean ranks include exact ties. Of the six pairwise arm choices,
 an agreement or reversal needs a preference beyond the margin in **both**
 models with interval support. An interaction is not a seventh choice.
 This is a small exploratory screen, not multiplicity-controlled inference.
+Native completions were **constant within every arm** across the four
+seeds in both panels (`constantArms`). Their point intervals are degenerate:
+agreement on that endpoint describes this design and calendar, not
+independent sampling support. Changing travel changes that ceiling.
 
 | Panel / endpoint | Native means A, B, C, D | Aggregate means A, B, C, D | Agreements / 6 |
 | --- | --- | --- | ---: |

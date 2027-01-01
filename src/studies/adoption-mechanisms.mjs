@@ -41,7 +41,8 @@ function auditRun({ manifest: m, state, trials, checkpoints, results }, spec) {
   });
   return { runId: m.runId, revision: m.fingerprints.gitCommit, implementation: m.fingerprints.implementationDigest,
     node: m.environment.nodeVersion, definitionSha256, seedManifestSha256, trialDigest: sha256Hex(hashes),
-    cells: total, elapsedMs: state.elapsedMs };
+    cells: total, elapsedMs: state.elapsedMs,
+    ...(results.adoption && { historicalGateInactive: results.adoption.inactive }) };
 }
 
 export function testingSummary(rows) {
@@ -65,11 +66,11 @@ export function testingSummary(rows) {
       f.detecting <= f.detections && f.detections <= f.observations, "invalid testing funnel");
   }
   const totals = byKey(keys, k => sum(counts.map(f => f[k])));
+  const qualifications = rows.map(r => qualifyExposure(interventionExposure(r).strategy, "realized"));
   return { cells: rows.length, firstAutomated: group(counts, f => f.firstAutomated, xs => xs.length),
     exits: group(counts, exclusion, xs => xs.length), totals,
-    realized: { qualification: qualifyExposure(interventionExposure(rows[0]).strategy, "realized"),
-      groups: group(rows, r => r.testingFunnel.generated ? "generation" : "noGeneration",
-        xs => ({ cells: xs.length, cleanMerges: completeMean(xs.map(r => r.values.cleanMerges)) })) } };
+    realized: { qualification: qualifications.find(q => q.status === "unsupported") ?? qualifications[0],
+      groups: group(rows, r => r.testingFunnel.generated ? "generation" : "noGeneration", xs => xs.length) } };
 }
 
 export function exposureDiagnosis(trials) {
@@ -113,26 +114,51 @@ function summarize(series) {
   });
 }
 
-// Missingness disqualifies a switch, not every comparison on the same background.
-export function rankSwitches(edges, points, metric, contrast) {
-  const transitions = edges.map(([factor, from, to]) => {
+// Keep the declared policy ranking separate from the post-hoc exposure audit.
+// Counts describe opportunities on the affected arms, never a subset of outcome pairs.
+function switchSupport([factor, from, to], points, contrast) {
+  const block = contrast === "balanced" ? arms : arms.filter(a => contrast.includes(a));
+  const probe = {
+    implementation: "matchedImplementationClaims", defects: "matchedDefectExposures",
+    specifications: "executed", regions: "executed", preparation: "preparationBypasses",
+    interruption: "interruptionBypasses", staffing: "extraPeerInspectionHours",
+    minutes: "inspectedOverrides", testing: "generated", schedule: "policyAttempts", failure: "policyAttempts",
+    arrivals: "arrivals", horizon: "arrivals",
+  }[factor];
+  const rows = block.filter(a => factor === "staffing" ? "EFGH".includes(a) :
+    factor !== "minutes" || "CDGH".includes(a));
+  const values = rows.flatMap(a => points[to][probe][a]);
+  const exposed = values.filter(v => v > 0).length;
+  const noOverlap = factor === "specifications" && rows.every(a =>
+    points[from].targetedRegions[a].every(count => count === 0) && points[to].targetedRegions[a].every(count => count === 0));
+  const status = factor === "horizon" ? "different-window" : !rows.length ? "inapplicable" :
+    values.some(v => !Number.isFinite(v)) ? "unknown" : !exposed || noOverlap ? "dormant" : "measured";
+  return { status, probe, cells: values.length, exposed, ...(noOverlap && { reason: "no-component-overlap" }) };
+}
+
+export function rankSwitches(edges, points, metric, contrast, support = null) {
+  const transitions = edges.map(([factor, from, to], i) => {
     const a = points[from][metric][contrast], b = points[to][metric][contrast];
     const pairs = b.map((v, i) => v === null || a[i] === null ? null : v - a[i]);
-    return { factor, from, to, pairs, change: completeMean(pairs) };
+    return { factor, from, to, pairs, change: completeMean(pairs), status: support?.[i].status ?? "measured" };
   });
-  function ranks(omit) {
-    const scores = group(transitions, t => t.factor, rows => mean(rows.filter(t => t.change !== null)
+  function ranks(omit, all) {
+    const scores = group(transitions, t => t.factor, rows => mean(rows.filter(t => t.change !== null && (all || t.status === "measured"))
       .map(t => Math.abs(mean(t.pairs.filter((_, i) => i !== omit))))));
     return byKey(Object.keys(scores), k => ({ magnitude: scores[k], rank: scores[k] === null ? null :
       1 + Object.values(scores).filter(x => x !== null && x > scores[k]).length }));
   }
-  const full = ranks(-1);
-  const omitted = seeds.map((_, i) => ranks(i));
+  function statistics(all) {
+    const full = ranks(-1, all);
+    const omitted = seeds.map((_, i) => ranks(i, all));
+    return byKey(Object.keys(full), k => ({ ...full[k], leaveOneOutRanks: omitted.map(r => r[k].rank) }));
+  }
   return {
     supported: transitions.filter(t => t.change !== null).length,
-    transitions: transitions.map(({ factor, from, to, pairs, change }) =>
-      ({ factor, from, to, change, missingSeeds: seeds.filter((_, i) => pairs[i] === null) })),
-    statistics: byKey(Object.keys(full), k => ({ ...full[k], leaveOneOutRanks: omitted.map(r => r[k].rank) })),
+    measured: transitions.filter(t => t.change !== null && t.status === "measured").length,
+    transitions: transitions.map(({ factor, from, to, pairs, change, status }) =>
+      ({ factor, from, to, change, status, missingSeeds: seeds.filter((_, i) => pairs[i] === null) })),
+    statistics: statistics(false), ...(support?.some(s => s.status !== "measured") && { allAssigned: statistics(true) }),
   };
 }
 
@@ -161,7 +187,15 @@ function availability(policy) {
 function diagnosticRows(rows) {
   return rows.map(r => ({ arm: r.arm, seed: r.seed, values: {
     ...byKey(outcomes, k => r.values[k]), ...productionMetrics(r), ...queueMetrics(r),
-    ...byKey(["generated", "accepted", "executed", "detections"], k => r.testingFunnel[k]),
+    extraPeerInspectionHours: r.values.extraPeerInspectionHours,
+    inspectedOverrides: interventionExposure(r).verificationMinutes.execution,
+    preparationBypasses: r.resolved.noPreparation ? r.reviewBypasses.noPreparation ?? 0 : null,
+    interruptionBypasses: r.resolved.noInterruption ? r.reviewBypasses.noInterruption ?? 0 : null,
+    // The v1 organizational pipeline defaults to core-1. This is potential
+    // overlap with intake, not a count of live defect/asset encounters.
+    targetedRegions: r.demand.flat().filter(task =>
+      task.slice(4).some(id => (r.testingFunnel.componentIds ?? ["core-1"]).includes(id))).length,
+    ...byKey(["generated", "accepted", "executed", "detections", "policyAttempts"], k => r.testingFunnel[k]),
   } }));
 }
 
@@ -192,11 +226,16 @@ function anchor(rows) {
   const samples = ["A", "B"].map(arm => rows.filter(r => r.arm === arm).sort((a, b) => a.seed - b.seed));
   requireEvidence(samples.every(xs => xs.length === 80 && xs.every((r, i) => r.seed === 810001 + i)),
     "incomplete historical anchor");
-  return byKey(Object.keys(samples[0][0].values), key => {
+  const result = byKey(Object.keys(samples[0][0].values), key => {
     const [a, b] = samples.map(xs => xs.map(r => r.values[key]));
     const { nPairs, missing, delta, ci95 } = pairedDifference(b, a, 0, `anchor:${key}`);
     return { A: completeMean(a), B: completeMean(b), nPairs, missing, delta: missing ? null : delta, ci95 };
   });
+  // Residual means are published in the v1 ODD, not the family receipt.
+  requireEvidence(result.cleanMerges.delta === historical.cohort.phase2g.family["B-A"].delta &&
+    result.unfinishedDemand.A === 10.1 && result.unfinishedDemand.B === 9.625 &&
+    result.censoredDefects.A === 2.65 && result.censoredDefects.B === 6.625, "historical anchor drift");
+  return result;
 }
 
 export function mechanismScorecard(report) {
@@ -240,9 +279,11 @@ export function analyzeMechanisms({ specs, protocols, edges }, runIds, loadRun) 
     }
     const rows = record.trials.map(t => JSON.parse(t.state.evidence));
     for (const r of rows) {
-      const prefix = r.demand.slice(0, 4);
-      if (!intake.has(r.seed)) intake.set(r.seed, prefix);
-      requireEvidence(same(intake.get(r.seed), prefix) && Object.values(interventionExposure(r)).every(stage =>
+      const { verificationMinutes, demand, ...inputs } = r.inputs;
+      const baseline = { ...inputs, demand: demand.slice(0, 4) };
+      if (!intake.has(r.seed)) intake.set(r.seed, baseline);
+      requireEvidence(verificationMinutes === r.resolved.minutes && same(intake.get(r.seed), baseline) &&
+        Object.values(interventionExposure(r)).every(stage =>
         qualifyExposure(stage, "policy-availability").status === "eligible"), `unmatched inputs or assignment: ${id}`);
     }
     if (name.startsWith("anchor-")) {
@@ -274,9 +315,11 @@ export function analyzeMechanisms({ specs, protocols, edges }, runIds, loadRun) 
     const { nPairs, ci95, delta } = pairedDifference(x, seeds.map(() => 0), 0, `${key}:cleanMerges:${contrast}`);
     return { nPairs, delta, ci95 };
   }));
-  const sensitivity = byKey(Object.keys(edges), panel => byKey(contrasts, contrast =>
-    byKey([...outcomes, "occupiedHours", "offeredSeats", "detections"], metric =>
-      rankSwitches(edges[panel], points, metric, contrast))));
+  const sensitivity = byKey(Object.keys(edges), panel => byKey(contrasts, contrast => {
+    const support = edges[panel].map(edge => switchSupport(edge, points, contrast));
+    return { support, ...byKey([...outcomes, "occupiedHours", "offeredSeats", "detections"], metric =>
+      rankSwitches(edges[panel], points, metric, contrast, support)) };
+  }));
   const commonTasks = edges.controlled.filter(([key]) => ["implementation", "defects"].includes(key))
     .map(([key, from, to]) => commonOpportunities(tasks, from, to, key));
   return { schemaVersion: "repotown.adoption-mechanisms/v1", status: "exploratory", protocols, seeds, commonTasks,

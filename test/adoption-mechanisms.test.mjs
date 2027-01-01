@@ -31,6 +31,10 @@ test("switches retain zero effects and ties, omit incomplete pairs and recompute
   assert.equal(result.statistics.zero.rank, 3);
   assert.equal(result.statistics.y.rank, result.statistics.z.rank);
   assert.deepEqual(result.statistics.y.leaveOneOutRanks, [1, 1, 1, 2]);
+  const excluded = rankSwitches([["staffing", "x", "x"]], { x }, "cleanMerges", "balanced",
+    [{ status: "inapplicable" }]);
+  assert.equal(excluded.statistics.staffing.rank, null);
+  assert.equal(excluded.allAssigned.staffing.rank, 1);
 });
 
 test("observed zero generation stays in the policy funnel, not the realized subgroup", () => {
@@ -40,7 +44,8 @@ test("observed zero generation stays in the policy funnel, not the realized subg
   const summary = testingSummary([zero, generated]);
   assert.deepEqual(summary.exits, { noRequest: 1, generated: 1 });
   assert.equal(summary.realized.qualification.status, "descriptive");
-  assert.equal(summary.realized.groups.generation.cleanMerges, generated.values.cleanMerges);
+  assert.deepEqual(summary.realized.groups, { noGeneration: 1, generation: 1 });
+  assert.equal(testingSummary([zero, { ...generated, values: {} }]).realized.qualification.status, "unsupported");
   generated.testingFunnel.accepted++;
   assert.throws(() => testingSummary([generated]), /invalid testing funnel/);
 });

@@ -49,6 +49,7 @@ pair masks and seeds; retain zero-attempt cells for organizational comparisons.
 | `scheduled` | Add one generation request per organizational day after native decisions. | Schedule versus natural, including subsequent feedback. |
 | `failure` | Add one request at the next daily decision if any PR check failed since the previous decision. | Failure policy versus natural. Batch multiple failures; a stale rolling signal cannot retrigger. Includes flaky and infrastructure failures. |
 | `matched` | Replace native investment requests, retaining their decision counts, with one keyed request each day. | Compare independent specifications off/on at common generation attempts, **not** a natural adoption effect. |
+| `matched-regions` | Same requests, but cover all regions on the prespecified intake tape. | [Post hoc component-overlap control](adoption-mechanisms.md#supplemental-targeting-ablation-post-hoc), not natural targeting. |
 
 The added requests use the first participating resident, the ordinary
 strategy selector, agent pipeline, charges, compaction and CI execution.

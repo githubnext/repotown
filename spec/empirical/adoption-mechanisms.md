@@ -63,6 +63,70 @@ it is not a feasible targeting forecast. Keep the three additional edges
 separate from the originally declared rankings. Compare shared and independent
 specifications under broad targeting and each against its `core-1` control.
 
+### Interpretation changes after adversarial review
+
+The preregistered and amended #642 records are unchanged. For the new
+switch panels, `supported` counts complete paired outcomes. Preserve all
+declared comparisons, including actual zero changes. Also report a **post
+hoc** screen (`measured`, `statistics`) that excludes a different observation
+window, absent opportunities and dormant probes. `allAssigned` retains
+the original ranks wherever an exclusion applies. No arm or seed is
+removed from a contrast. `support` in edge order counts cells with positive
+probe activity among applicable arms, **not independent replicates**.
+These diagnostics do not identify a causal effect among users.
+
+* Reallocation cannot transfer hours without the additional reviewers.
+  Minute overrides apply to C/D/G/H in this panel. Minutes can also enter
+  perceived delegation cost, so absence of a quotation path is not proof of
+  absence of every behavioral path.
+* The generation switches measure investment or attempts; they do not
+  measure delivered protection. The shared/independent test contrast with
+  no component overlap is dormant for detection even if assets run.
+  Rejection, acceptance and cost differences are still observable.
+* Four versus seven days is follow-up sensitivity, not a same-window
+  change in productivity. Sustained versus stopped intake uses the same
+  cutoff. Variable support across contrasts can change ranks. Leave-one-out
+  ranks hold the full-sample exposure classification fixed.
+* Store realized group **counts**, not pooled outcome means by generation.
+  Post-treatment selection and changing mixtures of arms and points would
+  make those comparisons misleading. `runs[].historicalGateInactive` records
+  the original activity check, not an exclusion from policy estimates.
+
+## Generation, execution and protection
+
+Each row below is a separate A–H panel of 32 cells. Counts are totals,
+not per-cell means. A cell may produce several candidates. The four
+rejection columns are build / reliability / protection / assertion review.
+Execution is distinct assets; detections are events, not unique defects.
+
+| AI policy | Cells generating | Candidates | Rejections | Accepted | Executed | Detection events |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| Natural | 3 | 3 | 0 / 0 / 1 / 0 | 2 | 0 | 0 |
+| Scheduled + natural | 32 | 132 | 35 / 11 / 35 / 18 | 33 | 21 | 0 |
+| Failure + natural | 19 | 27 | 5 / 3 / 12 / 0 | 7 | 4 | 0 |
+| Matched, shared | 32 | 128 | 24 / 8 / 40 / 8 | 48 | 32 | 0 |
+| Matched, independent | 32 | 128 | 24 / 8 / 40 / 0 | 56 | 40 | 0 |
+| Broad, shared (post hoc) | 32 | 128 | 24 / 8 / 40 / 8 | 48 | 32 | 12 |
+| Broad, independent (post hoc) | 32 | 128 | 24 / 8 / 40 / 0 | 56 | 40 | 18 |
+
+The natural diagnostic recorded 768 decisions after 128 excluded actor-days:
+132 recent-failure decisions, 633 other non-investments, zero automation
+investments and three regression investments. Two accepted assets never
+ran before cutoff. The seeded suite ran 1,261 times and supplied 23
+detection events. The failure policy added 24 batched requests; scheduled
+added 128. Neither is an estimate of what residents would choose unaided.
+
+Matching addresses fixes **generation** opportunities. The independent
+specifications switch reduced modeled shared-assumption errors from 56
+to 24 and review rejections from eight to zero. That effect is partly
+prescribed by the pipeline. In 218 versus 258 generated-asset executions
+there were zero observations: the selector and detector use incompatible
+component matching rules. Broad targeting produced 236 versus 280 executions
+and 11 versus 15 detecting assets. This demonstrates reachability, not the
+benefit of a deployable targeting algorithm or protection per live defect.
+None of these diagnostics changes production behavior. See the
+[funnel and decision rules](adoption-testing.md).
+
 ## Reproduction
 
 Use a fresh Studies store, Node 26.15.1 and the checked-out source build.
@@ -106,8 +170,8 @@ when a mean is withheld. `anchor` and `intervals` use deterministic
 1,000-draw paired pointwise intervals, not simultaneous or model-error
 intervals. `commonTasks` matches only unique targets present in both arms
 of each switch and is descriptive because starting or finishing is selected.
-`sensitivity` reports the absolute value of each within-seed mean contrast
-change averaged over supported edges. A zero is ranked; a missing factor
+`sensitivity` reports the absolute mean of paired contrast changes on each
+edge, averaged over supported edges. An observed zero is ranked; a missing factor
 has no rank. `availability` separately retains the Morris step units.
 
 Use `./repotown studies diagnose ID --json`, MCP `study_diagnose` with

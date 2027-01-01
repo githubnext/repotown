@@ -102,6 +102,7 @@ function generationMetrics({ tasks, quality, resolved, revisions, values: v }) {
     remainingKnownRepairDemandHours: sum(pulls.map(p => p.remainingKnownMinutes)) / 60,
     repeatedObservations: lineage.observations.repeatedAfterFirst,
     introducedDefects: v.introducedDefects,
+    introducedDefectsPerClaim: ratio(v.introducedDefects, claims.length),
     introducedDefectsPerTask: taskExposure.introducedDefectsPerTask,
     introducedDefectsPerSubmission: ratio(v.introducedDefects, v.submissions),
     introducedDefectsPerProductionRevision: ratio(v.introducedDefects, pulls.length + repairs),

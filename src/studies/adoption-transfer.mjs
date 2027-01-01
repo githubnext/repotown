@@ -88,10 +88,14 @@ function error({ delta, ci95, meanAbsolute, absoluteCi95, decision }) {
   return { delta, ci95, meanAbsolute, absoluteCi95, decision };
 }
 
-function endpoint({ tolerance, direction, byModel, comparisons }) {
+function endpoint({ tolerance, direction, byModel, comparisons }, observations, metric) {
   const estimates = byKey(models, model => {
     const { arms: levels, ranking, effects } = byModel[model];
-    return ranking.length ? { ranking, means: byKey(arms, a => levels[a].mean),
+    const constantArms = arms.filter(arm => {
+      const sample = observations.filter(r => r.arm === arm).map(r => r.outcomes[model][metric]);
+      return sample.length > 1 && new Set(sample).size === 1;
+    });
+    return ranking.length ? { ranking, constantArms, means: byKey(arms, a => levels[a].mean),
       effects: byKey(contrasts, c => effect(effects[c])) } : null;
   });
   const transfer = new Map();
@@ -107,7 +111,9 @@ function endpoint({ tolerance, direction, byModel, comparisons }) {
         : a.preferred === b.preferred ? "agreement" : "reversal";
       policies[status].push(contrast);
     }
+    const constant = [estimates.native, estimates[candidate]].some(e => e?.constantArms.length === arms.length);
     transfer.set(candidate, { classification, rankingAgreement, policies,
+      support: !estimates[candidate] ? "unsupported" : constant ? "constant-within-arms" : "exploratory",
       errors: estimates[candidate] ? {
         levels: byKey(arms, a => error(pair.arms[a])),
         effects: byKey(contrasts, c => error(pair.effects[c])),
@@ -120,7 +126,7 @@ function summarize(factor, observations) {
   const rows = observations.flatMap(({ seed, arm, digest, outcomes }) => models.map(model =>
     ({ seed, arm, digest, mode: "fixed", model, values: outcomes[model] })));
   const report = compareConvergence(rows, metrics);
-  return { factor, observations, endpoints: byKey(Object.keys(metrics), k => endpoint(report.metrics[k])) };
+  return { factor, observations, endpoints: byKey(Object.keys(metrics), k => endpoint(report.metrics[k], observations, k)) };
 }
 
 /** Conditional D5 comparison, not a projection of native adoption or clean delivery. */

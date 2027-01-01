@@ -11,7 +11,6 @@ const factors = generator.factorOrder;
 const contrasts = ["B-A", "F-E", "(F-E)-(B-A)", "(D-C)-(B-A)"];
 const supplemental = outcomes.filter(k => !["implementationHours", "supervisionHours"].includes(k));
 const byKey = (keys, read) => Object.fromEntries(keys.map(k => [k, read(k)]));
-const observables = byKey([...outcomes, ...contrasts.flatMap(c => supplemental.map(k => `${c}:${k}`))], () => ({}));
 
 function auditPoint({ index, point, screenStreamSeed, record }) {
   const { trials, manifest } = record;
@@ -42,14 +41,14 @@ function auditPoint({ index, point, screenStreamSeed, record }) {
     inactive: report.inactive, unexposed, staffingService, missing, censoredDefects };
 }
 
-function responses({ rows, inactive, unexposed }, estimand) {
+function responses({ rows, inactive, unexposed }, estimand, comparisons) {
   if (estimand === "historical" && (inactive.length || unexposed.length)) return null;
   const series = adoptionSeries(rows, seeds);
   const result = byKey(outcomes, k => seeds.map((_, i) => {
     const values = arms.map(arm => series[k][arm][i]);
     return values.every(Number.isFinite) ? mean(values) : null;
   }));
-  for (const c of contrasts) for (const k of supplemental) result[`${c}:${k}`] = series[k][c];
+  for (const c of comparisons) for (const k of supplemental) result[`${c}:${k}`] = series[k][c];
   return result;
 }
 
@@ -84,16 +83,18 @@ export function screenAdoptionPanels(panels, { estimand = "historical" } = {}) {
   if (!["historical", "policy-availability"].includes(estimand))
     throw new Error("Morris screens do not identify effects conditional on realized exposure");
   if (panels.length !== plannedPoints) throw new Error("Incomplete Morris panels");
+  const comparisons = estimand === "historical" ? contrasts : [...contrasts, "C-A", "D-B"];
+  const observables = byKey([...outcomes, ...comparisons.flatMap(c => supplemental.map(k => `${c}:${k}`))], () => ({}));
   let next = 0;
   const effects = screen({ ...generator, observables }, (point, seed) => {
     const panel = panels[next++];
     if (panel.index !== next - 1 || panel.screenStreamSeed !== seed || !isDeepStrictEqual(panel.point, point))
       throw new Error(`Unmatched Morris point or stream at ${next - 1}`);
-    return responses(panel, estimand);
+    return responses(panel, estimand, comparisons);
   }, { pairedReplicates: seeds.length });
   return {
     balanced: byKey(outcomes, k => ranking(effects, k)),
-    supplemental: byKey(contrasts, c => byKey(supplemental, k => ranking(effects, `${c}:${k}`))),
+    supplemental: byKey(comparisons, c => byKey(supplemental, k => ranking(effects, `${c}:${k}`))),
   };
 }
 
