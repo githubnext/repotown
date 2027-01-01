@@ -259,10 +259,27 @@ or duplicate holdout fingerprints are recorded in the partition plan; all
 collided holdout copies are excluded from scoring. Colliding intervention
 evidence is also invalidated. Reusing previously used data as calibration
 still aborts.
-This detects exact event-set reuse, not a relabeled, partially copied or
-externally normalized dataset, nor exploratory scenario access outside this
-calibration path. Freeze those choices and log independent access before
-fitting.
+
+For an explicit partial-overlap check, set
+`design.eventIdentity` to `"source-event-id-v1"` and provide a nonempty
+`provenanceNamespace` on every raw calibration/holdout log and the
+intervention object. Each event `id` and intervention-unit `id` must be
+stable and unique within that namespace. Preserve the namespace when the
+same source is split or represented in another partition; give independent
+seeded scenarios distinct namespaces even when their generated rows repeat.
+The partition plan and full fit artifact retain only hashes of
+`provenanceNamespace` plus record ID and whole event sets, not raw namespaces
+or event rows. Opted-in `--used` runs require a prior artifact with the same
+identity contract and stored provenance hashes; default exact-set matching
+also remains available when a later fit omits the opt-in.
+
+This is a declared lineage contract, not independently verified provenance
+or access control. The existing `source` label is not a unique identity.
+Without opt-in IDs/namespaces, only exact whole-partition matching is
+available; do not claim independent evidence from that check. Changed or
+misassigned IDs/namespaces and exploratory scenario access outside this
+calibration path remain undetected. Freeze those choices and log independent
+access before fitting.
 
 ## TRACE: estimation and interpretation
 
