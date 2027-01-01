@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,9 +10,11 @@ import { resolveStudy } from "../public/studies.js";
 import { METRIC_DEPENDENCY_GRAPH_VERSION } from "../public/study-metrics.js";
 import { adoptionReport } from "../src/engine/adoption-report.js";
 import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
+import { createCloverStudiesController } from "../src/engine/clover-studies.js";
 import { compareStudyArms, studyLimitations } from "../src/engine/study-semantics.js";
-import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
-import { recordedStudyLimitations } from "../src/server/studies-http.mjs";
+import { boundPayloadSize, createStudiesMcpServer, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
+import { startPreview } from "../src/runtime/serve.mjs";
+import { recordedStudyLimitations, STUDIES_PATH } from "../src/server/studies-http.mjs";
 import {
   createStudiesService,
   recomputeResultsFromRecord,
@@ -57,6 +60,7 @@ test("Clover and the host use the same audited pilot contrasts, including revers
   assert.deepEqual(explanation.recordedScientificOutcome, savedResults.scientificOutcome);
   assert.ok(explanation.caveats.some(item => item.includes("current completeness-qualified replay")));
   const diagnosis = await service.diagnose(runId);
+  assert.equal(diagnosis.interventionExposure, undefined);
   assert.deepEqual(diagnosis.recordedScientificOutcome, savedResults.scientificOutcome);
   assert.ok(diagnosis.completenessQualifiedOutcome);
 
@@ -136,6 +140,35 @@ test("review-ready selects observable service outcomes and counts actual verdict
   assert.equal(summary.scientificOutcome.primaryMetric, "verdicts");
   assert.equal(summary.scientificOutcome.observedPairedSeeds, 1);
   assert.equal(compareStudyArms(study, rows).comparisons[0].primaryMetric, "verdicts");
+});
+
+test("CLI, MCP and server-backed Clover separate a run's testing exposure from published panels", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "adoption-diagnose-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, REPOTOWN_STUDIES_DIR: join(cwd, ".repotown") };
+  const service = createStudiesService({ cwd, env });
+  const { runId } = await service.run({ id: "one-matched", template, seeds: [seed],
+    arms: { A: { mask: 0, strategy: "ai-generated", testingMode: "matched" } } }, { jobs: 1 });
+  const cli = JSON.parse(execFileSync("./repotown", ["studies", "diagnose", runId, "--json"], { env, encoding: "utf8" }));
+  assert.equal(cli.interventionExposure.cells, 1);
+  assert.equal(cli.interventionExposure.testing.totals.generated, 4);
+  assert.equal(cli.interventionExposure.interventions.strategy.execution.positive, 1);
+  assert.equal(cli.publishedMechanisms.status, "exploratory");
+  assert.ok(cli.publishedMechanisms.policySteps.cleanMerges > cli.publishedMechanisms.historicalSteps.cleanMerges);
+  assert.ok(Buffer.byteLength(JSON.stringify(cli)) < MAX_MCP_RESPONSE_BYTES);
+  const messages = [];
+  await createStudiesMcpServer({ env }).handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "study_diagnose", arguments: { runId } } }, message => messages.push(message));
+  assert.deepEqual(messages[0].result.structuredContent, cli);
+  const preview = await startPreview({ cwd, port: 0, env: { REPO: "octo/demo", REPOTOWN_STUDIES_DIR: env.REPOTOWN_STUDIES_DIR } });
+  t.after(() => preview.server.close());
+  const token = new URLSearchParams(new URL(preview.modelsUrl).hash.slice(1)).get("studies");
+  assert.ok(token);
+  const controller = createCloverStudiesController({ serverApi: { endpoint: new URL(STUDIES_PATH, preview.url).href, token } });
+  const clover = await controller.handleCommand(`/studies diagnose ${runId}`);
+  assert.deepEqual(clover.diagnosis, cli);
+  assert.match(clover.text, /published Phase 2G\.2 synthetic panels, not this run/);
+  assert.match(clover.text, /This run: 1 cell;/);
 });
 
 test("Study runs expose opt-in diagnostics without changing treatment resolution", async t => {
@@ -385,6 +418,13 @@ test("Phase 2G family is available only after its full exposure and protocol aud
   }, phaseSeed));
   assert.throws(() => adoptionReport(alternate, [phaseSeed], [...arms], null, { analysis: "phase-2g" }),
     /preregistered adoption protocol/);
+  const passive = [...arms].map(arm => trial(arm, { testingMode: "natural" }, phaseSeed));
+  assert.throws(() => adoptionReport(passive, [phaseSeed], [...arms], null, { analysis: "phase-2g" }),
+    /preregistered adoption protocol/);
+  const receipt = JSON.parse(passive[0].state.evidence);
+  receipt.testingFunnel.generated++;
+  passive[0].state.evidence = JSON.stringify(receipt);
+  assert.throws(() => adoptionReport(passive, [phaseSeed], [...arms]), /Unmatched adoption testing exposure/);
 });
 
 test("native guarded block separates origin and effort and rejects corrupted receipts", () => {

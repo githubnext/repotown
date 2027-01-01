@@ -230,6 +230,23 @@ function strategiesFor(cfg, p) {
   return strategies.filter((s, i) => strategies.findIndex(other => other.name === s.name) === i);
 }
 
+const agentic = strategy => ["ai-generated", "agentic-exploratory"].includes(strategy?.name);
+
+export function observeTestingStudy(ctx, options) {
+  if (!["natural", "scheduled", "failure", "matched"].includes(options?.mode) ||
+      options.componentIds !== undefined && (options.mode !== "matched" || !Array.isArray(options.componentIds) ||
+        !options.componentIds.length || options.componentIds.some(id => typeof id !== "string" || !id)) ||
+      typeof options.candidate !== "function" || typeof options.check !== "function" || typeof options.day !== "function")
+    fail("Invalid testing study options");
+  const strategies = strategiesFor(ctx.config.testing, {});
+  const first = strategies.find(s => s.execution !== "human");
+  ctx.testingStudy = { ...options, pendingFailure: false };
+  return {
+    resolved: strategies.map(s => s.name), firstAutomated: first?.name ?? null,
+    eligible: strategies.some(agentic), selected: agentic(first),
+  };
+}
+
 function defectCategoryForBug(bug, seed, itemKey, index) {
   if (bug.type === "security") return "integration-contract";
   if (bug.type === "integration") return "cross-component";
@@ -577,7 +594,8 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
       });
     }
   }
-  if (!workflowFailure && !["runner-error", "env-error", "timed-out"].includes(checkExec.observable.symptom)) {
+  const executed = !workflowFailure && !["runner-error", "env-error", "timed-out"].includes(checkExec.observable.symptom);
+  if (executed) {
     for (const asset of suiteAssets) asset.executionCount = (asset.executionCount ?? 0) + 1;
     verifyTestingRepairs(ctx, p, "CI", checkId, {
       suiteAssets,
@@ -612,6 +630,13 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
     evidenceDefectIds,
     investigationHours: 0,
   });
+  if (ctx.testingStudy) {
+    if (failure) ctx.testingStudy.pendingFailure = true;
+    ctx.testingStudy.check({
+      failed: Boolean(failure), executed, assets: suiteAssets.map(a => a.id),
+      evidence: (checkExec.latent.evidence ?? []).map(({ assetId, detected }) => ({ assetId, detected })),
+    });
+  }
   return failure;
 }
 
@@ -1187,7 +1212,9 @@ export function stepTestingOrganization(ctx) {
   const recentCheckFailed = Boolean(recentFailure);
   const pressure = effectiveReleasePressure(ctx);
 
-  for (const id of ctx.roster()) {
+  const roster = ctx.roster();
+  const study = ctx.testingStudy;
+  for (const id of roster) {
     if (ctx.config.developers?.[id]?.testingParticipation === false) continue;
     let belief = t.beliefs.get(id);
     if (!belief) {
@@ -1236,81 +1263,84 @@ export function stepTestingOrganization(ctx) {
         }
       }
     } else if (decision === "invest-in-automation" || decision === "add-regression-protection") {
-      const automated = strategiesFor(cfg, {}).find(s => s.execution !== "human");
-      if (!automated) continue;
-      const strategyName = automated.name;
-      if (strategyName === "ai-generated" || strategyName === "agentic-exploratory") {
-        const authorBom = createAgentTestingBom("alpha");
-        const testBom = createAgentTestingBom(cfg.agentIndependence.differentModelFamilies ? "beta" : "alpha");
-        const cand = runAgenticTestPipeline({
-          seed: ctx.seed,
-          candidateId: `agent-suite:${t.nextAssetSeq++}`,
-          tick: ctx.now,
-          agentCapability: 0.74,
-          environmentFidelity: cfg.environmentFidelity,
-          existingCoverage: nonRetired.length ? nonRetired.reduce((s, a) => s + a.behavioralCoverage, 0) / nonRetired.length : 0.35,
-          requirementsQuality: cfg.requirementsQuality,
-          independence: cfg.agentIndependence,
-          repository: ctx.model?.name ?? "default",
-          strategy: strategyName,
-          componentIds: ["core-1"],
-          rates: t.ledger.pricing,
-          authorBom,
-          testBom,
-          authorAssumptionFault: !cfg.agentIndependence.separateAgents && uniform("testing:org-fault", ctx.seed, day, id) < 0.35,
-          coverageGapGuided: true,
-        });
-        t.agenticLog.push({
-          accepted: cand.accepted,
-          useful: Boolean(cand.useful),
-          sharedAssumptionError: cand.sharedAssumptionError,
-          rejectedStage: cand.rejectedStage,
-        });
-        if (t.agenticLog.length > 128) t.agenticLog.shift();
-        t.ledger.charge(
-          `agent-inf:${day}:${id}:${t.chargeSeq++}`,
-          "inference",
-          cand.inferenceCalls * t.ledger.pricing.agentInferencePerCall,
-          ctx.now,
-          {
-            actorId: id,
-            ...(cand.asset?.id && { assetId: cand.asset.id }),
-            costKind: "agent-inference",
-          },
-        );
-        if (cand.reviewHours > 0) {
-          t.ledger.chargeEngineeringHours(`agent-rev:${day}:${id}:${t.chargeSeq++}`, "design", cand.reviewHours, ctx.now, true, {
-            actorId: id,
-            ...(cand.asset?.id && { assetId: cand.asset.id }),
-            costKind: "human-inspection",
-          });
-          t.stats.automationHours += cand.reviewHours;
-          t.stats.engineeringHours += cand.reviewHours;
-        }
-        if (cand.accepted && cand.asset) {
-          t.assets.push(cand.asset);
-        }
-      } else {
-        const asset = createTestAsset({
-          id: `auto-suite:${t.nextAssetSeq++}`,
-          strategy: automated,
-          componentIds: ["core-1"],
-          createdAt: ctx.now,
-          flakiness: cfg.flakinessBase,
-        });
-        t.assets.push(asset);
-        t.ledger.charge(`auto-impl:${asset.id}:${t.chargeSeq++}`, "implementation", asset.implementationCost, ctx.now, {
-          assetId: asset.id,
-          actorId: id,
-          costKind: "asset-implementation",
-        });
-        const implHours = asset.implementationCost / Math.max(1, cfg.hourlyEngineeringCost);
-        t.stats.automationHours += implHours;
-        t.stats.engineeringHours += implHours;
+      if (study?.mode !== "matched") invest(id, "natural");
+    }
+  }
+  if (study) {
+    // Batch new failed checks once per organizational day. The rolling five-check
+    // signal for native decisions may persist for several days without a new failure.
+    const trigger = study.mode === "matched" || study.mode === "scheduled" ||
+      study.mode === "failure" && study.pendingFailure;
+    study.pendingFailure = false;
+    const participant = roster.find(id => ctx.config.developers?.[id]?.testingParticipation !== false);
+    study.day({ actors: roster.length, trigger, participant });
+    if (trigger && participant) invest(participant, study.mode);
+  }
+
+  function invest(id, source) {
+    const automated = strategiesFor(cfg, {}).find(s => s.execution !== "human");
+    if (!automated || (source !== "natural" && !agentic(automated))) return;
+    if (agentic(automated)) {
+      const candidateId = source === "matched" ? `matched:${day}:${id}` : `agent-suite:${t.nextAssetSeq++}`;
+      const authorBom = createAgentTestingBom("alpha");
+      const testBom = createAgentTestingBom(cfg.agentIndependence.differentModelFamilies ? "beta" : "alpha");
+      const cand = runAgenticTestPipeline({
+        seed: ctx.seed,
+        candidateId,
+        tick: ctx.now,
+        agentCapability: 0.74,
+        environmentFidelity: cfg.environmentFidelity,
+        existingCoverage: nonRetired.length ? nonRetired.reduce((s, a) => s + a.behavioralCoverage, 0) / nonRetired.length : 0.35,
+        requirementsQuality: cfg.requirementsQuality,
+        independence: cfg.agentIndependence,
+        repository: ctx.model?.name ?? "default",
+        strategy: automated.name,
+        componentIds: study?.componentIds ?? ["core-1"],
+        rates: t.ledger.pricing,
+        authorBom,
+        testBom,
+        authorAssumptionFault: !cfg.agentIndependence.separateAgents && uniform("testing:org-fault", ctx.seed, day, id) < 0.35,
+        coverageGapGuided: true,
+      });
+      t.agenticLog.push({
+        accepted: cand.accepted,
+        useful: Boolean(cand.useful),
+        sharedAssumptionError: cand.sharedAssumptionError,
+        rejectedStage: cand.rejectedStage,
+      });
+      if (t.agenticLog.length > 128) t.agenticLog.shift();
+      const attribution = { actorId: id, ...(cand.asset?.id && { assetId: cand.asset.id }) };
+      t.ledger.charge(`agent-inf:${day}:${id}:${t.chargeSeq++}`, "inference",
+        cand.inferenceCalls * t.ledger.pricing.agentInferencePerCall, ctx.now,
+        { ...attribution, costKind: "agent-inference" });
+      if (cand.reviewHours > 0) {
+        t.ledger.chargeEngineeringHours(`agent-rev:${day}:${id}:${t.chargeSeq++}`, "design", cand.reviewHours, ctx.now, true,
+          { ...attribution, costKind: "human-inspection" });
+        t.stats.automationHours += cand.reviewHours;
+        t.stats.engineeringHours += cand.reviewHours;
       }
-      if (t.assets.length > cfg.maxActiveAssets) {
-        t.assets = compactTestAssetCohorts(t.assets, cfg.maxActiveAssets);
-      }
+      if (cand.accepted && cand.asset) t.assets.push(cand.asset);
+      study?.candidate({ source, id, candidateId, tick: ctx.now, assetId: cand.asset?.id ?? null });
+    } else {
+      const asset = createTestAsset({
+        id: `auto-suite:${t.nextAssetSeq++}`,
+        strategy: automated,
+        componentIds: ["core-1"],
+        createdAt: ctx.now,
+        flakiness: cfg.flakinessBase,
+      });
+      t.assets.push(asset);
+      t.ledger.charge(`auto-impl:${asset.id}:${t.chargeSeq++}`, "implementation", asset.implementationCost, ctx.now, {
+        assetId: asset.id,
+        actorId: id,
+        costKind: "asset-implementation",
+      });
+      const implHours = asset.implementationCost / Math.max(1, cfg.hourlyEngineeringCost);
+      t.stats.automationHours += implHours;
+      t.stats.engineeringHours += implHours;
+    }
+    if (t.assets.length > cfg.maxActiveAssets) {
+      t.assets = compactTestAssetCohorts(t.assets, cfg.maxActiveAssets);
     }
   }
 }

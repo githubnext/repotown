@@ -142,6 +142,7 @@ export function run(seed, requested, options = null, workTransition = null, prep
   const scenario = aiTrustTown(seed, requested);
   const horizonDays = prepare ? requested.horizonDays : days;
   const matchedInputs = structuredClone(adoptionInputs(seed, scenario, horizonDays));
+  if (prepare && requested.drain) matchedInputs.demand = matchedInputs.demand.map((day, i) => i < 4 ? day : []);
   const intervention = prepare?.(seed, scenario, requested);
   const { data, game, playbooks } = scenario;
   const intendedReviewers = [...playbooks.find(p => p.manifest === "town.review").developers];

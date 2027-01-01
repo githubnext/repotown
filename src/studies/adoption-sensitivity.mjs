@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { screen } from "../../scripts/empirical/inference.mjs";
 import design from "../../spec/empirical/fixtures/agent-adoption-morris-screen-v1.json" with { type: "json" };
 import { adoptionSeries } from "../engine/adoption-factorial.js";
+import { interventionExposure, missingMorrisExposure } from "../engine/adoption-exposure.js";
 import { adoptionReport } from "../engine/adoption-report.js";
 import { mean } from "../engine/experiment-statistics.js";
 
@@ -10,7 +11,6 @@ const factors = generator.factorOrder;
 const contrasts = ["B-A", "F-E", "(F-E)-(B-A)", "(D-C)-(B-A)"];
 const supplemental = outcomes.filter(k => !["implementationHours", "supervisionHours"].includes(k));
 const byKey = (keys, read) => Object.fromEntries(keys.map(k => [k, read(k)]));
-const observables = byKey([...outcomes, ...contrasts.flatMap(c => supplemental.map(k => `${c}:${k}`))], () => ({}));
 
 function auditPoint({ index, point, screenStreamSeed, record }) {
   const { trials, manifest } = record;
@@ -21,18 +21,18 @@ function auditPoint({ index, point, screenStreamSeed, record }) {
   let censoredDefects = 0;
   const rows = trials.map(({ arm, seed, state }) => {
     // Read nullable ratios from the audited receipt, not the numeric transport sentinel.
-    const { values, resolved } = JSON.parse(state.evidence);
-    if (resolved.staffing === "cross-trained" || (resolved.staffing === "shared" && resolved.reviewers === 4)) {
-      const measurement = resolved.staffing === "cross-trained" ? "authorInspectionHours" : "extraPeerRepairHours";
-      const hours = values[measurement];
+    const row = JSON.parse(state.evidence);
+    const { values } = row;
+    const exposure = interventionExposure(row);
+    const { staffing } = exposure;
+    if (staffing.assignment === "cross-trained" || (staffing.assignment === "shared" && staffing.availability)) {
+      const { executionMetric: measurement, execution: hours } = staffing;
       staffingService.push({ arm, seed, measurement, hours,
         status: !Number.isFinite(hours) ? "missing" : hours > 0 ? "exercised" : "inactive" });
     }
     const absent = outcomes.filter(k => values[k] === null);
     if (absent.length) missing.push({ arm, seed, outcomes: absent });
-    const required = ["implementationClaims", "initialDefectExposures"];
-    if (point.strategy === "ai-generated") required.push("generatedCandidates");
-    const absentExposure = required.filter(k => !(values[k] > 0));
+    const absentExposure = missingMorrisExposure(exposure);
     if (absentExposure.length) unexposed.push({ arm, seed, measurements: absentExposure });
     censoredDefects += values.censoredDefects;
     return { arm, seed, values: byKey(outcomes, k => values[k]) };
@@ -41,14 +41,14 @@ function auditPoint({ index, point, screenStreamSeed, record }) {
     inactive: report.inactive, unexposed, staffingService, missing, censoredDefects };
 }
 
-function responses({ rows, inactive, unexposed }) {
-  if (inactive.length || unexposed.length) return null;
+function responses({ rows, inactive, unexposed }, estimand, comparisons) {
+  if (estimand === "historical" && (inactive.length || unexposed.length)) return null;
   const series = adoptionSeries(rows, seeds);
   const result = byKey(outcomes, k => seeds.map((_, i) => {
     const values = arms.map(arm => series[k][arm][i]);
     return values.every(Number.isFinite) ? mean(values) : null;
   }));
-  for (const c of contrasts) for (const k of supplemental) result[`${c}:${k}`] = series[k][c];
+  for (const c of comparisons) for (const k of supplemental) result[`${c}:${k}`] = series[k][c];
   return result;
 }
 
@@ -79,18 +79,22 @@ function ranking(effects, key) {
 }
 
 /** Pure reduction of audited point panels in the frozen design order. */
-export function screenAdoptionPanels(panels) {
+export function screenAdoptionPanels(panels, { estimand = "historical" } = {}) {
+  if (!["historical", "policy-availability"].includes(estimand))
+    throw new Error("Morris screens do not identify effects conditional on realized exposure");
   if (panels.length !== plannedPoints) throw new Error("Incomplete Morris panels");
+  const comparisons = estimand === "historical" ? contrasts : [...contrasts, "C-A", "D-B"];
+  const observables = byKey([...outcomes, ...comparisons.flatMap(c => supplemental.map(k => `${c}:${k}`))], () => ({}));
   let next = 0;
   const effects = screen({ ...generator, observables }, (point, seed) => {
     const panel = panels[next++];
     if (panel.index !== next - 1 || panel.screenStreamSeed !== seed || !isDeepStrictEqual(panel.point, point))
       throw new Error(`Unmatched Morris point or stream at ${next - 1}`);
-    return responses(panel);
+    return responses(panel, estimand, comparisons);
   }, { pairedReplicates: seeds.length });
   return {
     balanced: byKey(outcomes, k => ranking(effects, k)),
-    supplemental: byKey(contrasts, c => byKey(supplemental, k => ranking(effects, `${c}:${k}`))),
+    supplemental: byKey(comparisons, c => byKey(supplemental, k => ranking(effects, `${c}:${k}`))),
   };
 }
 

@@ -7,6 +7,10 @@ does not change the [frozen design](fixtures/agent-adoption-morris-screen-v1.jso
 Do not combine the interrupted historical attempt, timing pilots, replays
 or repeated executions with the amended sample.
 
+[Phase 2G.2](adoption-mechanisms.md) separately reports assignment including
+non-use, controlled opportunities and organizational sensitivity. It does
+not replace this historical exposure gate or change this screen's ranks.
+
 ## Morris reduction
 
 ```sh

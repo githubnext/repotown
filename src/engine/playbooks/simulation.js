@@ -55,7 +55,7 @@ import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead
 import { applyMergeToTesting, evaluateExploratoryReviewTesting, evaluateTestingOnPRCheck, initializeTesting,
   inspectActorQualityBeliefs, inspectTestingCheck, inspectTestingDefect, inspectTestingEvidence, inspectTestingIncident, interveneTesting, notifyTestingIncident,
   produceTestingDefects, qualitySummary, recordTestingInvestigation, recordTestingTriageAndRepair,
-  saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
+  observeTestingStudy, saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
 import {
   recordCompletedDeveloperTask,
   recordDeveloperBeliefEvidence,
@@ -2361,6 +2361,12 @@ export function createPlaybooks(host, saved) {
           typeof options.claimed !== "function" || typeof options.assessed !== "function")
         fail("Invalid implementation study options");
       ctx.implementationStudy = { ...options };
+    },
+    observeTestingStudy(options) {
+      requireEditor();
+      if (!host.scientific || !ctx?.testing || ctx.now !== ctx.observingSince || ctx.testingStudy)
+        fail("Testing studies require a fresh local scientific town with testing enabled");
+      return observeTestingStudy(ctx, options);
     },
     observeReviewerStudy(options) {
       requireEditor();

@@ -930,6 +930,24 @@ export const studiesCommand = {
 
     // ---------- Analysis ----------
     {
+      name: "adoption-panels",
+      category: "Analysis",
+      summary: "Inspect Phase 2G.2, emit a variant for studies run, or reduce completed runs",
+      positionals: [],
+      options: {
+        point: { type: "string", valueName: "NAME", description: "Emit one declared Studies variant" },
+        runs: { type: "string", valueName: "IDS", description: "Comma-separated completed run IDs" },
+      },
+      examples: ["repotown studies adoption-panels --json", "repotown studies adoption-panels --point native --json --out native.json"],
+      async run({ values, cwd, repoRoot, stdout }) {
+        if (values.point !== undefined && values.runs !== undefined) throw usageError("Use either --point or --runs.");
+        const service = createStudiesService({ cwd, repoRoot });
+        const report = await withCliErrors(() => service.adoptionPanels(
+          values.runs === undefined ? undefined : parseCsvList(values.runs), values.point));
+        await emitOutput(report, { values, stdout, formatText: r => JSON.stringify(r, null, 2) });
+      },
+    },
+    {
       name: "adoption-morris",
       category: "Analysis",
       summary: "Inspect the amended screen, or run/resume one serial point",

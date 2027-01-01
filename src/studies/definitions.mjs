@@ -836,10 +836,11 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   }
 
   if (templateId === "agent-adoption-verification") {
-    const { options, delegationPolicies, validateDesign } = await import("../engine/adoption-treatment.js");
+    const { options, delegationPolicies, testingModes, validateDesign } = await import("../engine/adoption-treatment.js");
     for (const parameter of parameterSpecs) {
       if (Object.hasOwn(options, parameter.name)) parameter.enum = [...options[parameter.name]];
       if (parameter.name === "delegation") parameter.enum = [...delegationPolicies];
+      if (parameter.name === "testingMode") parameter.enum = [...testingModes];
       if (parameter.name === "mask") parameter.range.maximum = 7;
       if (parameter.name === "verificationMinutes") {
         parameter.range.minimum = VERIFICATION_MINUTES.minimum;

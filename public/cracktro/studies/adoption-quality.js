@@ -1,5 +1,6 @@
 import { group, ratio, sum } from "../../engine/modules/experiment-statistics.js";
 import { HOUR } from "../../engine/modules/playbooks/calendar.js";
+import { linesForRegions } from "../../engine/modules/playbooks/coding.js";
 import { MAX_SETTLED_DEFECTS } from "../../engine/modules/playbooks/testing-state.js";
 import { isPlayerObservableDefect } from "../../engine/modules/testing-model.js";
 import { defectKey, reconcileDefectPopulation, validateDefectIdentity } from "../../engine/modules/defect-identity.js";
@@ -342,8 +343,25 @@ function exposure(d, cutoff) {
   return end - d.introducedAt;
 }
 
-export function adoptionQuality(world, values, service, { includeLineage = false, taskReceipts = {} } = {}) {
-  const { now, stats, testing, merges } = world.playbooks.save();
+// Include unassigned revisions and pulls with no defects, not just reviewed changes.
+function productionExposure(world, stats, reviewLedger) {
+  const initial = new Map(reviewLedger.requests.filter(r => r.revision === 0).map(r => [r.pull, r]));
+  const pulls = world.playbooks.repairs().map(p => {
+    const entity = world.model.byId.get(p.id);
+    const request = initial.get(p.id);
+    return {
+      pull: p.id, initialRequestedAt: request?.requestedAt ?? null, author: request?.author ?? null,
+      nominalLines: entity?.work?.regions ? linesForRegions(entity.work.regions.length) : null,
+      initialLines: p.initialSize, changedLines: entity?.size ?? null,
+      revisions: p.revisions, regressions: p.regressions,
+      remainingKnownMinutes: p.state === "open" ? p.remainingMinutes : 0,
+    };
+  });
+  return { protocol: "repotown.adoption-production/v1", pulls, ciRetries: stats.retries, repairs: stats.repairs };
+}
+
+export function adoptionQuality(world, values, service, { includeLineage = false, includeProduction = false, taskReceipts = {} } = {}) {
+  const { now, stats, testing, merges, reviewLedger } = world.playbooks.save();
   const { introducedDefects, escapedDefects, cleanMerges, reviewInspectionHours } = values;
   const open = testing.defects.flatMap(([, defects]) => defects);
   const escaped = testing.resolvedDefects.filter(d => d.status === "escaped");
@@ -397,5 +415,6 @@ export function adoptionQuality(world, values, service, { includeLineage = false
     },
   };
   if (includeLineage === true) result.lineage = defectLineage(testing, introduced, taskReceipts);
+  if (includeProduction === true) result.production = productionExposure(world, stats, reviewLedger);
   return result;
 }

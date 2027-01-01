@@ -103,6 +103,12 @@ test("incomplete runs withhold ranks, while missing and unsupported endpoints re
   assert.deepEqual(cost.verificationMinutes.unsupportedTransitions, [1]);
   assert.deepEqual(cost.delegation.unsupportedTransitions, [2]);
   assert.equal(supplemental["B-A"].costPerCleanMergeUsd.statistics.implementation.completePairs, 16);
+  const policy = screenAdoptionPanels(input, { estimand: "policy-availability" });
+  assert.equal(policy.balanced.cleanMerges.statistics.strategy.completePairs, 16);
+  assert.equal(policy.balanced.cleanMerges.statistics.delegation.completePairs, 16);
+  assert.equal(policy.balanced.costPerCleanMergeUsd.statistics.implementation.completePairs, 12);
+  assert.equal(policy.balanced.escapeProbability.statistics.implementation.completePairs, 0);
+  assert.throws(() => screenAdoptionPanels(input, { estimand: "realized" }), /realized exposure/);
   input[0].screenStreamSeed++;
   assert.throws(() => screenAdoptionPanels(input), /Unmatched Morris/);
 });

@@ -1,15 +1,16 @@
 import { fingerprint, reviewPanel, verifyReviewInputs } from "../../engine/modules/convergence-workload.js";
 import { nativeRun } from "../../engine/modules/convergence-review.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
-import { protocol, horizonProtocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
+import { observationProtocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
 import { availableSeconds, HOUR, WORK_START, DAY } from "../../engine/modules/playbooks/calendar.js";
-import { reinspectionHours, reviewExposure } from "../../engine/modules/adoption-exposure.js";
+import { exerciseAdoption, reinspectionHours, reviewExposure } from "../../engine/modules/adoption-exposure.js";
 import { run } from "./convergence-verification.js";
 import { prepareWorkload } from "./adoption-workload.js";
 import { prepareStaffing } from "./adoption-staffing.js";
 import { adoptionQuality } from "./adoption-quality.js";
 import { adoptionEconomics } from "./adoption-economics.js";
 import { adoptionLabor } from "./adoption-labor.js";
+import { prepareTesting } from "./adoption-testing.js";
 
 const sum = (rows, read) => rows.reduce((total, row) => total + read(row), 0);
 const ratio = (n, d) => d > 0 ? n / d : null;
@@ -17,10 +18,15 @@ const ratio = (n, d) => d > 0 ? n / d : null;
 function prepare(seed, scenario, treatment, diagnostics = {}) {
   const workload = prepareWorkload(seed, scenario, treatment);
   const staffing = prepareStaffing(scenario, treatment);
+  const testing = treatment.testingMode && prepareTesting(seed, scenario, treatment, workload.demand);
   if (!treatment.available) scenario.game.simulation.aiTrust.domains = [];
   const population = structuredClone(scenario.game.simulation.developers);
   return {
     ...workload,
+    advance(town, world, day) {
+      if (!day && testing) testing.attach(world);
+      workload.advance(town, world, day);
+    },
     finish(world, inputs, observation, service) {
       const { movement, revisions, effective } = observation;
       const { attempts, organization } = service;
@@ -44,7 +50,8 @@ function prepare(seed, scenario, treatment, diagnostics = {}) {
         cleanUpperBound: observation.values.cleanMerges + observation.values.unfinishedDemand,
       };
       const quality = diagnostics.defectLineage
-        ? adoptionQuality(world, values, service, { includeLineage: true, taskReceipts: workload.receipts })
+        ? adoptionQuality(world, values, service, { includeLineage: true, includeProduction: Boolean(testing),
+          taskReceipts: workload.receipts })
         : adoptionQuality(world, values, service);
       const economics = adoptionEconomics(world, values, service);
       const agentRequests = reviewLedger.requests.filter(r => r.author === "copilot").map(r => r.key);
@@ -54,7 +61,11 @@ function prepare(seed, scenario, treatment, diagnostics = {}) {
         inputs, population, demand: workload.demand, tasks: workload.receipts, revisions, staff, quality, economics,
         effective: { ...effective, movement: movement.policy, agentDomains: config.aiTrust.domains, assumptions },
         attempts, organization, agentRequests,
-        ...(service.verificationDemand && { verificationDemand: service.verificationDemand }),
+        ...((treatment.noPreparation || treatment.noInterruption) && { reviewBypasses: service.exposure }),
+        ...(testing && { testingFunnel: testing.observe(world) }),
+        ...(service.verificationDemand && { verificationDemand: testing ? {
+          ...service.verificationDemand, ...workload.queueObservation(reviewLedger, service.intervals),
+        } : service.verificationDemand }),
         ...(diagnostics.laborAccounting && { labor: adoptionLabor(humanAccounting, service, values, now) }),
         values: { ...values, ...quality.values, ...economics.values },
       };
@@ -106,18 +117,13 @@ export function adoptionObservation(seed, config) {
     throw new Error("Labor accounting is available only for native adoption trials");
   }
   const row = resolved.panel === "review-ready" ? readyTrial(seed, resolved, verificationDemand) :
-    run(seed, resolved, { quotation: true, verificationDemand }, resolved.workTransition,
+    run(seed, resolved, { quotation: true, verificationDemand,
+      ...(resolved.noPreparation && { noPreparation: true }),
+      ...(resolved.noInterruption && { noInterruption: true }) }, resolved.workTransition,
       includeDefectLineage || laborAccounting
         ? (s, scenario, treatment) => prepare(s, scenario, treatment, { defectLineage: includeDefectLineage, laborAccounting })
         : prepare);
-  const exercised = {
-    agentAttempts: row.attempts.filter(a => row.agentRequests.includes(a.requestKey)).length,
-    manualAttempts: row.attempts.filter(a => !row.agentRequests.includes(a.requestKey)).length,
-    inspectingReviewers: [...new Set(row.attempts.filter(a => a.inspectionSeconds).map(a => a.actorId))],
-    delegations: row.values.delegations ?? null, generatedCandidates: row.values.generatedCandidates ?? null,
-    matchedClaims: row.values.matchedImplementationClaims ?? null, matchedDefects: row.values.matchedDefectExposures ?? null,
-  };
-  return { protocol: resolved.panel === "matched" && resolved.horizonDays === 7 ? horizonProtocol : protocol,
-    seed, arm: resolved.arm, requested: config, resolved, exercised,
+  return { protocol: observationProtocol(resolved),
+    seed, arm: resolved.arm, requested: config, resolved, exercised: exerciseAdoption(row),
     workloadDigest: fingerprint(row.demand), populationDigest: fingerprint(row.population), ...row };
 }

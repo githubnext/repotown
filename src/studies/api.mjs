@@ -1976,16 +1976,23 @@ export function createStudiesService(config = {}) {
     }, evidenceRefs);
     if (metadata.templateId !== "agent-adoption-verification") return diagnosis;
     const { default: audit } = await import("../../spec/agent-adoption-mechanisms.json", { with: { type: "json" } });
+    const { exposureDiagnosis, mechanismScorecard } = await import("./adoption-mechanisms.mjs");
+    const publication = "spec/empirical/fixtures/agent-adoption-mechanisms-v1.json";
+    const publishedMechanisms = mechanismScorecard(JSON.parse(readFileSync(new URL(`../../${publication}`, import.meta.url), "utf8")));
+    const exposure = !loaded.historical && loaded.state.status === "completed" ? exposureDiagnosis(loaded.trials) : null;
     const parameterEvidenceGaps = audit.parameterEvidence.parameters
       .filter(row => row.calibration === "unknown").map(row => row.identity);
-    evidenceRefs.push({ source: "spec/agent-adoption-mechanisms.json#parameterEvidence" });
+    evidenceRefs.push({ source: "spec/agent-adoption-mechanisms.json#parameterEvidence" },
+      { source: "spec/agent-adoption-mechanisms.json#parameterLiterature" }, { source: publication });
+    const research = { parameterEvidenceGaps, parameterLiterature: audit.parameterLiterature, publishedMechanisms,
+      ...(exposure && { interventionExposure: exposure }) };
     try {
       const { diagnoseMorris } = await import("./adoption-morris.mjs");
       const morris = await diagnoseMorris(store, baseContext);
-      return { ...diagnosis, parameterEvidenceGaps, morris };
+      return { ...diagnosis, ...research, morris };
     } catch (error) {
       if (!(error instanceof StudyError)) throw error;
-      return { ...diagnosis, parameterEvidenceGaps, morris: { status: "unavailable", reason: error.message },
+      return { ...diagnosis, ...research, morris: { status: "unavailable", reason: error.message },
         failedChecks: [...diagnosis.failedChecks, "MORRIS_PROGRESS_UNVERIFIED"] };
     }
   }
@@ -2668,6 +2675,17 @@ export function createStudiesService(config = {}) {
     retry,
     results,
     adoptionCohort,
+    async adoptionPanels(runIds, point) {
+      const { adoptionPanels } = await import("./adoption-panels.mjs");
+      const design = adoptionPanels(repoRoot);
+      if (point !== undefined) {
+        if (!Object.hasOwn(design.specs, point)) throw validationStudyError("Unknown adoption panel point.");
+        return design.specs[point];
+      }
+      if (!runIds) return design;
+      const { analyzeMechanisms } = await import("./adoption-mechanisms.mjs");
+      return analyzeMechanisms(design, runIds, store.loadRunRecord);
+    },
     async adoptionMorris(options = {}) {
       const { adoptionMorris } = await import("./adoption-morris.mjs");
       return adoptionMorris(store, baseContext, options);

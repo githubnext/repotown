@@ -298,6 +298,221 @@
       }
     ]
   },
+  "parameterLiterature": {
+    "version": 1,
+    "scope": "Targeted review of indexed primary-source excerpts, not full-text replication. Join to parameterEvidence.parameters by identity. Context-only means a related observation, not evidence for a numeric value. Gap means no source applied here, not proof that none exists. No transfers, priors, fits or validation.",
+    "sources": [
+      {
+        "id": "peng-2023-copilot-task",
+        "title": "The Impact of AI on Developer Productivity: Evidence from GitHub Copilot",
+        "url": "https://arxiv.org/pdf/2302.06590v1",
+        "checked": "Experiment recruitment and completion-time results conditional on completion.",
+        "population": "95 professional programmers recruited through Upwork for one JavaScript HTTP server task in 2022; time analysis restricted to completers.",
+        "observation": "Mean completion time with Copilot access was 71.17 minutes versus 160.89 without (55.8% reduction).",
+        "uncertainty": "Reported 95% confidence interval for reduction: 21% to 89%. Conditioning on completion can select different participants; a single timed task with suggestions is not autonomous work."
+      },
+      {
+        "id": "metr-2025-experienced-maintainers",
+        "title": "Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity",
+        "url": "https://arxiv.org/pdf/2507.09089v2",
+        "checked": "Abstract and issue-duration results (Figure 1); see also the authors' 2026 update for uncertainty.",
+        "population": "16 experienced open-source contributors, 246 tasks on familiar repositories, randomized permission to use AI per task in February–June 2025.",
+        "observation": "AI permission increased completion time by 19% on average; developers forecast a 24% reduction.",
+        "uncertainty": "The authors' update reports a confidence interval of 2% to 39% longer. Tasks cluster within developers; familiarity and tool generation limit transfer."
+      },
+      {
+        "id": "metr-2026-measurement-update",
+        "title": "We are Changing our Developer Productivity Experiment Design",
+        "url": "https://metr.org/blog/2026-02-24-uplift-update/",
+        "checked": "Authors' comparison with the early study and discussion of selection and time attribution.",
+        "population": "Returning and newly recruited developers submitting tasks for randomized AI permission in the METR follow-up.",
+        "observation": "Some developers worked on unrelated tasks while waiting for agents and found per-task time difficult to report.",
+        "uncertainty": "Participation, pay and task selection changed. Reports of overlap do not measure its prevalence or disentangle human and machine minutes."
+      },
+      {
+        "id": "agenttime-2026",
+        "title": "AgentTime: Can Agents Estimate and Control Their Own Runtime?",
+        "url": "https://arxiv.org/html/2610.09944v2",
+        "checked": "Task roster, external session timer and natural runtime comparison, not requested-duration trials.",
+        "population": "Three agents evaluated on 222 tasks from 18 benchmark families including coding and non-coding work.",
+        "observation": "Median natural runtimes differed across agents (6, 10 and 13 minutes) despite the same median forecast of 15 minutes.",
+        "uncertainty": "These are agent-specific medians on mixed benchmarks, not a distribution for repository tasks. Session time includes harness and tool behavior."
+      },
+      {
+        "id": "chou-2026-agent-managers",
+        "title": "Developers as Managers of AI Agents: A Workplace Shadowing Study",
+        "url": "https://arxiv.org/abs/2610.33588v1",
+        "checked": "Authors' abstract, shadowing and coded activity shares.",
+        "population": "11 professional developers observed for about 15 hours in total; 255 submitted prompts.",
+        "observation": "Formulating prompts or checking responses occupied 33.4% of observed time on average.",
+        "uncertainty": "Brief observational sessions with 0 to 101.6 task switches per hour. The share aggregates distinct activities; checking a response need not involve inspecting code."
+      },
+      {
+        "id": "long-2026-parallelpilot",
+        "title": "ParallelPilot: Supporting Coordination and Monitoring in Parallel AI Coding",
+        "url": "https://arxiv.org/abs/2609.33113",
+        "checked": "Authors' abstract, counterbalanced within-subjects evaluation.",
+        "population": "16 participants performing short coding tasks with and without a coordination interface.",
+        "observation": "Participants supervised about one additional concurrent agent at peak on average with the interface.",
+        "uncertainty": "Small, short study of bundled planning and monitoring support. Realized peak use is neither the assigned limit nor a sustainable load."
+      },
+      {
+        "id": "patchdiff-2025",
+        "title": "Are “Solved Issues” in SWE-bench Really Solved Correctly? An Empirical Study",
+        "url": "https://arxiv.org/html/2503.15223",
+        "checked": "Full developer-test comparison, distinct from the generated differential tests.",
+        "population": "SWE-bench Verified patches from CodeStory, LearnByInteract and OpenHands that passed the benchmark checks.",
+        "observation": "Across the three tools, 7.2% to 8.4% of these plausible patches were classified as incorrect under all developer tests.",
+        "uncertainty": "Between-tool range, not a confidence interval. Selection on passing and incomplete or ambiguous specifications preclude an unconditional correctness estimate."
+      },
+      {
+        "id": "post-merge-2026",
+        "title": "Beyond Bug Fixes: An Empirical Investigation of Post-Merge Code Quality Issues in Agent-Generated Pull Requests",
+        "url": "https://arxiv.org/html/2601.20109v1",
+        "checked": "Sample, differential SonarQube method and issue types by agent.",
+        "population": "1,210 merged agentic bug-fix pull requests from 206 Python repositories in AIDev.",
+        "observation": "Code smells dominated new static-analysis issues found by comparing parent and merged commits.",
+        "uncertainty": "Agent samples were uneven and restricted to merged fixes. Warnings can miss faults or reflect maintainability rather than incorrect behavior."
+      },
+      {
+        "id": "delegation-2026",
+        "title": "From Delegation to Action Approval: An Exploratory Study of Developers' Practices in Collaborating with AI Coding Agents",
+        "url": "https://arxiv.org/pdf/2611.10058",
+        "checked": "Survey sample and reported reasons to work without an agent.",
+        "population": "203 developers surveyed about coding agents, 124 from a community channel and 79 from Prolific.",
+        "observation": "38% cited guidance and correction requiring more effort than doing the work themselves as a reason to work without an agent.",
+        "uncertainty": "Self-reported reasons are not a task-level delegation probability or a measure of expected independent review time."
+      },
+      {
+        "id": "sadowski-2018-google-code-review",
+        "title": "Modern Code Review: A Case Study at Google",
+        "url": "https://storage.googleapis.com/gweb-research2023-media/pubtools/4476.pdf",
+        "checked": "Review frequency, time to first feedback and weekly review effort.",
+        "population": "Developers and changes in Google's internal review process.",
+        "observation": "Median initial feedback delay was under an hour for small changes and about five hours for very large changes; median weekly review effort was 2.6 hours.",
+        "uncertainty": "One organization and review process. Delay includes waiting; aggregate weekly effort and review counts cannot recover individual inspection times."
+      },
+      {
+        "id": "review-assistance-2024",
+        "title": "Deep Learning-based Code Reviews: A Paradigm Shift or a Double-Edged Sword?",
+        "url": "https://arxiv.org/pdf/2411.11401",
+        "checked": "RQ2 and Figure 6, distinguishing whole review sessions, code inspection and reading or writing comments.",
+        "population": "29 professional developers performing 72 reviews across six Python or Java projects with injected issues.",
+        "observation": "Median total session times were 37 minutes manually and 42 minutes starting from an automated review.",
+        "uncertainty": "Descriptive medians, not an estimated penalty. Assistance to the reviewer differs from agent authorship of a change. Sessions include more than inspection."
+      },
+      {
+        "id": "fraser-2015-evosuite-testers",
+        "title": "Does Automated Unit Test Generation Really Help Software Testers? A Controlled Empirical Study",
+        "url": "https://www.evosuite.org/wp-content/papercite-data/pdf/tosem_userstudy.pdf",
+        "checked": "Testing metrics and fault detection across both studies.",
+        "population": "Human testers working on Java classes manually or with EvoSuite.",
+        "observation": "Structural coverage improved without a consistent corresponding gain in detecting current or future regression faults.",
+        "uncertainty": "Results differ by class and fault measure. Generated suites with human intervention are not independent assertions from coding agents."
+      },
+      {
+        "id": "actions-runner-pricing",
+        "title": "Actions runner pricing",
+        "url": "https://docs.github.com/en/billing/reference/actions-runner-pricing",
+        "checked": "GitHub billing reference, job rounding and runner SKU tables; not a research study.",
+        "population": "GitHub-hosted Actions jobs covered by the published rate schedule.",
+        "observation": "Published prices depend on runner class; job usage rounds up to whole minutes.",
+        "uncertainty": "Rates and contracts can change. A list price is not observed effective cost for a particular mix of jobs."
+      }
+    ],
+    "parameters": [
+      {
+        "identity": "rule.model.workHours/code", "status": "context-only",
+        "sourceIds": ["peng-2023-copilot-task", "metr-2025-experienced-maintainers"],
+        "applicability": "Opposite task-time contrasts motivate stratification by experience, repository and task, not pooling.",
+        "identificationLimit": "Completion time does not separate nominal manual effort from waits, retries and skill adjustments. Record active time by attempt, including unfinished work."
+      },
+      {
+        "identity": "rule.model.workMinutes/delegate", "status": "context-only",
+        "sourceIds": ["agenttime-2026", "metr-2026-measurement-update", "chou-2026-agent-managers"],
+        "applicability": "Measured session runtimes, overlap and human activity shares motivate separate agent and sponsor clocks.",
+        "identificationLimit": "Elapsed runtime is not nominal agent work. Trace machine service, pauses, CI and sponsor time separately with speed fixed."
+      },
+      {
+        "identity": "game.simulation.delegationSpeedPercent", "status": "context-only",
+        "sourceIds": ["agenttime-2026", "peng-2023-copilot-task", "metr-2025-experienced-maintainers"],
+        "applicability": "Agent runtimes vary by system. Access experiments concern human task completion, not autonomous processing speed.",
+        "identificationLimit": "Nominal demand and divisor can scale together without changing service time. Anchor demand and vary tool versions on matched tasks."
+      },
+      {
+        "identity": "developers.sessionLimit", "status": "context-only",
+        "sourceIds": ["long-2026-parallelpilot", "metr-2026-measurement-update"],
+        "applicability": "Concurrent usage can change with tooling and competing tasks.",
+        "identificationLimit": "Observed peaks can fall below entitlements. Obtain the configured limit, denied claims and CI slot-retention rules."
+      },
+      {
+        "identity": "developers.supervisionCapacity", "status": "context-only",
+        "sourceIds": ["long-2026-parallelpilot", "chou-2026-agent-managers"],
+        "applicability": "Coordination aids and task switching may alter supervision burden.",
+        "identificationLimit": "Peak use and activity shares do not identify overload. Vary active non-CI load at fixed tooling with a nonbinding cap and measure delays and errors."
+      },
+      {
+        "identity": "STEERING", "status": "context-only",
+        "sourceIds": ["chou-2026-agent-managers"],
+        "applicability": "Prompting and checking are observable sponsor activities distinct from independent review.",
+        "identificationLimit": "Time shares conflate frequency and duration. Time briefs, answers, verification and clarification individually by proficiency."
+      },
+      {
+        "identity": "game.simulation.aiTrust.verificationMinutes", "status": "context-only",
+        "sourceIds": ["delegation-2026", "metr-2025-experienced-maintainers", "review-assistance-2024", "sadowski-2018-google-code-review"],
+        "applicability": "Reported effort concerns and forecast errors motivate measuring perceived cost separately. Review sessions and feedback delay have different clocks from size-adjusted service.",
+        "identificationLimit": "No source jointly measures prior expected review minutes and actual inspection. Elicit expectations before delegation; time active inspection by size, revision and route independently of quotation."
+      },
+      {
+        "identity": "game.quality.copilot.mean/aiTrustTown", "status": "context-only",
+        "sourceIds": ["patchdiff-2025", "post-merge-2026"],
+        "applicability": "Benchmark checks and static analysis capture different aspects of submitted quality after selection.",
+        "identificationLimit": "Neither pass rates nor warnings measure latent health. Blindly adjudicate first attempts including failures and establish a score scale independently of defect density."
+      },
+      {
+        "identity": "game.simulation.repair.defectDensity", "status": "context-only",
+        "sourceIds": ["post-merge-2026", "patchdiff-2025"],
+        "applicability": "Comparing revisions and extending tests can uncover additional issues but cannot recover all introductions.",
+        "identificationLimit": "Merged warnings and failing patches do not count distinct faults per normalized change. Trace fault lineage by attempt and size, separating detection, repair, health and burst effects."
+      },
+      {
+        "identity": "rule.model.workHours/review", "status": "context-only",
+        "sourceIds": ["sadowski-2018-google-code-review", "review-assistance-2024"],
+        "applicability": "Separate waiting, reading code and writing comments; stratify by size.",
+        "identificationLimit": "Weekly effort, delay and session medians cannot recover baseline service weights. Observe active inspection per seat and revision without overrides."
+      },
+      {
+        "identity": "TestAsset.oracleQuality/createTestAsset", "status": "context-only",
+        "sourceIds": ["fraser-2015-evosuite-testers", "patchdiff-2025"],
+        "applicability": "Coverage and passing checks are incomplete evidence of fault detection.",
+        "identificationLimit": "Verify use of the generic fallback. On known faults trace trigger, observation and recognition separately by asset origin; aggregate escapes do not identify recognition."
+      },
+      {
+        "identity": "game.simulation.testing.hourlyEngineeringCost", "status": "gap",
+        "sourceIds": [],
+        "applicability": "No loaded compensation and allocation data for the target workforce.",
+        "identificationLimit": "Obtain payroll and scheduled hours under a declared cost convention. Occupied time is not incremental cash savings."
+      },
+      {
+        "identity": "game.simulation.testing.runnerCostPerMinute", "status": "context-only",
+        "sourceIds": ["actions-runner-pricing"],
+        "applicability": "Published billing units can differ from modeled continuous service minutes.",
+        "identificationLimit": "Reconcile invoices with jobs by runner class, period, rounding and allowances. Do not price queue time or infer a universal rate."
+      },
+      {
+        "identity": "adoptionEconomics.usdPerMillionTokenEquivalents", "status": "gap",
+        "sourceIds": [],
+        "applicability": "No verified bridge between synthetic token equivalents and billable provider units.",
+        "identificationLimit": "Match metered usage to invoices by model, input, output and cache status; separate testing charges before deriving any conversion."
+      },
+      {
+        "identity": "adoptionEconomics.cleanMergeValueUsd", "status": "gap",
+        "sourceIds": [],
+        "applicability": "No downstream value observations for the evaluator's clean-at-cutoff classification.",
+        "identificationLimit": "Merge counts cannot identify benefit. Compare downstream outcomes and delayed failures against a declared counterfactual and valuation horizon."
+      }
+    ]
+  },
   "scientificDiscrepancies": [
     {
       "id": "D1",

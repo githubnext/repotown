@@ -34,6 +34,26 @@ test("adoption audit separates numeric provenance from contextual sources and le
   assert.equal(parameters.filter(row => row.empiricalSource !== "unknown").length, 8);
 });
 
+test("primary review joins every historical input once, with resolvable context or an explicit gap", () => {
+  const { parameters: links, sources } = audit.parameterLiterature;
+  const doc = readFileSync(new URL("../spec/empirical/adoption-literature.md", import.meta.url), "utf8");
+  const ids = new Set(sources.map(row => row.id));
+  assert.equal(ids.size, sources.length);
+  assert.deepEqual(links.map(row => row.identity).sort(), parameters.map(row => row.identity).sort());
+  for (const source of sources) {
+    assert.equal(new URL(source.url).protocol, "https:", source.id);
+    assert.ok(doc.includes(`](${source.url})`), source.id);
+    for (const field of ["title", "checked", "population", "observation", "uncertainty"])
+      assert.ok(source[field]?.trim(), `${source.id}: ${field}`);
+  }
+  for (const row of links) {
+    assert.equal(row.status, row.sourceIds.length ? "context-only" : "gap", row.identity);
+    assert.ok(row.applicability.trim() && row.identificationLimit.trim(), row.identity);
+    for (const id of row.sourceIds) assert.ok(ids.has(id), `${row.identity}: ${id}`);
+  }
+  assert.deepEqual(new Set(links.flatMap(row => row.sourceIds)), ids);
+});
+
 test("research matrix covers the frozen design without attributing policy effects to parameters", () => {
   const doc = readFileSync(new URL("../spec/empirical/enterprise-calibration.md", import.meta.url), "utf8");
   const table = doc.split("| Factor | Parameter | Sensitivity |")[1].split("\n\n")[0];
