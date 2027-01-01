@@ -6,8 +6,10 @@ import { PassThrough } from "node:stream";
 import test from "node:test";
 import { runRepotownCli } from "../src/cli/repotown.mjs";
 import { createStudiesMcpServer } from "../src/mcp/server.mjs";
-import { phase2gCohort } from "../src/studies/adoption-cohort.mjs";
+import { resolveStudy } from "../public/studies.js";
+import { phase2gCohort, phase2gOutcomeQualification } from "../src/studies/adoption-cohort.mjs";
 import { createStudiesService } from "../src/studies/api.mjs";
+import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
 
 test("cohort analysis rejects partial, corrupt, duplicated and incompatible batches", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "adoption-cohort-"));
@@ -61,4 +63,30 @@ test("MCP adoption cohort routes the complete report without truncation", async 
   assert.deepEqual(result.result.structuredContent, expected);
   input.end();
   await running;
+});
+
+test("Phase 2G family interpretation discloses an unqualified dependency graph", async () => {
+  const { entry } = await resolveStudy("agent-adoption-verification");
+  const currentAdoptionMetadata = {
+    metricDependencyGraphVersion: 2,
+    limitations: entry.limitations,
+    metricsMeta: buildMetricsMetadata(entry),
+  };
+  const qualification = phase2gOutcomeQualification(currentAdoptionMetadata);
+  assert.equal(qualification.status, "not-qualified");
+  assert.equal(qualification.graphStatus, "incomplete");
+  assert.equal(qualification.scopedLimitationsPresent, true);
+  assert.match(qualification.message, /scorecard is preserved as computed/);
+  assert.match(qualification.message, /Treat family decisions as descriptive/);
+
+  const scoped = { id: "cutoff", measurements: ["cleanMerges"] };
+  const complete = phase2gOutcomeQualification({
+    metricDependencyGraphVersion: 2,
+    limitations: [scoped],
+    metricsMeta: [
+      { name: "cleanMerges", dependencyGraphStatus: "complete", dependsOn: [] },
+    ],
+  });
+  assert.equal(complete.status, "eligible");
+  assert.equal(complete.graphStatus, "complete");
 });

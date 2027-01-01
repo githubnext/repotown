@@ -940,6 +940,7 @@ export const studiesCommand = {
         const report = await withCliErrors(() => service.adoptionCohort(parseCsvList(runIds)));
         await emitOutput(report, { values, stdout, formatText: r =>
           `Phase 2G: ${r.phase2g.observedSeeds} paired seeds; ${r.trialCount} audited cells.\n` +
+          `${r.phase2g.qualification.message}\n` +
           Object.entries(r.phase2g.family).map(([name, effect]) =>
             `  ${name}: ${effect.delta}, [${effect.simultaneousCi.join(", ")}], ${effect.decision}`).join("\n") });
       },

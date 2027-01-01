@@ -246,6 +246,13 @@ recorded revision for independent replay and implementation verification.
 Incomplete cohorts and inactive or incompatible designs are rejected. The
 existing historical pointwise estimates remain unchanged.
 
+The Phase 2G family scorecard is preserved as computed, but the current
+adoption metric dependency graph is incomplete while measurement-scoped
+limitations are present. The cohort result reports this under
+`phase2g.qualification` with `status: "not-qualified"`; treat family decision
+labels as descriptive rather than graph-qualified outcome claims. This caveat
+does not alter the recorded scorecard or checkpoints.
+
 ### Exploratory generation controls
 
 Before running this diagnostic, reserve synthetic seeds 930001–930004 for
