@@ -1,9 +1,30 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import historical from "../spec/empirical/fixtures/agent-adoption-qualification-v1.json" with { type: "json" };
 import { adoptionPanels } from "../src/studies/adoption-panels.mjs";
 import { analyzeMechanisms, rankSwitches, testingSummary } from "../src/studies/adoption-mechanisms.mjs";
 import { createStudiesService } from "../src/studies/api.mjs";
 import { adoptionObservation } from "../public/cracktro/studies/adoption-trial.js";
+
+test("published mechanisms cover the declared design without replacing or dropping historical exclusions", () => {
+  const report = JSON.parse(readFileSync(new URL("../spec/empirical/fixtures/agent-adoption-mechanisms-v1.json", import.meta.url), "utf8"));
+  const { specs, protocols } = adoptionPanels(process.cwd());
+  assert.deepEqual(report.protocols, protocols);
+  assert.deepEqual(Object.keys(report.runs), Object.keys(specs));
+  for (const [name, spec] of Object.entries(specs)) {
+    assert.equal(report.runs[name].cells, spec.seeds.length * Object.keys(spec.arms).length);
+  }
+  for (const row of historical.morris.points) {
+    const inactive = report.runs[`policy-${row.index}`].historicalGateInactive;
+    assert.deepEqual(inactive.map(r => `${r.arm}:${r.seed}`).sort(), row.inactive.toSorted());
+  }
+  assert.equal(report.availability.matchingHistoricalScreen, true);
+  assert.deepEqual(report.availability.nonGenerationMismatchPoints, []);
+  assert.equal(report.availability.testing.exits.noRequest,
+    historical.morris.points.reduce((total, row) => total + row.noGeneratedCandidate.length, 0));
+  assert.equal(report.anchor.cleanMerges.delta, historical.cohort.phase2g.family["B-A"].delta);
+});
 
 test("all predeclared variants resolve through Studies without silently changing arms", async () => {
   const service = createStudiesService();

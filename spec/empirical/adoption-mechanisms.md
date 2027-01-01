@@ -4,6 +4,101 @@ Exploratory synthetic diagnostics, not a replacement for the
 [qualified fixed cohort](adoption-qualification.md). No refitting, retuning,
 automatic remediation or changes to the historical exposure gates.
 
+**Finding: congestion emerges, but the delivery result depends on the
+assumptions.** With identical demand and reviewer supply, more ready work
+competes for assignments. Waiting still rises after matching both nominal
+implementation demand and initial defect generation. But matching initial
+defects alone changes the four-seed clean-merge adoption estimate from
+−1.75 to +2.50, and the staffing interaction from +4.25 to −0.50. The
+model does not establish a universal verification paradox or its workplace
+magnitude. The [publication](fixtures/agent-adoption-mechanisms-v1.json)
+contains 1,744 cells in 54 runs, **not 1,744 independent observations**.
+
+## Before and after: recovering the denominators
+
+The question's percentages are reference claims, not all recoverable
+as the same contrast. We used the original 80 seeds, four days, manual A
+versus access and delegation B, two reviewers and baseline quotation.
+Percent change is the ratio of arm means minus one. Brackets are paired
+pointwise 95% intervals on **absolute B−A**. Do not mix them with the
+historical simultaneous intervals or interpret a replay as replication.
+
+| Quantity | Reference claim | A | B | Change | B−A [interval] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Implementation h | −86% | 107.14 | 15.94 | −85.1% | −91.20 [−94.94, −86.95] |
+| All occupied human h | — | 156.78 | 80.72 | −48.5% | −76.06 [−79.30, −72.76] |
+| Submissions | +40% | 11.46 | 15.55 | +35.7% | +4.09 [3.71, 4.47] |
+| Distinct introductions | +150% | 4.65 | 10.20 | +119.4% | +5.55 [4.71, 6.45] |
+| Offered approval seats | — | 12.76 | 18.15 | +42.2% | +5.39 [4.84, 5.95] |
+| Assigned quotation h | Nearly flat | 26.36 | 31.15 | +18.2% | +4.79 [2.81, 6.79] |
+| Request waiting h | +63% | 289.50 | 523.99 | +81.0% | +234.49 [201.72, 267.64] |
+| Clean merges | +0.0875 absolute | 5 | 5.0875 | +1.75% | +0.0875 [−0.475, 0.638] |
+
+The clean-merge difference, unfinished issues (10.1 → 9.625) and censored
+defects (2.65 → 6.625) reproduce the published anchor exactly. **Censored**
+defects rise 150% and **ready seats** rise about 40%; neither is the
+requested production measure. This coincidence cannot establish how the
+reference claims were derived. Without their raw denominators we cannot
+attribute the numerical differences to drift or a particular aggregation.
+
+### D1: labor is displaced, not all saved
+
+The 91.20 fewer implementation hours are offset by 15.15 additional
+non-implementation hours. Delegation rises 0 → 1.36 h, supervision
+0 → 2.31 (including 2.07 comprehension), review occupation 41.36 → 48.60,
+testing 2.01 → 2.17 and repair 4.79 → 9.71. Reinspection rises 0.80 → 1.94
+inside review. These are not all independent buckets. With 192 scheduled
+hours in each arm, idle time grows 25.62 → 102.64. B has 18.26 agent
+hours, not additional human hours. Open pulls grow 5.56 → 9.18 and
+pending verifications 0.33 → 0.73. Neither integration nor complete rework
+is separately measured; no payroll or eventual throughput saving follows.
+
+There is acceleration **by construction**: nominal demand per claim falls
+6.36 → 1.80 h. In the pilot, matching the base quote increases B demand on
+63 common task starts from 2.14 to 6.72 h, yet B−A attended implementation
+remains −86.53 h versus −87.90 native. Delegated machine work does not
+occupy a human as manual work does; the switch does not match that
+accounting, speed or concurrency. The common subset is selected after
+assignment, not a controlled estimate among all arrivals.
+
+### D2: volume alone does not explain defect generation
+
+Mean within-seed introductions rise 0.324 → 0.637 per claim, 0.406 → 0.656
+per submission, 0.361 → 0.560 per production revision, and 1.008 → 1.629
+per 100 changed lines. These rates have 80 pairs. Changed surface rises
+461.25 → 626.56 synthetic lines. Initial introductions rise 4.575 → 10.1375;
+repair introductions **fall** 0.075 → 0.0625 despite repair attempts
+doubling 1.30 → 2.60. Only 49 pairs support a repair-attempt denominator.
+No repeated implementation claims or CI retries occurred; inferred local
+retries rise 1.25 → 1.55, adding only 0.30 lines on average. That accounts
+for surface, not the causal effect of a retry on quality.
+
+Initial modeled quality falls 86.98 → 79.69; 4.2125 B defects are flagged
+as author-assumption faults, a subset, not a count of preventable defects.
+On 61 common B assessments the matched rule lowers mean initial defects
+per task from 0.690 to 0.436. Across **all** pilot cells, B−A initial defects
+per assessment fall from +0.338 to +0.081 with defect matching and +0.010
+with both switches. The excess is sensitive to origin rules, not principally
+new damage from repair. See [production definitions](adoption-production.md).
+
+### D3: assignment hides demand
+
+Of 12.76 → 18.15 offered seats, 12.38 → 17.31 become ready. Eligible
+revisions rise 10.50 → 16.18, assignments only 8.69 → 9.93. Open assigned
+seats stay at 1.66, while unassigned seats rise **3.90 → 7.51**. There is
+no sampled price for the unassigned seats. Their effort is unknown, not
+zero. The assigned quotation is a selected measure of service, not demand.
+
+At 64 reviewer-hours, saturation rises 75.6% → 95.3%, idle hours fall
+10.77 → 2.35 and ready-time burstiness rises 0.165 → 0.274. On-shift wait
+grows 67.37 → 167.24 h (competing assignments 40.33 → 122.20); the other
+134.61 h of additional wait accrue outside reviewer shifts. Preparation
+grows 18.92 → 21.15 h but fragmentation falls 1.335 → 1.292 inspection
+runs per pair. Increased fragmentation is **not** supported here.
+These are overlapping clocks and descriptive associations, not an
+additive causal decomposition. The setup and interruption controls below
+hold offered tasks, not endogenous review arrival times, fixed.
+
 ## Design fixed before execution
 
 Use the same four development seeds 950101–950104 and complete A–H blocks
@@ -91,7 +186,7 @@ These diagnostics do not identify a causal effect among users.
   ranks hold the full-sample exposure classification fixed.
 * Store realized group **counts**, not pooled outcome means by generation.
   Post-treatment selection and changing mixtures of arms and points would
-  make those comparisons misleading. `runs[].historicalGateInactive` records
+  make those comparisons misleading. `runs[point].historicalGateInactive` records
   the original activity check, not an exclusion from policy estimates.
 
 ## Generation, execution and protection
@@ -197,7 +292,12 @@ stress test, not a new estimate of that family's uncertainty.
 Reallocation shrinks author supply from 128 to 64 hours rather than
 increasing total scheduled hours from 192 to 256. E submissions fall
 from 11.75 to 5.25; F from 15.5 to 15. The larger interaction is partly
-a **worse manual comparator**, not a free staffing gain. Day seven adds
+a **worse manual comparator**, not a free staffing gain. Five E/G cells
+miss the original activity gate, so this is assignment, not the effect of
+four active reviewers. Pilot pointwise interaction intervals are [2.75, 5]
+native, [3.25, 11.25] reallocated, [3, 8] sustained and [3.5, 7.25]
+stopped. Under matched defects alone the interval is [−2.5, 1.51]:
+the sign change does **not** establish a reversal. Day seven adds
 one working day. With stopped intake, 7.5 of B's 10.25 day-four open
 seats remain, 1.5 complete and 1.25 are removed. A further 1.75 seats
 arrive from work in progress, leaving nine open versus 13 under continued
@@ -220,12 +320,73 @@ a treatment effect. The portfolio lacks subweek waits; neither adapter
 tests adoption, defect creation, generated protection or clean merges.
 See [transfer scorecards and omitted mechanisms](adoption-transfer.md).
 
+## Sensitivity and rank stability
+
+The 32 passive runs reproduce the historical balanced and supplemental
+screen at published JSON precision, the 19 historical inactive labels and
+**all 469** non-generation identities by point, arm and seed.
+The original gate supports 11/28 steps per outcome. Counting legitimate
+non-use supports **28/28 for 12 balanced outcomes, 25/28 for escape
+probability**: implementation, defects and staffing lack trajectory 1
+(zero-based) for that ratio. The same three are absent for F−E and the
+staffing interaction on escape probability. Do not impute them. Gaining
+assignment support did not create any new service exposure.
+
+| Clean-merge response | Leading assignment factor | Ranks omitting trajectories 0, 1, 2, 3 |
+| --- | --- | --- |
+| Balanced | Staffing | 1, 1, 1, 1 |
+| B−A | Implementation | 2, 2, 2, 1 |
+| F−E | Implementation | 1, 2, 1, 1 |
+| Staffing interaction | Defects | 2, 1, 1, 1 |
+| C−A | Review policy pair | 1, 1, 1, 2 |
+| D−B | Minutes / review pair (tie) | 1, 2, 1, 1 / 2, 1, 4, 2 |
+| Quotation interaction | Minutes | 1, 1, 3, 1 |
+
+Compared with the exposure-gated ranking, balanced clean merges shift
+from defects to staffing and waiting from implementation to staffing.
+Implementation remains first for introductions and minutes for human
+implementation hours. Staffing here is a **responsibility policy**, not
+the A–H reviewer-count contrast. None of these ranks validates a coefficient.
+
+All seven controlled and seven organizational switches have complete
+clean-merge pairs. Six in each balanced screen survive the separate
+opportunity/window audit. Setup leads controlled clean delivery (whole-seed
+omission ranks 2,1,1,2); initial defects lead B−A (1,1,2,1). Reallocation
+leads same-window organizational delivery (1,1,2,1); minutes lead B−A
+(1,1,1,3), where reallocation cannot apply. Including horizon makes the
+longer cumulative window first on every omission. The only incomplete
+organizational edge is reallocation on escape probability (seed 950102:
+balanced, F−E and staffing interaction). The published `transitions`,
+`support`, `statistics` and `leaveOneOutRanks` retain the full audit.
+
+**Evidence priorities.** Measure actual reviewer availability and competing
+work, effort by attempted task and supervision time, and blind initial defect
+adjudication by producer and surface; separate perceived review cost from
+actual review minutes. The [evidence map](adoption-literature.md#coding-agent-adoption)
+finds context for 12 inputs and explicit gaps for three. All nine hypothetical
+and six convenience numbers remain uncalibrated. The labor, fault and review
+clocks do not identify real-world productivity, safety or long-run adoption.
+
 ## Reproduction
 
 Use a fresh Studies store, Node 26.15.1 and the checked-out source build.
 The [machine-readable publication](fixtures/agent-adoption-mechanisms-v1.json)
 contains observations reduced from runs, **not** editable checkpoints.
 These are normal Studies commands, not another execution service.
+
+The publication uses 1,024 policy cells, 480 diagnostic cells, 64 post
+hoc targeting cells, 160 anchor cells and 16 transfer cells. `runs` records
+source revisions, Node, fingerprints and ordered trial digests. Execution
+spanned `7002c4a` through `12abd76` with the same native worker digest.
+Implementation, policy-5 and transfer resumed after interruption. Two
+mixed-observer pilots (native and policy-4) failed the instrumentation
+consistency check and were replaced in full. Preparation and interruption
+were also rerun to retain direct bypass counts. Only the replacements
+enter this report. All 54 records passed checkpoint, definition, planned
+cell and saved-result checks. Independent `studies verify` replays covered
+native, policy-4, matched, independent, regions, regions-independent and
+transfer (208 cells), not the entire matrix. A second reduction with
+reversed run IDs reproduced every published field.
 
 ```sh
 npm ci
