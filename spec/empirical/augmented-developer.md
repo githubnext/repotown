@@ -148,6 +148,9 @@ none establishes a fitted RepoTown productivity or learning coefficient.
 Cui's completed-task contrast and METR's task-time contrast are candidate
 empirical targets only, pending the catalog's listed source-verification gaps;
 they are not classified as calibrated parameters.
+The same catalog records review and interruption studies separately: their
+comment, latency, defect and first-edit observations do not identify a universal
+review-detection rate, active-effort duration or interruption penalty.
 
 The literature does not resolve why coding-agent productivity results diverge.
 The model therefore keeps developer experience, repository familiarity, task
