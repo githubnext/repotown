@@ -81,6 +81,8 @@ function convergence(design, looks) {
 function evidenceView(result) {
   const { identity: { source, spec }, forecasts, greeks, history, stop } = result;
   const adaptive = spec.sampling.precision !== undefined;
+  const earlyStop = result.blocks.length < spec.sampling.blocks;
+  const interimLooks = adaptive && (spec.sampling.looks?.length ?? 1) > 1;
   return {
     version: 1,
     provenance: { source, verification: "unverified", kind: spec.kind, origin: spec.origin,
@@ -92,8 +94,9 @@ function evidenceView(result) {
       simultaneous95: history.at(-1)?.simultaneous95 ?? null },
     interpretation: {
       band: "Empirical prediction band conditional on the specified simulation, not validated coverage",
-      meanInterval: adaptive ? "Block-normal interval; descriptive after adaptive stopping" :
-        "Nominal block-normal interval for the mean",
+      meanInterval: earlyStop ? "Block-normal interval; descriptive after an early precision stop" :
+        interimLooks ? "Block-normal interval; descriptive with interim precision monitoring (no early stop)" :
+          "Nominal block-normal interval for the mean",
       sensitivities: "Local matched perturbations; diagnostics are not global validity tests",
     },
     outcomes: Object.fromEntries(Object.entries(forecasts).map(([outcome, series]) => [outcome,

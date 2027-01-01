@@ -57,9 +57,12 @@ export async function forecastCLI(args, run) {
     if (typeof value === "number" && !Number.isFinite(value)) throw new Error(`Nonfinite forecast result: ${key}`);
     return value;
   });
+  const previousInterval = "Block-normal interval; descriptive after adaptive stopping";
   if (original && !isDeepStrictEqual({ ...original, identity: { ...original.identity, source },
     ...(original.evidence && { evidence: { ...original.evidence,
-      provenance: { ...original.evidence.provenance, source } } }),
+      provenance: { ...original.evidence.provenance, source },
+      ...(original.identity.spec.sampling.precision && original.evidence.interpretation?.meanInterval === previousInterval &&
+        { interpretation: { ...original.evidence.interpretation, meanInterval: result.evidence.interpretation.meanInterval } }) } }),
     ...(original.optimization && { optimization: { ...original.optimization, source } }) }, JSON.parse(output)))
     throw new Error(`Forecast replay diverged: ${original.identity.source} vs ${source}`);
   console.log(output);

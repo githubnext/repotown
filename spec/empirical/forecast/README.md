@@ -39,9 +39,12 @@ block-normal mean intervals, Monte Carlo standard errors, stopping history
 and outcome-specific sensitivity diagnostics. It leaves the forecast,
 optimization and historical archives unchanged; full replay reproduces the
 view when present. Bands describe simulated paths conditional on the
-declared inputs, not verified real-world coverage. Under adaptive stopping,
-ordinary mean intervals are descriptive; only the separately reported
-precision-target `simultaneous95` is stopping-adjusted. The view records the
+declared inputs, not verified real-world coverage. With interim precision
+monitoring, ordinary mean intervals are descriptive whether the run stops
+early or reaches its budget; a final-only precision look does not stop
+early. Only the separately reported precision-target `simultaneous95` is
+stopping-adjusted. Replay updates the original evidence view's former generic
+adaptive-stopping label to reflect what occurred. The view records the
 declared source, origin, kind and calibration label, but does not authenticate
 them: claim scope is unestablished and external validation is unknown. A label,
 digest, or computed simulation result alone is not empirical or independent
