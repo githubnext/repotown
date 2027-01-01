@@ -42,6 +42,7 @@ export { QUALITY_METRIC_DEFINITIONS, seededPrng, sortedQuantile };
  *   denominator: string,
  *   version: number,
  *   sourceMechanism: string,
+ *   dependsOn?: string[],
  *   wireType: string,
  *   description: string,
  *   limitations?: Array<Record<string, any>>
@@ -151,6 +152,7 @@ export function detectSentinel(entry, metric) {
  *   template?: string,
  *   primary?: string,
  *   metrics: string[],
+ *   metricDefinitions?: Record<string, any>,
  *   interpretation?: string,
  *   limitations?: Array<Record<string, any>>
  * }} entry
@@ -192,9 +194,7 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       if (name === completionEstimand.metric) role = "primary";
       else if (role === "primary") role = "diagnostic";
     }
-    const limitations = declaredLimitations.filter(limitation =>
-      Array.isArray(limitation?.measurements) && limitation.measurements.includes(name),
-    );
+    const limitations = baseDef.limitations ?? [];
     return {
       id: name,
       name,
@@ -212,8 +212,9 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       denominator: baseDef.denominator,
       version: baseDef.version,
       sourceMechanism: baseDef.sourceMechanism,
+      ...(baseDef.dependsOn && { dependsOn: baseDef.dependsOn }),
       wireType,
-      description: `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
+      description: baseDef.description ?? `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
       ...(limitations.length ? { limitations } : {}),
     };
   });
@@ -234,24 +235,21 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
 export function metricSemanticMismatches(a, b) {
   /** @type {(keyof MetricMetadata)[]} */
   const fields = ["id", "unit", "direction", "population", "denominator", "observationInterval",
-    "aggregation", "version", "epistemicStatus", "sentinel", "censoredWhenSentinel", "missingData", "sourceMechanism"];
+    "aggregation", "version", "epistemicStatus", "sentinel", "censoredWhenSentinel", "missingData", "sourceMechanism",
+    "dependsOn"];
   return fields.flatMap(field => {
     const left = a[field], right = b[field];
-    if (left === undefined || right === undefined || left === right) return [];
+    const unknown = value => value === undefined || field !== "sentinel" && (value === null || value === "");
+    if (unknown(left) || unknown(right)) {
+      if (field === "dependsOn" && left === undefined && right === undefined) return [];
+      return [`${a.name ?? a.id ?? "metric"} ${field} is not declared on ${unknown(left) && unknown(right) ?
+        "either run" : unknown(left) ? "the first run" : "the second run"}`];
+    }
+    if (left === right) return [];
+    if (Array.isArray(left) && Array.isArray(right) &&
+        JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())) return [];
     return [`${a.name ?? a.id ?? "metric"} ${field} "${String(left)}" vs "${String(right)}"`];
   });
-}
-
-/**
- * Compute deterministic percentile bootstrap CI of the mean via the shared canonical helper.
- * @param {readonly number[]} values
- * @param {string} seedKey
- * @param {number} [draws]
- * @param {number} [alpha]
- * @returns {[number, number] | null}
- */
-export function bootstrapMeanCi(values, seedKey, draws = 1000, alpha = 0.05) {
-  return bootstrapMeanCi95(values, seedKey, draws, alpha);
 }
 
 /**
@@ -329,7 +327,7 @@ export function summarizeArmMetric(entry, arm, samples, meta, plannedSeeds) {
     const variance = series.observed.reduce((acc, x) => acc + (x - meanVal) ** 2, 0) / (n - 1);
     sd = Math.sqrt(variance);
   }
-  const ci95 = n >= 2 ? bootstrapMeanCi(series.observed, `arm:${entry.id}:${arm}:${meta.name}`) : null;
+  const ci95 = n >= 2 ? bootstrapMeanCi95(series.observed, `arm:${entry.id}:${arm}:${meta.name}`) : null;
 
   return {
     metric: meta.name,
@@ -406,7 +404,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
     }
     const pair = options.adoption;
     const ci95 = pair ? adoptionEffect(pair.report, meta.name, pair.candidate, pair.reference)?.ci95 ?? null :
-      (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi(diffs, seedKey, draws) : null;
+      (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi95(diffs, seedKey, draws) : null;
     const relativeDelta = delta !== null && refMean !== null && Math.abs(refMean) > 1e-12
       ? delta / Math.abs(refMean)
       : null;

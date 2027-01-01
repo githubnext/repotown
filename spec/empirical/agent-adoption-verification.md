@@ -122,9 +122,312 @@ the achieved sample and precision without a confirmatory claim. No
 favorable-result stopping is permitted.
 
 This declaration does not change the historical pilot, replication or
-archived measurements. The current workload only supports four days;
-longer horizons and independent intervention validation remain separate
-open requirements.
+archived measurements. Independent intervention validation remains open.
+
+### Phase 2G fixed-cohort scorecard
+
+The fixed cohort completed 80 matched seed blocks and 640 cells, in five
+16-seed batches. The audit found no inactive treatments or unmatched
+within-block inputs. The default matched panel used native implementation
+and defect generation, not `implementation=matched` or `defects=matched`.
+The shared execution revision was
+`13e9c58292d7e9cf3c3efb25d9780626bab705f6`, Node 26.15.1,
+worker SHA-256 `782cfe9be2a67cae56c3293e627cecaaa4a27f72a3825f0547ab906f5e95ba98`,
+recipe SHA-256 `aba4d16fb43ee8a6282a88df544bed92945c33b5dad7fea359e693f1ac82ce2d`,
+and ODD SHA-256 `0b89023ece295a21abd540a747df03d08dc4f7dad4c4d79245ca30c874d89b99`.
+The second batch was resumed after its computational time budget expired;
+the fixed seeds and stopping rule were unchanged. All five batches replayed
+all 640 cells without mismatch at that revision, with fingerprints and
+checkpoints verified independently of the exposure audit.
+
+The same fixed seeds and arms were re-executed at
+`6cc78c7fdcb6b978c875487c0ead3715b1736d13`, with Node 26.15.1 and two
+workers. All 640 cells completed, passed the exposure and matched-input
+audit, and replayed without mismatch at that revision. The nine-effect
+family exactly matches the table below. This is implementation reproduction
+on reused seeds, not a second independent replication. Execution wall times
+for the five batches were 100.558, 107.103, 96.194, 100.863 and 66.685
+seconds; replay times were approximately 68, 71, 70, 70 and 77 seconds.
+No external inference was used. The runs are, in seed order:
+`run-20270101010923-agent-adoption-verificat-20400106`,
+`run-20270101011118-agent-adoption-verificat-45ee4bf8`,
+`run-20270101011305-agent-adoption-verificat-89000cc7`,
+`run-20270101011443-agent-adoption-verificat-723ac5a8`, and
+`run-20270101011624-agent-adoption-verificat-47bb10fc`.
+The original cohort does not pass the later implementation fingerprint
+check; the new runs retain their own execution provenance.
+
+The table gives paired mean differences in clean merges at cutoff, rounded
+to three decimals, and the nine adjusted percentile-bootstrap intervals.
+The existing `adoptionFactorial` Phase 2G option resamples complete seed
+differences 1,000 times per contrast with alpha 0.05/9. Approximate
+simultaneous coverage is not guaranteed; only about three bootstrap draws
+resolve each extreme tail, so Monte Carlo precision is limited. An increase
+requires the whole interval above +1; equivalence requires it strictly
+inside −1 to +1. The margin is an assumption, not a workplace standard.
+
+| Contrast | Difference | Adjusted interval | Half-width | Decision |
+|---|---:|---|---:|---|
+| B−A | 0.088 | [−0.752, 0.903] | 0.827 | Practically equivalent |
+| D−C | 1.338 | [0.397, 2.254] | 0.929 | Inconclusive |
+| C−A | 1.950 | [1.382, 2.581] | 0.599 | Increase |
+| D−B | 3.200 | [2.460, 3.890] | 0.715 | Increase |
+| F−B | 3.488 | [2.883, 4.065] | 0.591 | Increase |
+| E−A | 1.450 | [1.047, 1.875] | 0.414 | Increase |
+| (D−C)−(B−A) | 1.250 | [0.414, 2.156] | 0.871 | Inconclusive |
+| (F−E)−(B−A) | 2.038 | [1.438, 2.725] | 0.644 | Increase |
+| ((H−G)−(F−E))−((D−C)−(B−A)) | −1.463 | [−2.464, −0.476] | 0.994 | Inconclusive |
+
+As a post-hoc Monte Carlo sensitivity check, recomputing B−A and E−A with
+20,000 draws and ten deterministic keys
+`posthoc-phase2g-tail-stability:<contrast>:0` through `:9` retained the
+same respective equivalence and increase decisions in all ten runs. B−A's
+upper endpoints ranged from 0.875 to 0.925; E−A's lower endpoints ranged
+from 1.013 to 1.038. This checks only random resampling precision for two
+contrasts, not coverage, model validity or the robustness of other effects.
+The preregistered 1,000-draw results above remain the primary analysis.
+
+These are synthetic through-cutoff conclusions, not eventual clean delivery
+or empirical and intervention validation. Mean unfinished issues per seed
+for A–H were 10.100, 9.625, 7.075, 4.238, 8.325, 5.050, 6.338 and 2.238;
+mean censored defects were 2.650, 6.625, 1.350, 2.825, 1.938, 3.450,
+1.063 and 1.425. Outstanding work and defects limit safety and
+sustainability interpretation. Reviewer quotation, staffing and agent
+access are simulated interventions, and the nine estimates are not nine
+independent replications. Matching input tapes does not make endogenous
+retries, repairs or later detection identical.
+
+For mechanism diagnosis only, the following are exploratory paired
+differences and **pointwise**, unadjusted 95% bootstrap intervals. They are
+not part of the nine-effect family above.
+
+| Measurement | B−A (two reviewers) | F−E (four reviewers) |
+|---|---|---|
+| Human implementation hours | −91.20 [−95.06, −87.18] | −87.70 [−91.47, −83.87] |
+| Ready approval seats | +4.94 [4.41, 5.43] | +5.73 [5.05, 6.39] |
+| Waiting request-hours | +234.49 [202.07, 267.50] | +58.29 [32.75, 85.92] |
+| Inspection hours per ready seat | −0.243 [−0.382, −0.105] | +0.087 [−0.044, 0.213] |
+
+These are not additive causal decompositions: occupations overlap other
+processes, seats need not receive a review, and request-hours are not human
+labor. Inspection per ready seat is not comparable-work verification
+effectiveness. Escape-fraction differences have only 79 complete pairs and
+the existing reducer withholds their intervals; latent defects are also
+right-censored, so these runs cannot establish a safety effect.
+
+The persisted batch IDs, in seed order, are
+`run-20261231231555-agent-adoption-verificat-6d867a04`,
+`run-20261231231711-agent-adoption-verificat-0498ec1f`,
+`run-20261231232122-agent-adoption-verificat-21df927e`,
+`run-20261231232453-agent-adoption-verificat-ffe90f5f`, and
+`run-20261231232913-agent-adoption-verificat-21dd99d8`. Retrieve and
+verify each with the Studies commands below. With all five runs in the same
+Studies store, reproduce the adjusted family through the supported combined
+operation (the comma-separated IDs below are a single argument):
+
+```sh
+./repotown studies adoption-cohort run-20261231231555-agent-adoption-verificat-6d867a04,run-20261231231711-agent-adoption-verificat-0498ec1f,run-20261231232122-agent-adoption-verificat-21df927e,run-20261231232453-agent-adoption-verificat-ffe90f5f,run-20261231232913-agent-adoption-verificat-21dd99d8 --json
+```
+
+MCP clients call `study_adoption_cohort` with those IDs in `runIds`; the
+programmatic equivalent is `service.adoptionCohort(runIds)`. The operation
+checks the complete fixed seed set, run and checkpoint integrity, recorded
+provenance compatibility, and the adoption receipt/exposure/protocol audit
+before reporting the family. It does not replay simulations or verify recorded
+fingerprints against historical source files: run `studies verify` at the
+recorded revision for independent replay and implementation verification.
+Incomplete cohorts and inactive or incompatible designs are rejected. The
+existing historical pointwise estimates remain unchanged.
+
+### Exploratory generation controls
+
+Before running this diagnostic, reserve synthetic seeds 930001–930004 for
+four complete A–H blocks per seed: native implementation and defects,
+matched nominal implementation only, matched initial defects only, and both
+matched. Keep all other default guarded controls and enable opt-in defect
+lineage and verification-demand receipts. Report all four control settings,
+including failed or inactive cells, using the same seeds.
+Compare each policy with the native baseline within seed and adoption arm;
+inspect claims and initial defect assessments as well as implementation
+occupation, distinct introductions, clean merges, unfinished demand and
+censored defects. Never count the four shared-input controls as independent
+replications or treat their sequential differences as additive causal
+contributions. These four seeds are descriptive mechanism probes, not a
+power calculation or workplace validation. Matched nominal work does not
+match human attention, and matched initial defects do not match subsequent
+repair, detection or regression.
+
+All 128 cells completed at revision
+`8d4ea70aa6bc44d25a9740cdb917768286998c28` with zero inactive treatments.
+Input tapes and non-treatment population attributes matched within each
+seed across settings; no replay verification is claimed for this panel.
+Each cell below is the four-seed mean of
+`implementation hours / introduced defects / clean merges / unfinished issues / censored defects`.
+These are descriptive cutoff measurements, not estimated causal effects.
+
+| Setting | A | B | C | D | E | F | G | H |
+|---|---|---|---|---|---|---|---|---|
+| Native | 101.96/4.25/6.00/9.25/2.00 | 18.88/8.75/4.75/9.50/5.75 | 101.95/5.00/7.50/6.50/0.75 | 8.86/7.25/6.75/6.25/2.50 | 101.96/4.50/8.00/7.00/0.75 | 24.57/10.00/6.75/6.25/3.50 | 101.95/5.25/9.75/4.50/0.25 | 11.66/9.00/8.25/2.50/1.25 |
+| Matched implementation | 101.96/4.25/6.00/9.25/2.00 | 31.68/8.25/4.50/10.75/5.00 | 101.95/5.00/7.50/6.50/0.75 | 30.99/10.00/7.00/6.75/4.25 | 101.96/4.50/8.00/7.00/0.75 | 32.50/8.75/7.00/7.25/3.00 | 101.95/5.25/9.75/4.50/0.25 | 34.30/8.75/7.75/5.25/2.25 |
+| Matched defects | 101.95/5.75/5.50/8.75/2.25 | 17.90/6.75/5.50/9.00/4.50 | 101.96/5.75/7.75/5.25/1.25 | 17.90/7.00/8.75/4.25/2.00 | 101.95/5.75/6.75/7.50/1.75 | 15.90/7.00/8.25/5.25/2.50 | 101.95/5.75/8.75/4.25/0.75 | 17.90/6.75/10.25/2.00/0.50 |
+| Both matched | 101.95/5.75/5.50/8.75/2.25 | 24.07/6.00/5.25/7.75/2.75 | 101.96/5.75/7.75/5.25/1.25 | 26.68/6.00/7.25/4.75/1.25 | 101.95/5.75/6.75/7.50/1.75 | 26.07/6.00/8.25/5.50/2.25 | 101.95/5.75/8.75/4.25/0.75 | 28.00/6.00/8.50/3.50/1.00 |
+
+Matched nominal claims averaged 15.50–16.00 per cell when enabled;
+matched initial defect assessments averaged 12.75–15.50 when enabled.
+All review-demand censored-seat totals reconciled. The repair-introduction
+rate was unavailable in 1, 1, 3 and 7 cells respectively, including
+cases with no eligible denominator or incomplete attribution; missing
+rates are not zero. The controls change opportunity and downstream
+trajectories as well as initial draws. They neither isolate a real-world
+effect nor resolve D1 or D2.
+
+Local run IDs: `run-20261231235820-agent-adoption-verificat-63df89f7`,
+`run-20261231235912-agent-adoption-verificat-859b6fe2`,
+`run-20261231235959-agent-adoption-verificat-6383b60a`, and
+`run-20270101000027-agent-adoption-verificat-cc4054db`.
+
+### Exploratory horizon contract v1
+
+The default remains protocol 1's four calendar days, with exactly the same
+receipts. `horizon=seven-day-exploratory` opts the matched panel into a
+separate `agent-adoption-verification/horizon-exploratory-v1` contract.
+It preserves the original issue keys, skills, policies and random addresses;
+the first four days are a common prefix, not independent observations. It
+adds Friday's four keyed issues. Saturday and Sunday admit no issues and
+have no default staffed hours. The endpoint is Monday at 09:00, without
+draining work. The native merge history retains only a week, so this bounded
+window must not be extended without preserving earlier merge receipts.
+All eight arms must have the same
+full input tape within each seed; endogenous and review-ready panels cannot
+use this horizon. Keyed draws for identities created after dispatch can still
+diverge, so equal seeds do not make all subsequent events identical.
+
+Before execution, reserve synthetic seeds 920001 and 920002 for both horizons,
+all eight arms, default guarded policy, native implementation and defects,
+remote movement, review-only staffing, traditional CI and 15-minute perceived
+cost. Do not select arms or seeds based on results. Compare B−A and F−E
+clean merges and unfinished demand by seed and horizon; report arrivals,
+scheduled hours, pending verifications and censored defects as denominators
+and cutoff context. Each seed is one block: neither its eight cells nor
+the two common-prefix horizons are independent replicates. The two-seed
+panel is descriptive only, with no meaningful inference or stationarity
+claim. Cumulative counts have different exposure and are not rates; even
+per-hour rates and through-cutoff escape fractions have different cohort
+ages and right censoring. Neither horizon determines eventual outcomes or
+validates the model against empirical data.
+
+```
+./repotown studies run agent-adoption-verification --seeds 920001,920002 --jobs 2
+./repotown studies run agent-adoption-verification --seeds 920001,920002 --param horizon=seven-day-exploratory --jobs 2
+```
+
+The fixed panel completed on both seeds and all cells. Each cell below is
+`clean merges / unfinished demand / pending verifications / censored defects`.
+All cells use the defaults above: masks A–H are 0–7 respectively, with
+access on B/D/F/H, fixed 15-minute review on C/D/G/H, and four rather than
+two reviewers on E/F/G/H. Matched populations and exact common-prefix
+inputs were checked across all 16 seed/arm pairs. Four-day intake was 16
+issues and seven-day intake 20. Scheduled hours were 192 versus 240 for
+A–D and 256 versus 320 for E–H.
+
+| Days | Seed | A | B | C | D | E | F | G | H |
+|---|---:|---|---|---|---|---|---|---|---|
+| 4 | 920001 | 3/12/0/4 | 5/9/0/9 | 4/11/0/4 | 8/4/0/5 | 3/12/0/4 | 9/5/1/6 | 6/8/0/2 | 11/0/3/0 |
+| 4 | 920002 | 5/10/2/7 | 5/8/1/11 | 9/5/0/1 | 5/6/1/9 | 8/6/2/5 | 7/4/5/3 | 6/7/1/4 | 6/4/2/6 |
+| 7 | 920001 | 6/13/0/4 | 6/12/1/10 | 8/10/0/2 | 10/5/0/5 | 8/11/1/3 | 10/5/2/0 | 11/6/1/0 | 11/3/3/0 |
+| 7 | 920002 | 6/12/1/7 | 6/10/1/16 | 11/5/0/1 | 7/6/1/6 | 10/7/1/7 | 8/6/6/3 | 11/5/2/4 | 8/4/3/5 |
+
+For seeds 920001 and 920002 respectively, B−A clean merges were (+2, 0)
+at four days and (0, 0) at seven; F−E were (+6, −1) and (+2, −2).
+B−A unfinished demand was (−3, −2) and (−1, −2); F−E was (−7, −2)
+and (−6, −1). These are two repeated synthetic seed blocks, not four
+independent replications. Open work and defects remain censored, and the
+longer window includes an additional workday and weekend rather than a
+stationary extension. These results do not validate real-world effects.
+
+Local run IDs: `run-20261231232827-agent-adoption-verificat-309fea94`
+and `run-20261231232954-agent-adoption-verificat-fecabe93`.
+
+### Fixed 16-seed horizon follow-up: preregistration
+
+Before either horizon is executed, reserve the previously unused synthetic
+seeds 940001–940016 inclusive for exactly 16 complete A–H blocks at each
+horizon, using the same default configurations and cutoff definitions as
+the two-seed panel above. The horizons share seed, arm and the exact first
+four days of inputs; compare full populations and common-prefix inputs for
+every seed/arm pair and audit all within-horizon inputs and complete blocks.
+No seed, cell, arm, outcome or horizon is selected or discarded after
+inspection. Resume a budget-interrupted run without changing its target.
+Report failure or incompleteness instead of silently substituting data.
+
+Summarize B−A and F−E for clean merges and unfinished demand by horizon,
+including the mean of each seed's seven-day minus four-day contrast.
+Report arrivals, scheduled hours, pending verifications and censored defects
+by arm and horizon, plus elapsed computational time, workers and reproducible
+run identifiers. These are exploratory synthetic observations, not a
+confirmatory or empirical validation. The 16 seeds are independent simulation
+blocks; the two horizon branches within each block share a prefix and must not
+be counted as independent replications. Different exposure and right
+censoring prevent interpreting cumulative outcomes as stationary rates or
+eventual effects. Preserve the two-seed findings separately.
+
+```sh
+./repotown studies run agent-adoption-verification --seeds 940001,940002,940003,940004,940005,940006,940007,940008,940009,940010,940011,940012,940013,940014,940015,940016 --jobs 2 --budget-seconds 1800
+./repotown studies run agent-adoption-verification --seeds 940001,940002,940003,940004,940005,940006,940007,940008,940009,940010,940011,940012,940013,940014,940015,940016 --param horizon=seven-day-exploratory --jobs 2 --budget-seconds 1800
+```
+
+Both runs completed all 128 cells with no failed or inactive cells. The
+native adoption reducer audited each complete block; all 128 cross-horizon
+seed/arm pairs also matched exactly on configuration apart from the horizon,
+population, non-demand inputs and the first four days' demand. Each
+seven-day tape added Friday's four issues and no weekend issues.
+
+The following are means of the 16 within-seed contrasts; the last column
+first subtracts the four-day contrast from the seven-day contrast within
+each seed, then averages those 16 differences. No confidence interval or
+confirmatory decision is claimed.
+
+| Outcome | Contrast | Four days | Seven days | Paired horizon difference |
+|---|---|---:|---:|---:|
+| Clean merges | B−A | 0.1250 | 0.0000 | −0.1250 |
+| Clean merges | F−E | 1.4375 | 2.3750 | 0.9375 |
+| Unfinished demand | B−A | −1.0000 | −1.1250 | −0.1250 |
+| Unfinished demand | F−E | −2.4375 | −3.0000 | −0.5625 |
+
+For cutoff context, each cell below is the per-seed mean of
+`clean merges / unfinished issues / pending verifications / censored defects`.
+All cells had 16 arrivals at four days and 20 at seven days. Scheduled
+person-hours were 192 and 240 for A–D, and 256 and 320 for E–H.
+
+| Arm | Four days | Seven days |
+|---|---|---|
+| A | 4.8750/10.6250/0.5000/3.1875 | 6.5000/12.7500/0.4375/3.6250 |
+| B | 5.0000/9.6250/0.6875/6.1875 | 6.5000/11.6250/0.9375/7.5000 |
+| C | 7.6250/6.9375/0.5625/1.8125 | 9.5000/8.2500/0.6875/1.6875 |
+| D | 8.1250/4.5625/0.5000/2.6875 | 10.5000/5.5625/0.8750/3.4375 |
+| E | 7.1875/7.5625/0.5000/2.0000 | 9.5625/8.5000/1.0625/1.7500 |
+| F | 8.6250/5.1250/1.4375/2.7500 | 11.9375/5.5000/2.0625/4.0625 |
+| G | 8.5000/5.6875/1.0000/1.0000 | 11.2500/6.3125/1.4375/1.0625 |
+| H | 9.9375/2.1875/1.1250/0.9375 | 12.5625/2.3125/1.5000/1.1250 |
+
+The runs used Node 26.15.1 at execution revision
+`3e93e51bacb9e5567ce5e1b97df39130e43624a6` and two worker threads;
+four-day execution took 71.451 seconds and seven-day execution 84.848 seconds
+of elapsed host time, excluding replay and analysis. There were no external
+inference calls. The shared implementation digest was
+`a1f7925656d2429ad9fec93f6d6d0667e89f599bf0f4d6f815d8e32d40ef9936`;
+the preregistered ODD digest was
+`7f0a01fff392e67c1ffae73b0229a5cc97eddc9dd46a7d1f38a645071302eaec`.
+Run IDs are `run-20270101005935-agent-adoption-verificat-7850cb48` and
+`run-20270101010052-agent-adoption-verificat-f6f3d649`. Use
+`./repotown studies verify RUN_ID --json` with those retained runs at the
+execution revision for deterministic replay. Both runs passed fingerprint,
+checkpoint, log, reduction and deterministic replay checks with zero
+mismatches across all 256 cells; replay time was not measured. The seeds are distinct
+synthetic blocks, not workplace data; repeated horizon prefixes are not
+additional replications. Different cohort ages, unfinished work and
+right-censored defects limit the comparisons and do not establish
+stationarity, eventual safety or empirical validity.
 
 * Intake matches assigned author, domain, maintenance priority, unique region
   and day. Tasks have no dependencies or extra size variation at release.
@@ -174,6 +477,11 @@ severity counts, outstanding latent defects, defect-hours at risk, unfinished
 demand and the optimistic clean count if every unfinished issue delivered
 cleanly. Censoring prevents a directional safety claim. Latent truth, hidden
 liabilities and all clean-dependent measures are evaluator-only.
+For diagnostic trials, set `defectLineage=true` to retain the versioned
+task and repair lineage, and `verificationDemand=true` to retain assigned
+attempt quotations, service and censored seats. These are opt-in receipts,
+not new draws or new outcomes. Unassigned effort and abandonment remain
+unknown. Defect lineage is unavailable on the review-ready panel.
 
 `economics` reconciles playbook, Actions and testing transactions at one
 cutoff. Keep paid/reserved coins separate from USD. Price scheduled labor at

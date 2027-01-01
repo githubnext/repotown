@@ -12,6 +12,7 @@ import { catalog, shareLink, versionedStudy } from "../../public/studies.js";
 import games from "../engine/gameplay.contributes.json" with { type: "json" };
 import { isObject } from "../engine/util.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
+import { phase2gCohort } from "./adoption-cohort.mjs";
 import {
   buildStudyJsonSchema,
   conflictStudyError,
@@ -25,7 +26,7 @@ import {
   validationStudyError,
 } from "./definitions.mjs";
 import { STUDY_EVENT_TYPES } from "./events.mjs";
-import { buildStudyExecutionPlan } from "./planner.mjs";
+import { assessFidelitySelection, buildStudyExecutionPlan, FIDELITY_SELECTION_SCHEMA } from "./planner.mjs";
 import {
   createSanitizedBundle,
   sha256File,
@@ -86,6 +87,43 @@ function projectAdoption(report, metrics) {
   if (!metrics || !report.metrics) return report;
   const { patterns, ...summary } = report;
   return { ...summary, metrics: projectFields(report.metrics, [...metrics]) };
+}
+
+/**
+ * Compare the exogenous input tapes after each run's adoption audit has
+ * established complete blocks and within-run matching.
+ * @param {Array<any>} left
+ * @param {Array<any>} right
+ * @param {number[]} seeds
+ */
+export function requireMatchingAdoptionInputs(left, right, seeds) {
+  for (const seed of seeds) {
+    const a = left.find(row => row.seed === seed);
+    const b = right.find(row => row.seed === seed);
+    if (!a || !b || typeof a.state?.evidence !== "string" || typeof b.state?.evidence !== "string")
+      throw validationStudyError(`Missing adoption input evidence for seed ${seed}.`);
+    const inputsA = JSON.parse(a.state.evidence).inputs;
+    const inputsB = JSON.parse(b.state.evidence).inputs;
+    if (!isObject(inputsA) || !isObject(inputsB) || !isDeepStrictEqual(inputsA, inputsB))
+      throw validationStudyError(`Cannot compare unmatched adoption inputs for seed ${seed}.`);
+    const population = rows => {
+      const profiles = {};
+      for (const row of rows.filter(row => row.seed === seed)) {
+        const people = JSON.parse(row.state.evidence).population;
+        if (!isObject(people)) throw validationStudyError(`Missing adoption population for seed ${seed}.`);
+        for (const [id, person] of Object.entries(people)) {
+          if (!isObject(person)) throw validationStudyError(`Invalid adoption population for seed ${seed}.`);
+          const { interactionStrategy, calendar, testingParticipation, ...attributes } = person;
+          if (Object.hasOwn(profiles, id) && !isDeepStrictEqual(profiles[id], attributes))
+            throw validationStudyError(`Unmatched adoption population within seed ${seed}.`);
+          profiles[id] = attributes;
+        }
+      }
+      return profiles;
+    };
+    if (!isDeepStrictEqual(population(left), population(right)))
+      throw validationStudyError(`Cannot compare unmatched adoption populations for seed ${seed}.`);
+  }
 }
 
 const ALLOWED_BUDGET_KEYS = new Set([
@@ -958,8 +996,10 @@ export function createStudiesService(config = {}) {
    *   steps?: number,
    *   arms?: string[] | Record<string, Record<string, any>>,
    *   parameters?: Record<string, any>,
-   *   budget?: Record<string, any>
+   *   budget?: Record<string, any>,
+   *   fidelitySelection?: Record<string, any>
    * }} [options]
+   * @returns {Promise<ReturnType<typeof buildStudyExecutionPlan> & { fidelitySelection?: ReturnType<typeof assessFidelitySelection> }>}
    */
   async function plan(idOrSpec, options = {}) {
     validateRuntimeBudgetOptions(options.budget);
@@ -978,11 +1018,47 @@ export function createStudiesService(config = {}) {
       throw validationStudyError(check.errors.map(e => `${e.path}: ${e.message}`).join("; "), check.errors);
     }
     const historicalRuns = store.listRuns({ limit: 200 }).runs;
-    return buildStudyExecutionPlan(check.resolved, {
+    const result = buildStudyExecutionPlan(check.resolved, {
       jobs: options.jobs,
       budget: options.budget,
       historicalRuns,
     });
+    if (options.fidelitySelection !== undefined) {
+      const request = options.fidelitySelection;
+      if (!request || typeof request !== "object" || Array.isArray(request)) {
+        throw validationStudyError("fidelitySelection must be an object.");
+      }
+      const allowed = Object.keys(FIDELITY_SELECTION_SCHEMA.properties);
+      if (Object.keys(request).some(key => !allowed.includes(key))) {
+        throw validationStudyError("fidelitySelection contains an unknown field.");
+      }
+      for (const key of ["question", "population", "intervention", "observationHorizon", "resolution", "accuracy"]) {
+        if (typeof request[key] !== "string" || !request[key].trim()) {
+          throw validationStudyError(`fidelitySelection.${key} must be a non-empty string.`);
+        }
+      }
+      if (!Array.isArray(request.requiredOutcomes) || !request.requiredOutcomes.length ||
+          request.requiredOutcomes.some(value => typeof value !== "string" || !value.trim())) {
+        throw validationStudyError("fidelitySelection.requiredOutcomes must be a non-empty array of non-empty strings.");
+      }
+      const candidates = request.candidates === undefined ? [] : request.candidates;
+      if (!Array.isArray(candidates) || candidates.length > 16 ||
+          candidates.some(id => typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,95}$/i.test(id)) ||
+          new Set(candidates).size !== candidates.length) {
+        throw validationStudyError("fidelitySelection.candidates must contain at most 16 distinct study IDs.");
+      }
+      const definitions = [check.resolved.definition];
+      for (const id of candidates) {
+        if (id === check.resolved.definition.id) continue;
+        const candidate = await validateAndResolveStudy(id, baseContext);
+        if (!candidate.valid || !candidate.resolved) {
+          throw validationStudyError(candidate.errors.map(e => `${e.path}: ${e.message}`).join("; "), candidate.errors);
+        }
+        definitions.push(candidate.resolved.definition);
+      }
+      return { ...result, fidelitySelection: assessFidelitySelection(request, definitions) };
+    }
+    return result;
   }
 
   /**
@@ -996,6 +1072,7 @@ export function createStudiesService(config = {}) {
       studyId: fullPlan.studyId,
       templateId: fullPlan.templateId,
       ...(fullPlan.fidelityProfile ? { fidelityProfile: fullPlan.fidelityProfile } : {}),
+      ...(fullPlan.fidelitySelection ? { fidelitySelection: fullPlan.fidelitySelection } : {}),
       ...(fullPlan.limitations?.length ? { limitations: fullPlan.limitations } : {}),
       totalTrials: fullPlan.trials.totalTrials,
       cachedMeasurements: fullPlan.trials.cachedMeasurements,
@@ -1273,6 +1350,14 @@ export function createStudiesService(config = {}) {
     return projectFields(payload, options.fields);
   }
 
+  /** @param {string[]} runIds */
+  async function adoptionCohort(runIds) {
+    if (!Array.isArray(runIds) || !runIds.length || runIds.some(id => typeof id !== "string" || !id.trim()) ||
+        new Set(runIds).size !== runIds.length)
+      throw validationStudyError("Supply unique persisted run IDs for the Phase 2G cohort.");
+    return phase2gCohort(runIds.map(id => store.loadRunRecord(id)));
+  }
+
   /**
    * Return declarative metric definitions and per-arm metric summaries for `runId`.
    * @param {string} runId
@@ -1483,6 +1568,7 @@ export function createStudiesService(config = {}) {
         sumA.seeds.some(seed => !sumB.seeds.includes(seed))))
       throw new Error("Adoption comparisons require complete, exposed blocks with identical seeds in the same workload panel.");
     const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
+    if (sumA.adoption) requireMatchingAdoptionInputs(trialsListA, trialsListB, sumA.seeds);
     const studyLimitations = studyLimitationsForComparison([[runA, sumA], [runB, sumB]]);
     const allSharedMetrics = sumA.metrics.filter(
       (/** @type {any} */ m) => sumB.metrics.some((/** @type {any} */ mb) => mb.name === m.name),
@@ -2444,6 +2530,7 @@ export function createStudiesService(config = {}) {
     resume,
     retry,
     results,
+    adoptionCohort,
     metrics,
     compare,
     explain,

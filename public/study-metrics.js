@@ -849,6 +849,38 @@ function confirmationDescriptor(entry, metric) {
 }
 
 /**
+ * Follow only explicitly declared metric dependencies; a missing dependency
+ * declaration is not evidence that a metric is unaffected.
+ * @param {any} entry
+ * @param {string} metric
+ */
+export function metricLimitations(entry, metric) {
+  const definitions = entry?.metricDefinitions ?? entry?.metricDefs ?? entry?.semantics?.metrics ?? {};
+  const known = new Set(entry?.metrics ?? Object.keys(definitions));
+  const ancestors = new Set();
+  const visiting = new Set();
+  function visit(name) {
+    if (visiting.has(name)) throw new Error(`Cyclic metric dependency: ${name}`);
+    if (ancestors.has(name)) return;
+    visiting.add(name);
+    const dependencies = definitions[name]?.dependsOn ?? [];
+    if (!Array.isArray(dependencies) || dependencies.some(dep => typeof dep !== "string" || !known.has(dep)))
+      throw new Error(`Invalid metric dependencies for ${name}`);
+    for (const dependency of dependencies) visit(dependency);
+    visiting.delete(name);
+    ancestors.add(name);
+  }
+  visit(metric);
+  const limitations = Array.isArray(entry?.limitations) ? entry.limitations : [];
+  return limitations.flatMap(limitation => {
+    if (!Array.isArray(limitation?.measurements)) return [];
+    if (limitation.measurements.includes(metric)) return [limitation];
+    const propagatedFrom = limitation.measurements.filter(name => ancestors.has(name));
+    return propagatedFrom.length ? [{ ...limitation, propagatedFrom }] : [];
+  });
+}
+
+/**
  * Resolve full declarative metadata for a study metric.
  * @param {any} entry
  * @param {string} metric
@@ -875,9 +907,7 @@ export function metricDefinition(entry, metric) {
         : null;
   }
   const resolvedSentinel = sentinel ?? null;
-  const declaredLimitations = Array.isArray(entry?.limitations)
-    ? entry.limitations.filter(lim => Array.isArray(lim?.measurements) && lim.measurements.includes(metric))
-    : [];
+  const declaredLimitations = metricLimitations(entry, metric);
   return {
     id: metric,
     name: metric,
@@ -899,6 +929,10 @@ export function metricDefinition(entry, metric) {
     population: typeof declared?.population === "string" && declared.population.trim()
       ? declared.population.trim()
       : "synthetic-town-seed",
+    ...(Array.isArray(declared?.dependsOn) && declared.dependsOn.length
+      ? { dependsOn: [...declared.dependsOn] } : {}),
+    ...(typeof declared?.description === "string" && declared.description.trim()
+      ? { description: declared.description.trim() } : {}),
     denominator: metricDenominator(entry, metric, resolvedSentinel),
     version: Number.isInteger(declared?.version) ? declared.version : (entry?.measurementVersion ?? 1),
     sourceMechanism: metricSourceMechanism(entry, metric),

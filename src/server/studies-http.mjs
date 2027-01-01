@@ -3,7 +3,7 @@ import {
   catalog, shareLink, studyEntryForDesign, studyHistoricalDoc, studyId, studyLink, studyValue,
 } from "../../public/studies.js";
 import {
-  compareStudyArms, DECISION_META, explainStudyResult, metricDefinition, summarizeStudyRun,
+  compareStudyArms, DECISION_META, explainStudyResult, metricDefinition, studyLimitations, summarizeStudyRun,
 } from "../engine/study-semantics.js";
 import {
   buildPortableSpecFromManifest,
@@ -98,6 +98,33 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
       metrics: metricEntries,
     };
   });
+}
+
+/**
+ * Use only the metric graph retained with a run. Older manifests without a
+ * graph can still report direct declarations, but cannot propagate them.
+ * @param {string} id
+ * @param {any} metadata
+ */
+export function recordedStudyLimitations(id, metadata) {
+  const recordedMetrics = metadata?.metricsMeta;
+  const hasRecordedMetrics = Array.isArray(recordedMetrics);
+  const hasRecordedLimitations = Array.isArray(metadata?.limitations);
+  return {
+    entry: {
+      id,
+      metrics: hasRecordedMetrics ? recordedMetrics.map((/** @type {any} */ metric) => metric.name) : [],
+      restrictToKnownMetrics: hasRecordedMetrics,
+      metricDefinitions: Object.fromEntries((hasRecordedMetrics ? recordedMetrics : []).map((/** @type {any} */ metric) =>
+        [metric.name, metric.dependsOn ? { dependsOn: metric.dependsOn } : {}])),
+      limitations: hasRecordedLimitations ? metadata.limitations : [],
+    },
+    source: hasRecordedMetrics ? "run manifest" : "run manifest; metric dependency metadata unavailable",
+    notice: [
+      !hasRecordedMetrics && "This run has no recorded metric dependency metadata; only directly declared limitations can be reported.",
+      !hasRecordedLimitations && "This run's limitation declarations are unavailable in the recorded metadata.",
+    ].filter(Boolean).join(" ") || null,
+  };
 }
 
 /**
@@ -316,6 +343,11 @@ export function buildStudyCardPayload(study, {
     arms: Object.keys(design.arms),
     referenceArm: comp?.referenceArm ?? effectiveResults?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
     selectedMetrics: metrics,
+    limitations: studyLimitations(study.limitationEntry ?? entry,
+      selectedMetrics?.length ? selectedMetrics
+        : study.limitationEntry?.restrictToKnownMetrics ? study.limitationEntry.metrics : entry.metrics,
+      study.limitationSource, comp?.evaluatedGuardrails, comp?.implicitDecisionMetrics),
+    limitationNotice: study.limitationNotice ?? null,
     armSummaries: formattedArmSummaries,
     comparisons: formattedComparisons,
     decision: {
@@ -456,8 +488,12 @@ export function createStudiesBackend({
       ? { ...catalogEntry, measurementVersion: manifest.protocol?.measurementVersion ?? 1 }
       : catalogEntry;
     const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
+    const recordedLimitations = recordedStudyLimitations(entry.id, manifest.studyMetadata);
     const study = {
       entry: studyEntryForDesign(entry, manifest.design.arms),
+      limitationEntry: recordedLimitations.entry,
+      limitationSource: recordedLimitations.source,
+      limitationNotice: recordedLimitations.notice,
       spec: portableSpec,
       design: manifest.design,
       runs: manifest.trialsPlan ?? [],
@@ -1019,6 +1055,8 @@ export function createStudiesBackend({
         studyId: compactRun.studyId,
         referenceArm: report.referenceArm,
         selectedMetrics: report.selectedMetrics,
+        limitations: studyCard.limitations,
+        limitationNotice: studyCard.limitationNotice,
         decision: studyCard.decision,
         comparisons: studyCard.comparisons,
         scopeNote: report.scopeNote,
@@ -1459,6 +1497,8 @@ export async function executeStudyTool(backend, name, args = {}) {
           ok: true,
           run: res.run,
           summary: res.summary,
+          limitations: res.studyCard.limitations,
+          limitationNotice: res.studyCard.limitationNotice,
           ...(res.results?.convergence?.diagnostics?.reviewerService && {
             reviewerService: res.results.convergence.diagnostics.reviewerService,
             economics: res.results.convergence.diagnostics.economics,

@@ -32,6 +32,7 @@ import { executeTrialInWorker, isProcessAlive } from "../src/studies/store.mjs";
 import { extractParametersMetadata, introspectWorkerModel, validateAndResolveStudy } from "../src/studies/definitions.mjs";
 import { buildProvenanceManifest, studyDefinitionFingerprint } from "../src/studies/provenance.mjs";
 import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
+import { FIDELITY_SELECTION_SCHEMA } from "../src/studies/planner.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -74,6 +75,102 @@ function detailedDefinition(row) {
   return /** @type {Record<string, any>} */ (row.definition);
 }
 
+const fidelityRequest = {
+  question: "How does testing affect defects?",
+  requiredOutcomes: ["defects"],
+  population: "synthetic repositories",
+  intervention: "testing strategy",
+  observationHorizon: "16 weeks",
+  resolution: "recommended",
+  accuracy: "within 5 defects",
+  candidates: ["testing-automation-roi"],
+};
+
+test("fidelity selection abstains without validated applicability and accuracy", async () => {
+  const cwd = join(REPO_ROOT, ".fidelity-selection-no-runs");
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const options = { budget: { maxTrials: 64 }, fidelitySelection: fidelityRequest };
+  const ordinary = await service.plan("testing-strategy-comparison", { budget: options.budget });
+  const plan = await service.plan("testing-strategy-comparison", options);
+  const { fidelitySelection, ...unchanged } = plan;
+  assert.deepEqual(unchanged, ordinary);
+  assert.equal(fidelitySelection.status, "abstain");
+  assert.equal(fidelitySelection.selected, null);
+  assert.deepEqual(fidelitySelection.request, fidelityRequest);
+  assert.equal(fidelitySelection.costRanking.status, "not-performed");
+  assert.deepEqual(fidelitySelection.rejected.map(item => item.studyId),
+    ["testing-strategy-comparison", "testing-automation-roi"]);
+  for (const candidate of fidelitySelection.rejected) {
+    assert.deepEqual(candidate.reasons.map(reason => reason.code),
+      ["applicability-unknown", "validated-range-unknown", "resolution-unknown", "accuracy-unknown"]);
+  }
+  assert.deepEqual((await service.estimate("testing-strategy-comparison", options)).fidelitySelection, fidelitySelection);
+  const explicit = await service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, resolution: "fine", candidates: [] },
+  });
+  assert.equal(explicit.fidelitySelection.selected, null);
+  assert.equal(explicit.fidelitySelection.rejected[0].profileBasis, "spec/empirical/campaign-portfolio.md");
+  const noProfile = await service.plan("security-campaigns", { fidelitySelection: fidelityRequest });
+  assert.equal(noProfile.fidelitySelection.rejected[0].profileBasis, null);
+  await assert.rejects(() => service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, accuracy: "" },
+  }), /accuracy/);
+  await assert.rejects(() => service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, candidates: ["not-a-real-study"] },
+  }));
+  await assert.rejects(() => service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, candidates: ["../secret"] },
+  }), /candidates/);
+  await assert.rejects(() => service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, candidates: null },
+  }), /candidates/);
+  const candidateSchema = FIDELITY_SELECTION_SCHEMA.properties.candidates;
+  assert.equal(candidateSchema.type, "array");
+  assert.ok(new RegExp(candidateSchema.items.pattern).test("testing-automation-roi"));
+  assert.ok(!new RegExp(candidateSchema.items.pattern).test("../secret"));
+  assert.ok(!new RegExp(FIDELITY_SELECTION_SCHEMA.properties.question.pattern).test("   "));
+
+  for (const command of ["plan", "estimate"]) {
+    const cli = await invokeCli(["studies", command, "testing-strategy-comparison", "--max-trials", "64",
+      "--fidelity-selection", JSON.stringify(fidelityRequest), "--json"], { cwd });
+    assert.equal(cli.exitCode, EXIT_CODES.OK, cli.stderr);
+    assert.deepEqual(JSON.parse(cli.stdout).fidelitySelection, fidelitySelection);
+  }
+  const text = await invokeCli(["studies", "plan", "testing-strategy-comparison",
+    "--fidelity-selection", JSON.stringify(fidelityRequest)], { cwd });
+  assert.match(text.stdout, /Fidelity selection:\s+abstain; no model selected/);
+});
+
+test("fidelity profiles and synthetic panels do not establish validated selection ranges", async () => {
+  const service = createStudiesService({ cwd: join(REPO_ROOT, ".fidelity-selection-no-runs"), repoRoot: REPO_ROOT });
+  const request = {
+    question: "How do capacity partitions affect surge queues and recovery?",
+    requiredOutcomes: ["queue", "recovery"],
+    population: "synthetic four-team, twenty-repository towns",
+    intervention: "pooled versus partitioned capacity",
+    observationHorizon: "42 days",
+    resolution: "hourly",
+    accuracy: "within one simulated day",
+    candidates: ["actions-capacity"],
+  };
+  for (const target of [
+    "enterprise-campaign-surge",
+    { id: "surge-one-day", template: "enterprise-campaign-surge", seeds: [7], steps: 1, arms: ["000000"] },
+  ]) {
+    const plan = await service.plan(target, { fidelitySelection: request, budget: { budgetSeconds: 1 } });
+    assert.equal(plan.fidelitySelection.status, "abstain");
+    assert.equal(plan.fidelitySelection.selected, null);
+    assert.equal(plan.fidelitySelection.costRanking.status, "not-performed");
+    assert.deepEqual(plan.fidelitySelection.rejected.map(candidate => candidate.templateId),
+      ["enterprise-campaign-surge", "actions-capacity"]);
+    for (const candidate of plan.fidelitySelection.rejected) {
+      assert.ok(candidate.reasons.some(reason => reason.code === "validated-range-unknown"));
+      assert.ok(candidate.reasons.some(reason => reason.code === "accuracy-unknown"));
+    }
+    if (typeof target !== "string") assert.equal(plan.horizon.steps, 1);
+  }
+});
+
 test("fidelity profile is catalog-backed discovery metadata across Studies transports", async () => {
   const cwd = join(REPO_ROOT, ".fidelity-profile-no-runs");
   const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
@@ -93,9 +190,9 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
   assert.equal((await service.plan(variant)).horizon.steps, 1);
   assert.deepEqual((await service.schema(variant))["x-repotown-study"].scientificContext.fidelityProfile, profile);
   assert.deepEqual((await service.estimate(variant)).fidelityProfile, profile);
-  assert.equal(Object.hasOwn(await service.describe("campaign-portfolio"), "fidelityProfile"), false);
-  assert.equal(Object.hasOwn(await service.plan("campaign-portfolio"), "fidelityProfile"), false);
-  assert.equal(Object.hasOwn((await service.schema("campaign-portfolio"))["x-repotown-study"].scientificContext, "fidelityProfile"), false);
+  assert.equal(Object.hasOwn(await service.describe("security-campaigns"), "fidelityProfile"), false);
+  assert.equal(Object.hasOwn(await service.plan("security-campaigns"), "fidelityProfile"), false);
+  assert.equal(Object.hasOwn((await service.schema("security-campaigns"))["x-repotown-study"].scientificContext, "fidelityProfile"), false);
   const actionsProfile = (await service.describe("actions-capacity")).fidelityProfile;
   assert.match(actionsProfile.time, /horizonSeconds.*drains/);
   assert.match(actionsProfile.workload, /fixed-duration attempts/);
@@ -103,6 +200,30 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
   assert.deepEqual((await service.schema("actions-capacity"))["x-repotown-study"].scientificContext.fidelityProfile, actionsProfile);
 
   const fidelityStudies = [
+    {
+      id: "enterprise-digital-twin",
+      executionPath: /illustrative priors.*not replay a private enterprise history/,
+      granularity: /Aggregate dispatch.*not individual developer trajectories/,
+      time: /30-day synthetic forecasts.*daily dispatch caps/,
+      workload: /synthetic futures.*caps of two and six.*not establish a validated workplace/,
+      basis: "spec/empirical/enterprise-digital-twin.md",
+    },
+    {
+      id: "campaign-portfolio",
+      executionPath: /portfolio allocation and ownership hosts/,
+      granularity: /Synthetic enterprises.*weekly resource allocation/,
+      time: /Six synthetic months.*weekly activity.*cutoff/,
+      workload: /ten repositories.*eight paired enterprise seeds.*synthetic/,
+      basis: "spec/empirical/campaign-portfolio.md",
+    },
+    {
+      id: "going-viral",
+      executionPath: /automation-economics@2.*not a human participant study/,
+      granularity: /game objectives.*do not establish human enjoyment/,
+      time: /week-16 checkpoint.*week-52 cutoff.*not drained/,
+      workload: /One, two or four developers.*synthetic/,
+      basis: "spec/empirical/going-viral.md",
+    },
     {
       id: "ai-trust",
       executionPath: /ai-trust\.js.*native RepoTown town.*developerModel/,
@@ -396,6 +517,7 @@ test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/sche
       valid: valid.valid,
       coreOps: caps.coreOperations.length,
       mcpTools: mcp.tools.length,
+      cohortTool: mcp.tools.some(tool => tool.name === "study_adoption_cohort"),
       cliSubs: studiesCommand.subcommands.length,
     }));
   `;
@@ -410,7 +532,8 @@ test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/sche
   assert.equal(parsed.schemaDraft, "https://json-schema.org/draft/2020-12/schema");
   assert.equal(parsed.valid, true);
   assert.ok(parsed.coreOps >= 25);
-  assert.equal(parsed.mcpTools, 22);
+  assert.equal(parsed.mcpTools, 23);
+  assert.equal(parsed.cohortTool, true);
   assert.ok(parsed.cliSubs >= 30);
 });
 
@@ -483,8 +606,11 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.ok(adoption.fidelityProfile.basis.endsWith("agent-adoption-verification.md"));
   const quote = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "requestedInspectionHours");
   const supervision = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "supervisionHours");
+  const cost = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "costPerCleanMergeUsd");
   assert.ok(quote.limitations.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
   assert.ok(!supervision.limitations?.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
+  assert.deepEqual(cost.limitations.find((/** @type {any} */ item) => item.id === "adoption-cutoff-quality").propagatedFrom,
+    ["cleanMerges"]);
   assert.ok(adoption.limitations.some((/** @type {any} */ item) => item.id === "adoption-empirical-validation-gap"));
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");
@@ -993,12 +1119,14 @@ test("participant evidence joins matching gameplay checkpoints without changing 
   const { spec } = await service.share(runId);
   assert.deepEqual(spec, { id: "going-viral-run", template: "going-viral", arms: ["Manual", "Early discovery"], steps: 2, seeds: [7] });
   const before = await service.results(runId);
+  assert.ok(before.limitations.some(limitation => limitation.id === "going-viral-synthetic-gameplay"));
   const projected = await service.compare(runId, "Early discovery", { metrics: ["score"] });
   assert.deepEqual(Object.keys(projected.comparisons[0].metrics), ["score"]);
   assert.equal(projected.scientificOutcome.primaryMetric, null);
   assert.deepEqual(projected.scientificOutcome.endpoints.map(e => e.primaryMetric), ["uptime", "featureVelocity"]);
   const explanation = await service.explain(runId, { audience: "player" });
   assert.equal(explanation.primaryMetric, null);
+  assert.ok(explanation.caveats.some(caveat => caveat.includes("human enjoyment")));
   assert.match(explanation.takeaways.join(" "), /uptime: .*percentage points.*velocity: .*features\/week/);
   const joined = await service.workshop({ runId, policy: "human", evidence: { cohort: "pilot" } });
   assert.ok("comparison" in joined);
@@ -1451,6 +1579,17 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
     arguments: { study: "enterprise-campaign-surge" },
   });
   assert.deepEqual(mcpEstimate.result.structuredContent, authoritativeEstimate);
+
+  for (const name of ["study_plan", "study_estimate"]) {
+    const response = await sendRpc("tools/call", {
+      name, arguments: { study: "enterprise-campaign-surge", fidelitySelection: fidelityRequest },
+    });
+    const expected = name === "study_plan"
+      ? await metadataService.plan("enterprise-campaign-surge", { fidelitySelection: fidelityRequest })
+      : await metadataService.estimate("enterprise-campaign-surge", { fidelitySelection: fidelityRequest });
+    assert.deepEqual(response.result.structuredContent.fidelitySelection, expected.fidelitySelection);
+    assert.equal(response.result.structuredContent.fidelitySelection.status, "abstain");
+  }
 
   const noLimitationsPlan = await metadataService.plan("campaign-portfolio");
   assert.equal(Object.hasOwn(noLimitationsPlan, "limitations"), false);

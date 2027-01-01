@@ -73,10 +73,10 @@ function ownershipIdentifiability(spec) {
   const prior = referencePrior(spec);
   let witness;
   for (const a of prior) {
-    witness = prior.find(b => b.point.service === a.point.service && capacity(b.point) === capacity(a.point) &&
+    const b = prior.find(b => b.point.service === a.point.service && capacity(b.point) === capacity(a.point) &&
       b.point.base !== a.point.base);
-    if (witness) {
-      witness = { a: a.point, b: witness.point };
+    if (b) {
+      witness = { a: a.point, b: b.point };
       break;
     }
   }

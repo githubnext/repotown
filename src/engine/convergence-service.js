@@ -1,5 +1,6 @@
 import { reviewerOccupation } from "./playbooks/reviewer-occupation.js";
 import { reviewerLifecycle } from "./playbooks/reviewer-lifecycle.js";
+import { measureVerificationDemand } from "./playbooks/review-demand.js";
 
 // Study-local observers share the board's interval boundaries. Neither
 // observations nor the counterfactual switches are saved in the town.
@@ -8,8 +9,9 @@ export function observeReviewerService(world, reviewers, membership, options = {
   const lifecycle = reviewerLifecycle();
   const exposure = {};
   let comprehensionSeconds = 0;
+  const { verificationDemand, ...studyOptions } = options;
   world.playbooks.observeReviewerStudy({
-    ...options, service: occupation.service,
+    ...studyOptions, service: occupation.service,
     human(row) {
       if (row.steeringPhase === "verify") comprehensionSeconds += row.elapsedSeconds;
       occupation.human(row);
@@ -18,10 +20,14 @@ export function observeReviewerService(world, reviewers, membership, options = {
     reviewStage: lifecycle.reviewStage, reviewWork: lifecycle.reviewWork, reviewCancelled: lifecycle.reviewCancelled,
     exposure(key) { exposure[key] = (exposure[key] ?? 0) + 1; },
   });
-  return (human, ledger) => ({
-    ...occupation.finish(human, ledger), attempts: lifecycle.finish(ledger), exposure,
-    ...(options.quotation && { comprehensionSeconds }),
-  });
+  return (human, ledger) => {
+    const attempts = lifecycle.finish(ledger);
+    return {
+      ...occupation.finish(human, ledger), attempts, exposure,
+      ...(options.quotation && { comprehensionSeconds }),
+      ...(verificationDemand && { verificationDemand: measureVerificationDemand(ledger, attempts) }),
+    };
+  };
 }
 
 export const attentionProbes = {

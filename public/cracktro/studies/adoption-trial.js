@@ -1,7 +1,8 @@
 import { fingerprint, reviewPanel, verifyReviewInputs } from "../../engine/modules/convergence-workload.js";
 import { nativeRun } from "../../engine/modules/convergence-review.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
-import { protocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
+import { protocol, horizonProtocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
+import { availableSeconds, HOUR, WORK_START, DAY } from "../../engine/modules/playbooks/calendar.js";
 import { reinspectionHours, reviewExposure } from "../../engine/modules/adoption-exposure.js";
 import { run } from "./convergence-verification.js";
 import { prepareWorkload } from "./adoption-workload.js";
@@ -12,7 +13,7 @@ import { adoptionEconomics } from "./adoption-economics.js";
 const sum = (rows, read) => rows.reduce((total, row) => total + read(row), 0);
 const ratio = (n, d) => d > 0 ? n / d : null;
 
-function prepare(seed, scenario, treatment) {
+function prepare(seed, scenario, treatment, includeDefectLineage = false) {
   const workload = prepareWorkload(seed, scenario, treatment);
   const staffing = prepareStaffing(scenario, treatment);
   if (!treatment.available) scenario.game.simulation.aiTrust.domains = [];
@@ -36,11 +37,14 @@ function prepare(seed, scenario, treatment) {
         overloadHours: sum(supervisors, a => a.supervision.overloadSeconds) / 3600,
         submissionsPerDay: observation.values.submissions / treatment.horizonDays,
         revisionsPerSubmission: ratio(revisions.length, observation.values.submissions),
-        lostAuthorCapacityHours: 4 * 8 * treatment.horizonDays - observation.values.scheduledAuthorHours,
+        lostAuthorCapacityHours: 4 * (availableSeconds(WORK_START + DAY * treatment.horizonDays, null) -
+          availableSeconds(WORK_START, null)) / HOUR - observation.values.scheduledAuthorHours,
         reinspectionHours: reinspectionHours(attempts),
         cleanUpperBound: observation.values.cleanMerges + observation.values.unfinishedDemand,
       };
-      const quality = adoptionQuality(world, values, service);
+      const quality = includeDefectLineage
+        ? adoptionQuality(world, values, service, { includeLineage: true, taskReceipts: workload.receipts })
+        : adoptionQuality(world, values, service);
       const economics = adoptionEconomics(world, values, service);
       const agentRequests = reviewLedger.requests.filter(r => r.author === "copilot").map(r => r.key);
       const assumptions = { requiredReviewers: config.requiredReviewers, additionalReview: config.aiTrust.additionalReview,
@@ -49,18 +53,19 @@ function prepare(seed, scenario, treatment) {
         inputs, population, demand: workload.demand, tasks: workload.receipts, revisions, staff, quality, economics,
         effective: { ...effective, movement: movement.policy, agentDomains: config.aiTrust.domains, assumptions },
         attempts, organization, agentRequests,
+        ...(service.verificationDemand && { verificationDemand: service.verificationDemand }),
         values: { ...values, ...quality.values, ...economics.values },
       };
     },
   };
 }
 
-function readyTrial(seed, treatment) {
+function readyTrial(seed, treatment, verificationDemand) {
   const panel = reviewPanel(seed, "D");
   const reviewerIds = ["eli", "fay", "gus", "hal"].slice(0, treatment.reviewers);
   const simulation = { workTransition: treatment.workTransition,
     aiTrust: { reviewEffort: treatment.reviewEffort, verificationMinutes: treatment.minutes } };
-  const { reviewLedger, service, world, requests } = nativeRun(panel, false, { quotation: true },
+  const { reviewLedger, service, world, requests } = nativeRun(panel, false, { quotation: true, verificationDemand },
     { reviewers: reviewerIds, simulation });
   const { attempts, organization } = service;
   const { config } = world.playbooks.save();
@@ -75,6 +80,7 @@ function readyTrial(seed, treatment) {
     inputs: { demand, calendar: panel.calendar, cutoff: panel.cutoff }, population: config.developers, demand,
     effective: { movement: config.workTransition, reviewerIds, reviewEffort, verificationMinutes },
     attempts, organization, agentRequests: [],
+    ...(service.verificationDemand && { verificationDemand: service.verificationDemand }),
     values: { ...reviewExposure(attempts, organization, demand.length), readyObligations: demand.length,
       reviewWaitingHours: sum(reviewLedger.requests, r => r.waitingSeconds) / 3600,
       pendingReviews: reviewLedger.requests.filter(r => r.firstReviewAt == null).length },
@@ -83,9 +89,19 @@ function readyTrial(seed, treatment) {
 
 export function adoptionObservation(seed, config) {
   whole(seed, 0, 0xffffffff, "seed");
+  for (const name of ["defectLineage", "verificationDemand"]) {
+    if (config?.[name] !== undefined && typeof config[name] !== "boolean")
+      throw new Error(`${name} must be a boolean`);
+  }
   const resolved = resolveTreatment(config);
-  const row = resolved.panel === "review-ready" ? readyTrial(seed, resolved) :
-    run(seed, resolved, { quotation: true }, resolved.workTransition, prepare);
+  const includeDefectLineage = config?.defectLineage === true;
+  const verificationDemand = config?.verificationDemand === true;
+  if (includeDefectLineage && resolved.panel === "review-ready") {
+    throw new Error("Defect lineage is available only for native adoption trials");
+  }
+  const row = resolved.panel === "review-ready" ? readyTrial(seed, resolved, verificationDemand) :
+    run(seed, resolved, { quotation: true, verificationDemand }, resolved.workTransition,
+      includeDefectLineage ? (s, scenario, treatment) => prepare(s, scenario, treatment, true) : prepare);
   const exercised = {
     agentAttempts: row.attempts.filter(a => row.agentRequests.includes(a.requestKey)).length,
     manualAttempts: row.attempts.filter(a => !row.agentRequests.includes(a.requestKey)).length,
@@ -93,6 +109,7 @@ export function adoptionObservation(seed, config) {
     delegations: row.values.delegations ?? null, generatedCandidates: row.values.generatedCandidates ?? null,
     matchedClaims: row.values.matchedImplementationClaims ?? null, matchedDefects: row.values.matchedDefectExposures ?? null,
   };
-  return { protocol, seed, arm: resolved.arm, requested: config, resolved, exercised,
+  return { protocol: resolved.panel === "matched" && resolved.horizonDays === 7 ? horizonProtocol : protocol,
+    seed, arm: resolved.arm, requested: config, resolved, exercised,
     workloadDigest: fingerprint(row.demand), populationDigest: fingerprint(row.population), ...row };
 }
