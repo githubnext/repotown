@@ -9,11 +9,12 @@ import { prepareWorkload } from "./adoption-workload.js";
 import { prepareStaffing } from "./adoption-staffing.js";
 import { adoptionQuality } from "./adoption-quality.js";
 import { adoptionEconomics } from "./adoption-economics.js";
+import { adoptionLabor } from "./adoption-labor.js";
 
 const sum = (rows, read) => rows.reduce((total, row) => total + read(row), 0);
 const ratio = (n, d) => d > 0 ? n / d : null;
 
-function prepare(seed, scenario, treatment, includeDefectLineage = false) {
+function prepare(seed, scenario, treatment, diagnostics = {}) {
   const workload = prepareWorkload(seed, scenario, treatment);
   const staffing = prepareStaffing(scenario, treatment);
   if (!treatment.available) scenario.game.simulation.aiTrust.domains = [];
@@ -24,7 +25,7 @@ function prepare(seed, scenario, treatment, includeDefectLineage = false) {
       const { movement, revisions, effective } = observation;
       const { attempts, organization } = service;
       const { humanAccounting, reviewLedger } = world.playbooks.snapshot();
-      const { config } = world.playbooks.save();
+      const { config, now } = world.playbooks.save();
       const staff = staffing(world);
       const supervisors = world.playbooks.organization().actors.filter(a => effective.authors.includes(a.id));
       const values = {
@@ -42,7 +43,7 @@ function prepare(seed, scenario, treatment, includeDefectLineage = false) {
         reinspectionHours: reinspectionHours(attempts),
         cleanUpperBound: observation.values.cleanMerges + observation.values.unfinishedDemand,
       };
-      const quality = includeDefectLineage
+      const quality = diagnostics.defectLineage
         ? adoptionQuality(world, values, service, { includeLineage: true, taskReceipts: workload.receipts })
         : adoptionQuality(world, values, service);
       const economics = adoptionEconomics(world, values, service);
@@ -54,6 +55,7 @@ function prepare(seed, scenario, treatment, includeDefectLineage = false) {
         effective: { ...effective, movement: movement.policy, agentDomains: config.aiTrust.domains, assumptions },
         attempts, organization, agentRequests,
         ...(service.verificationDemand && { verificationDemand: service.verificationDemand }),
+        ...(diagnostics.laborAccounting && { labor: adoptionLabor(humanAccounting, service, values, now) }),
         values: { ...values, ...quality.values, ...economics.values },
       };
     },
@@ -89,19 +91,25 @@ function readyTrial(seed, treatment, verificationDemand) {
 
 export function adoptionObservation(seed, config) {
   whole(seed, 0, 0xffffffff, "seed");
-  for (const name of ["defectLineage", "verificationDemand"]) {
+  for (const name of ["defectLineage", "verificationDemand", "laborAccounting"]) {
     if (config?.[name] !== undefined && typeof config[name] !== "boolean")
       throw new Error(`${name} must be a boolean`);
   }
   const resolved = resolveTreatment(config);
   const includeDefectLineage = config?.defectLineage === true;
   const verificationDemand = config?.verificationDemand === true;
+  const laborAccounting = config?.laborAccounting === true;
   if (includeDefectLineage && resolved.panel === "review-ready") {
     throw new Error("Defect lineage is available only for native adoption trials");
   }
+  if (laborAccounting && resolved.panel === "review-ready") {
+    throw new Error("Labor accounting is available only for native adoption trials");
+  }
   const row = resolved.panel === "review-ready" ? readyTrial(seed, resolved, verificationDemand) :
     run(seed, resolved, { quotation: true, verificationDemand }, resolved.workTransition,
-      includeDefectLineage ? (s, scenario, treatment) => prepare(s, scenario, treatment, true) : prepare);
+      includeDefectLineage || laborAccounting
+        ? (s, scenario, treatment) => prepare(s, scenario, treatment, { defectLineage: includeDefectLineage, laborAccounting })
+        : prepare);
   const exercised = {
     agentAttempts: row.attempts.filter(a => row.agentRequests.includes(a.requestKey)).length,
     manualAttempts: row.attempts.filter(a => !row.agentRequests.includes(a.requestKey)).length,
