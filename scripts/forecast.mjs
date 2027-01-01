@@ -14,13 +14,13 @@ export async function forecastCLI(args, run) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     jobs: { type: "string" }, checkpoint: { type: "string" }, resume: { type: "boolean" },
     reuse: { type: "string", multiple: true }, shard: { type: "string" }, optimize: { type: "boolean" },
-    replay: { type: "boolean" }, case: { type: "string" },
+    replay: { type: "boolean" }, case: { type: "string" }, evidence: { type: "boolean" },
   } });
   const [id] = positionals;
   if (positionals.length !== 1 || values.resume && !values.checkpoint || values.case !== undefined && !values.replay ||
-      values.replay && (values.checkpoint || values.reuse || values.shard || values.optimize) ||
-      values.shard && (values.optimize || !/^\d+\/\d+$/.test(values.shard)))
-    throw new Error(`Expected forecast ${Object.keys(examples).join("|")}|spec.json [--shard I/N] [--reuse FILE] [--checkpoint FILE --resume] [--optimize] or --replay result.json [--case INDEX]`);
+      values.replay && (values.checkpoint || values.reuse || values.shard || values.optimize || values.evidence) ||
+      values.shard && (values.optimize || values.evidence || !/^\d+\/\d+$/.test(values.shard)))
+    throw new Error(`Expected forecast ${Object.keys(examples).join("|")}|spec.json [--shard I/N] [--reuse FILE] [--checkpoint FILE --resume] [--optimize] [--evidence] or --replay result.json [--case INDEX]`);
   const original = values.replay ? read(id) : undefined;
   const spec = original ? original.identity.spec : Object.hasOwn(examples, id) ? examples[id] : read(id);
   const source = revision(), evaluate = await studyEvaluator(spec, run);
@@ -45,7 +45,8 @@ export async function forecastCLI(args, run) {
   const result = await withCheckpoint(values, async options => {
     const resume = (values.reuse ?? []).map(read);
     if (options.resume) resume.push(options.resume);
-    const report = await forecast(spec, evaluate, { ...options, source, resume, shard });
+    const report = await forecast(spec, evaluate, { ...options, source, resume, shard,
+      evidence: !!(values.evidence || original?.evidence) });
     if (values.optimize || original?.optimization) {
       const optimization = await optimizeForecast(report, evaluate, { source, jobs: options.jobs, signal: options.signal });
       return { ...report, optimization };
@@ -57,6 +58,8 @@ export async function forecastCLI(args, run) {
     return value;
   });
   if (original && !isDeepStrictEqual({ ...original, identity: { ...original.identity, source },
+    ...(original.evidence && { evidence: { ...original.evidence,
+      provenance: { ...original.evidence.provenance, source } } }),
     ...(original.optimization && { optimization: { ...original.optimization, source } }) }, JSON.parse(output)))
     throw new Error(`Forecast replay diverged: ${original.identity.source} vs ${source}`);
   console.log(output);

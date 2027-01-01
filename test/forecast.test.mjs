@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { run } from "../scripts/study.mjs";
+import { forecastCLI } from "../scripts/forecast.mjs";
 import { scores } from "../scripts/empirical/forecast.mjs";
 import { benchmark, queue } from "../scripts/forecast-benchmark.mjs";
 import { gaussianRoot, trajectory } from "../public/forecast/correlation.js";
@@ -32,6 +35,53 @@ const model = f => ({ config, steps }) => Array.from({ length: steps }, (_, i) =
 function near(actual, expected, tolerance = 1e-9) {
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
 }
+
+test("opt-in forecast evidence retains outcome-specific uncertainty without claiming validation", async () => {
+  const spec = { ...input, outcomes: { ...input.outcomes,
+    other: { metric: "other", op: "terminal", direction: "min" } },
+  sampling: { ...input.sampling, looks: [2, 8, 12], precision: { outcome: "v", range: [0, 1], halfWidth: .6 } },
+  sensitivities: [greek("delta", "a", { horizon: 2 })] };
+  const evaluate = ({ config, steps }) => Array.from({ length: steps }, () => ({ v: .5, other: config.a }));
+  const base = await forecast(spec, evaluate, options);
+  const enriched = await forecast(spec, evaluate, { ...options, evidence: true });
+  const { evidence, ...unchanged } = enriched;
+  assert.deepEqual(unchanged, base);
+  assert.equal(evidence.provenance.source, options.source);
+  assert.equal(evidence.provenance.verification, "unverified");
+  assert.equal(evidence.claimScope, "unestablished");
+  assert.equal(evidence.externalValidation, "unknown");
+  assert.equal(evidence.sampling.blocks, base.blocks.length);
+  assert.deepEqual(evidence.sampling.simultaneous95, base.history.at(-1).simultaneous95);
+  assert.match(evidence.interpretation.meanInterval, /descriptive/);
+  assert.deepEqual(evidence.outcomes.v[1].band, base.forecasts.v[1].band);
+  assert.deepEqual(evidence.outcomes.v[1].meanInterval95, base.forecasts.v[1].ci95);
+  assert.deepEqual(evidence.outcomes.v[1].sensitivities[0].flags, base.greeks[0].flags);
+  assert.deepEqual(evidence.outcomes.v[0].sensitivities, []);
+  assert.deepEqual(evidence.outcomes.other[1].sensitivities, []);
+  await assert.rejects(execute(spec, evaluate, { ...options, evidence: true, shard: { index: 0, count: 2 } }),
+    /complete forecast/);
+});
+
+test("forecast CLI replays evidence while updating the recorded source label", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "repotown-forecast-evidence-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const spec = { ...input, study: "dummy", arm: "Two reviews per day", horizons: [1], factors: {},
+    controls: { capacity: { value: 2, min: 1, max: 3, integer: true } },
+    sampling: { ...input.sampling, blocks: 2, points: 1 },
+    outcomes: { v: { metric: "waiting", direction: "min", op: "terminal" } } };
+  const path = join(dir, "spec.json"), archivePath = join(dir, "archive.json");
+  writeFileSync(path, JSON.stringify(spec));
+  const log = t.mock.method(console, "log", () => {});
+  await forecastCLI([path, "--evidence"], run);
+  const original = JSON.parse(log.mock.calls[0].arguments[0]);
+  original.identity.source = original.evidence.provenance.source = "prior-source";
+  writeFileSync(archivePath, JSON.stringify(original));
+  await forecastCLI(["--replay", archivePath], run);
+  const replay = JSON.parse(log.mock.calls[1].arguments[0]);
+  assert.notEqual(replay.identity.source, "prior-source");
+  assert.equal(replay.evidence.provenance.source, replay.identity.source);
+  assert.deepEqual(replay.forecasts, original.forecasts);
+});
 
 test("every single-row root has the requested Gram matrix and preserves all other trajectories", () => {
   const matrix = [[1, .3, -.2], [.3, 1, .4], [-.2, .4, 1]], root = gaussianRoot(matrix);

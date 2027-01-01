@@ -14,6 +14,7 @@ stay local. On the CLI:
 
 ```sh
 node scripts/study.mjs forecast review --jobs 2 --optimize > review.json
+./repotown studies forecast review --evidence > review-evidence.json
 node scripts/study.mjs forecast --replay review.json --case 0
 node scripts/study.mjs forecast --replay review.json --jobs 1 > replay.json
 node scripts/study.mjs forecast ai --checkpoint ai-progress.json > ai.json
@@ -32,6 +33,19 @@ node scripts/study.mjs forecast blind --jobs 2 > blind.json
 node scripts/study.mjs forecast governor --jobs 2 > governor.json
 node scripts/blind-investigator.mjs blind.json 0.4 0.6
 ```
+
+`--evidence` adds an opt-in view of the same forecast's prediction bands,
+block-normal mean intervals, Monte Carlo standard errors, stopping history
+and outcome-specific sensitivity diagnostics. It leaves the forecast,
+optimization and historical archives unchanged; full replay reproduces the
+view when present. Bands describe simulated paths conditional on the
+declared inputs, not verified real-world coverage. Under adaptive stopping,
+ordinary mean intervals are descriptive; only the separately reported
+precision-target `simultaneous95` is stopping-adjusted. The view records the
+declared source, origin, kind and calibration label, but does not authenticate
+them: claim scope is unestablished and external validation is unknown. A label,
+digest, or computed simulation result alone is not empirical or independent
+intervention validation. Partial shards cannot produce this view.
 
 The [centralization forecast](v1/centralization.json) nests three
 enterprises within each of eight parameter draws. See the
