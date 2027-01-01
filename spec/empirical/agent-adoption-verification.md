@@ -240,6 +240,35 @@ power calculation or workplace validation. Matched nominal work does not
 match human attention, and matched initial defects do not match subsequent
 repair, detection or regression.
 
+All 128 cells completed at revision
+`8d4ea70aa6bc44d25a9740cdb917768286998c28` with zero inactive treatments.
+Input tapes and non-treatment population attributes matched within each
+seed across settings; no replay verification is claimed for this panel.
+Each cell below is the four-seed mean of
+`implementation hours / introduced defects / clean merges / unfinished issues / censored defects`.
+These are descriptive cutoff measurements, not estimated causal effects.
+
+| Setting | A | B | C | D | E | F | G | H |
+|---|---|---|---|---|---|---|---|---|
+| Native | 101.96/4.25/6.00/9.25/2.00 | 18.88/8.75/4.75/9.50/5.75 | 101.95/5.00/7.50/6.50/0.75 | 8.86/7.25/6.75/6.25/2.50 | 101.96/4.50/8.00/7.00/0.75 | 24.57/10.00/6.75/6.25/3.50 | 101.95/5.25/9.75/4.50/0.25 | 11.66/9.00/8.25/2.50/1.25 |
+| Matched implementation | 101.96/4.25/6.00/9.25/2.00 | 31.68/8.25/4.50/10.75/5.00 | 101.95/5.00/7.50/6.50/0.75 | 30.99/10.00/7.00/6.75/4.25 | 101.96/4.50/8.00/7.00/0.75 | 32.50/8.75/7.00/7.25/3.00 | 101.95/5.25/9.75/4.50/0.25 | 34.30/8.75/7.75/5.25/2.25 |
+| Matched defects | 101.95/5.75/5.50/8.75/2.25 | 17.90/6.75/5.50/9.00/4.50 | 101.96/5.75/7.75/5.25/1.25 | 17.90/7.00/8.75/4.25/2.00 | 101.95/5.75/6.75/7.50/1.75 | 15.90/7.00/8.25/5.25/2.50 | 101.95/5.75/8.75/4.25/0.75 | 17.90/6.75/10.25/2.00/0.50 |
+| Both matched | 101.95/5.75/5.50/8.75/2.25 | 24.07/6.00/5.25/7.75/2.75 | 101.96/5.75/7.75/5.25/1.25 | 26.68/6.00/7.25/4.75/1.25 | 101.95/5.75/6.75/7.50/1.75 | 26.07/6.00/8.25/5.50/2.25 | 101.95/5.75/8.75/4.25/0.75 | 28.00/6.00/8.50/3.50/1.00 |
+
+Matched nominal claims averaged 15.50–16.00 per cell when enabled;
+matched initial defect assessments averaged 12.75–15.50 when enabled.
+All review-demand censored-seat totals reconciled. The repair-introduction
+rate was unavailable in 1, 1, 3 and 7 cells respectively, including
+cases with no eligible denominator or incomplete attribution; missing
+rates are not zero. The controls change opportunity and downstream
+trajectories as well as initial draws. They neither isolate a real-world
+effect nor resolve D1 or D2.
+
+Local run IDs: `run-20261231235820-agent-adoption-verificat-63df89f7`,
+`run-20261231235912-agent-adoption-verificat-859b6fe2`,
+`run-20261231235959-agent-adoption-verificat-6383b60a`, and
+`run-20270101000027-agent-adoption-verificat-cc4054db`.
+
 ### Exploratory horizon contract v1
 
 The default remains protocol 1's four calendar days, with exactly the same
