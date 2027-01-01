@@ -3,6 +3,47 @@
 import { availableParallelism } from "node:os";
 import { studyDefinitionFingerprint } from "./provenance.mjs";
 
+export const FIDELITY_SELECTION_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["question", "requiredOutcomes", "population", "intervention", "observationHorizon", "resolution", "accuracy"],
+  properties: {
+    question: { type: "string", minLength: 1 },
+    requiredOutcomes: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
+    population: { type: "string", minLength: 1 },
+    intervention: { type: "string", minLength: 1 },
+    observationHorizon: { type: "string", minLength: 1 },
+    resolution: { type: "string", minLength: 1, description: 'Requested resolution, or "recommended".' },
+    accuracy: { type: "string", minLength: 1, description: "Required accuracy or tolerance, including units and context." },
+    candidates: { type: "array", maxItems: 16, uniqueItems: true, items: { type: "string", minLength: 1 } },
+  },
+};
+
+/**
+ * Current catalog profiles are descriptive, not validated applicability or accuracy claims.
+ * @param {Record<string, any>} request
+ * @param {Array<Record<string, any>>} definitions
+ */
+export function assessFidelitySelection(request, definitions) {
+  return {
+    status: "abstain",
+    selected: null,
+    request,
+    costRanking: { status: "not-performed", reason: "No candidate has established scientific applicability." },
+    rejected: definitions.map(definition => ({
+      studyId: definition.id,
+      templateId: definition.template,
+      profileBasis: definition.fidelityProfile?.basis ?? null,
+      reasons: [
+        { code: "applicability-unknown", message: "No machine-readable evidence establishes applicability to the requested question, outcomes, population and intervention." },
+        { code: "validated-range-unknown", message: "No machine-readable validated range establishes coverage of the requested intervention and observation horizon." },
+        { code: "resolution-unknown", message: "The requested or recommended resolution cannot be established from descriptive fidelity metadata." },
+        { code: "accuracy-unknown", message: "No machine-readable accuracy or tolerance evidence establishes that the requirement is met." },
+      ],
+    })),
+  };
+}
+
 /**
  * Build a comprehensive pre-execution plan & resource estimate for a resolved study.
  * Never fabricates duration numbers when no historical calibration runs exist (`estimatedMs: "unknown"`).

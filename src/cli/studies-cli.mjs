@@ -63,6 +63,16 @@ function parseCsvList(raw) {
   return items.length > 0 ? items : [];
 }
 
+/** @param {string | undefined} raw */
+function parseFidelitySelection(raw) {
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw usageError("Invalid --fidelity-selection JSON.");
+  }
+}
+
 /**
  * Parse repeatable `--param key=value` flags into a typed parameter map.
  * @param {string[] | string | undefined} rawParams
@@ -509,6 +519,7 @@ export const studiesCommand = {
         steps: { type: "string", valueName: "N", description: "Horizon steps override" },
         arms: { type: "string", valueName: "ARM1,ARM2", description: "Comma-separated arm names" },
         param: { type: "string", multiple: true, valueName: "KEY=VAL", description: "Parameter override (repeatable)" },
+        "fidelity-selection": { type: "string", valueName: "JSON", description: "Opt in to evidence-aware model selection (JSON request)" },
         ...BUDGET_CLI_OPTIONS,
       },
       examples: [
@@ -528,6 +539,7 @@ export const studiesCommand = {
           arms: parseCsvList(values.arms),
           parameters: parseKeyValueParams(values.param),
           budget: extractBudgetOptions(values),
+          fidelitySelection: parseFidelitySelection(values["fidelity-selection"]),
         }));
         await emitOutput(planned, {
           values,
@@ -543,6 +555,7 @@ export const studiesCommand = {
             `  Estimated peak RAM:   ~${p.estimates.memory.estimatedPeakMb} MB`,
             `  External inference:   required=${p.externalInference.required}`,
             `  Within budget:        ${p.budgetCheck.withinBudget ? "yes" : `NO (${p.budgetCheck.violations.join("; ")})`}`,
+            ...(p.fidelitySelection ? [`  Fidelity selection:   ${p.fidelitySelection.status}; no model selected (use --json for reasons)`] : []),
             ...(p.sequentialAllocationHint ? [`  Sequential hint (${p.sequentialAllocationHint.reference}): ${p.sequentialAllocationHint.summary}`] : []),
           ].join("\n"),
         });
@@ -560,6 +573,7 @@ export const studiesCommand = {
         steps: { type: "string", valueName: "N", description: "Horizon steps override" },
         arms: { type: "string", valueName: "ARM1,ARM2", description: "Comma-separated arm names" },
         param: { type: "string", multiple: true, valueName: "KEY=VAL", description: "Parameter override (repeatable)" },
+        "fidelity-selection": { type: "string", valueName: "JSON", description: "Opt in to evidence-aware model selection (JSON request)" },
         ...BUDGET_CLI_OPTIONS,
       },
       examples: ["repotown studies estimate campaign-portfolio --jobs 4 --json"],
@@ -576,6 +590,7 @@ export const studiesCommand = {
           arms: parseCsvList(values.arms),
           parameters: parseKeyValueParams(values.param),
           budget: extractBudgetOptions(values),
+          fidelitySelection: parseFidelitySelection(values["fidelity-selection"]),
         }));
         await emitOutput(est, {
           values,
@@ -587,6 +602,7 @@ export const studiesCommand = {
             `  Artifact volume:    ~${e.estimates.artifacts.estimatedBytes} bytes`,
             `  External inference: required=${e.externalInference.required} (0 calls)`,
             `  Within budget:      ${e.budgetCheck.withinBudget ? "yes" : "no"}`,
+            ...(e.fidelitySelection ? [`  Fidelity selection: ${e.fidelitySelection.status}; no model selected (use --json for reasons)`] : []),
           ].join("\n"),
         });
       },
