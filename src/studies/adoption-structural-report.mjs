@@ -35,11 +35,18 @@ function forecast(rows) {
 }
 
 function surface(rows) {
-  return adoptionBreakpoints(rows).map(({ minutes, points, reversals }) => ({
+  return adoptionBreakpoints(rows, { includeFixed: true }).map(({ minutes, points, reversals }) => ({
     minutes, hazardGrid: points.map(p => p.agentHazard),
     effects: by(Object.keys(reversals), key => points.map(p => p.cleanMerges[key].delta)),
     reversals,
   }));
+}
+
+function reproducesSurfaces(maps) {
+  return same(maps.map(({ minutes, hazardGrid, effects, reversals }, i) => {
+    const keys = Object.keys(historical.D2[i].effects);
+    return { minutes, hazardGrid, effects: by(keys, k => effects[k]), reversals: by(keys, k => reversals[k]) };
+  }), historical.D2.map(({ minutes, hazardGrid, effects, reversals }) => ({ minutes, hazardGrid, effects, reversals })));
 }
 
 export function checkPressure(grid, pressure) {
@@ -165,10 +172,10 @@ export function analyzeStructural({ specs, protocol }, runIds, loadRun) {
       capacity: historical.D4.capacity, targeted: historical.testing["change-targeted"],
       rankings: by(Object.keys(historical.D5), k => by(Object.keys(historical.D5[k]), m => historical.D5[k][m].rankingAgreement)) },
     replay: { support, ordering, predictions, inspectionErrors: inspectionErrors(grid, predictions.regular.checks),
+      matchedArrivalSupport: { regular: openingSupport(panels["grid-100-15"]), compressed: openingSupport(panels["pressure-100-15"]) },
       changedControlTrials: [...queues, "transfer"].filter(k => runs[k].trialDigest !== control.runs[k].trialDigest),
       reproducesMisses: same(predictions.regular.misses, historical.synthetic.holdoutMisses),
-      reproducesSurfaces: same(maps.regular, historical.D2.map(({ minutes, hazardGrid, effects, reversals }) =>
-        ({ minutes, hazardGrid, effects, reversals }))) },
+      reproducesSurfaces: reproducesSurfaces(maps.regular) },
     maps, diagnostics: diagnostics(mechanisms),
     calibration: { status: "blocked", reason: "No independently qualified organizational, temporal or intervention evidence.",
       historyMatching: null, abcSmc: null, workplacePopulation: null },
