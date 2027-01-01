@@ -149,6 +149,24 @@ Portfolio and gameplay outcomes use synthetic rates and valuations. No
 independently validated workplace operating range, organizational
 intervention, or causal economic return is established by these rows.
 
+### Phase 2G consolidation checkpoint
+
+The following counts compare `main` at `2589c57` with this checkpoint. They
+are scoped inventories, not estimates of total repository-wide duplication.
+
+| Measured item | Before | After | Scope and owner |
+| --- | ---: | ---: | --- |
+| Machine-readable D1–D5 discrepancy entries | 0 | 5 | `spec/agent-adoption-mechanisms.json`; all five remain unresolved. |
+| Catalog metrics declaring dependencies | 0 | 2 | `public/studies.json`: adoption escape probability and modeled cost per clean merge; three declared edges in total. |
+| Supported audited multi-run adoption cohort operations | 0 | 1 | `src/studies/adoption-cohort.mjs`, exposed through Studies CLI, service and MCP. |
+| Deleted tracked files | 0 | 0 | Net `git diff --name-status main...HEAD`; this does not prove that no redundant functions remain. |
+
+Repository-wide duplicate implementation counts, runtime and memory overhead,
+unqualified comparisons outside the migrated paths, protected holdout
+enforcement, and final-head replay coverage have not been measured here.
+The existing enterprise calibration adapter is reused, not replaced. The
+above changes do not establish that the requested consolidation is complete.
+
 ### Measurement and assumption boundaries
 
 The [developer evidence catalog](empirical/developer-behavior-evidence.json)
