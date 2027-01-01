@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import { catalog, shareLink, versionedStudy } from "../../public/studies.js";
 import games from "../engine/gameplay.contributes.json" with { type: "json" };
 import { isObject } from "../engine/util.js";
+import { assertContinuationComparison } from "../engine/study-lineage.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
 import { phase2gCohort } from "./adoption-cohort.mjs";
 import {
@@ -1589,6 +1590,7 @@ export function createStudiesService(config = {}) {
     const incomparabilityReasons = [];
     const templateA = recA.manifest?.templateId ?? sumA.templateId ?? sumA.studyId;
     const templateB = recB.manifest?.templateId ?? sumB.templateId ?? sumB.studyId;
+    assertContinuationComparison(templateA, templateB, trialsListA, trialsListB);
     if (templateA !== templateB) {
       incomparabilityReasons.push(`Mismatched study templates ("${templateA}" vs "${templateB}").`);
     }
