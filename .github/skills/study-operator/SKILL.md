@@ -96,6 +96,13 @@ for isolated synthetic effects, not evidence of real-world independence.
 
 ## 5. Equivalent MCP and Clover workflows
 
+For [native adoption calibration](../../../spec/empirical/adoption-calibration.md),
+list the frozen points with `./repotown studies adoption-panels --calibration --json`,
+MCP `study_adoption_calibration` or server-backed Clover `/studies calibration`.
+Select one point at a time, then plan and run it as an ordinary Study.
+Reduce all 41 completed IDs together. Keep the empirical abstention separate
+from the synthetic population and its held-out decision replay.
+
 For continuation, take `checkpoint` from a Workshop report. Pass the same
 JSON object as `checkpoint` with an absolute `week` to `study_workshop`,
 `/studies workshop JSON`, or `./repotown studies workshop input.json --json`.

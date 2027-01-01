@@ -169,6 +169,18 @@ test("CLI, MCP and server-backed Clover separate a run's testing exposure from p
   assert.deepEqual(clover.diagnosis, cli);
   assert.match(clover.text, /published Phase 2G\.2 synthetic panels, not this run/);
   assert.match(clover.text, /This run: 1 cell;/);
+
+  const point = "grid-75-30";
+  const spec = JSON.parse(execFileSync("./repotown", ["studies", "adoption-panels", "--calibration", "--point", point, "--json"],
+    { env, encoding: "utf8" }));
+  assert.equal(spec.arms.B.agentHazard, 0.75);
+  await createStudiesMcpServer({ env }).handleMessage({ jsonrpc: "2.0", id: 2, method: "tools/call",
+    params: { name: "study_adoption_calibration", arguments: { point } } }, message => messages.push(message));
+  assert.deepEqual(messages.at(-1).result.structuredContent, spec);
+  const staged = await controller.handleCommand(`/studies calibration ${point}`);
+  assert.deepEqual(staged.calibration, spec);
+  assert.match((await controller.handleCommand("/studies plan")).text, /64 trial\(s\)/);
+  await assert.rejects(controller.handleCommand(`/studies calibration scorecard ${runId}`), /distinct completed calibration/);
 });
 
 test("Study runs expose opt-in diagnostics without changing treatment resolution", async t => {

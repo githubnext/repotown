@@ -2675,16 +2675,34 @@ export function createStudiesService(config = {}) {
     retry,
     results,
     adoptionCohort,
-    async adoptionPanels(runIds, point) {
-      const { adoptionPanels } = await import("./adoption-panels.mjs");
-      const design = adoptionPanels(repoRoot);
+    async adoptionPanels(runIds, point, calibration = false) {
+      const design = calibration
+        ? (await import("./adoption-calibration.mjs")).calibrationPanels()
+        : (await import("./adoption-panels.mjs")).adoptionPanels(repoRoot);
       if (point !== undefined) {
         if (!Object.hasOwn(design.specs, point)) throw validationStudyError("Unknown adoption panel point.");
         return design.specs[point];
       }
       if (!runIds) return design;
+      if ("protocol" in design) {
+        const { analyzeCalibration } = await import("./adoption-calibration-report.mjs");
+        return analyzeCalibration(design, runIds, store.loadRunRecord);
+      }
       const { analyzeMechanisms } = await import("./adoption-mechanisms.mjs");
       return analyzeMechanisms(design, runIds, store.loadRunRecord);
+    },
+    /** @param {{ point?: string, runIds?: string[], section?: string }} request */
+    async adoptionCalibration({ point, runIds, section }) {
+      if (point !== undefined && (typeof point !== "string" || runIds !== undefined) ||
+          (section !== undefined) !== (runIds !== undefined) ||
+          runIds !== undefined && (!Array.isArray(runIds) || runIds.some(id => typeof id !== "string") ||
+            typeof section !== "string"))
+        throw validationStudyError("Specify one calibration point or a result section and all completed run IDs.");
+      const report = await this.adoptionPanels(runIds, point, true);
+      if (point !== undefined) return report;
+      if (!runIds) return { protocol: report.protocol, points: Object.keys(report.specs) };
+      if (!Object.hasOwn(report, section)) throw validationStudyError("Unknown calibration result section.");
+      return { protocol: report.protocol, scope: report.scope, [section]: report[section] };
     },
     async adoptionMorris(options = {}) {
       const { adoptionMorris } = await import("./adoption-morris.mjs");

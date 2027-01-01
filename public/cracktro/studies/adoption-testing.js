@@ -1,14 +1,31 @@
+import { detectorAssessments } from "../../engine/modules/testing-provenance.js";
+
+function generatedConfirmations(testing, accepted, distinctDetections) {
+  const counts = { independentDetections: 0, correlatedDetections: 0, unknownDetections: 0 };
+  const records = [...testing.defects.flatMap(([, defects]) => defects), ...testing.resolvedDefects, ...testing.retiredDefects];
+  let confirmed = 0;
+  for (const defect of records) {
+    const hits = detectorAssessments(defect).filter(row => accepted.has(row.assetId));
+    if (hits.length) confirmed++;
+    for (const { classification } of hits) counts[`${classification}Detections`]++;
+  }
+  if (confirmed !== distinctDetections) throw new Error("Incomplete generated detector provenance");
+  return counts;
+}
+
 // Record at the pipeline and execution boundaries. A seeded AI suite is not a
 // generated candidate, and a check may fail before its selected assets run.
 export function prepareTesting(seed, scenario, { testingMode, horizonDays }, demand = []) {
   const targeted = testingMode === "matched-regions";
   const mode = targeted ? "matched" : testingMode;
   const componentIds = targeted ? [...new Set(demand.flat().flatMap(task => task.slice(4)))] : undefined;
-  if (!["natural", "scheduled", "failure", "matched"].includes(mode) ||
+  if (!["natural", "scheduled", "failure", "change-targeted", "matched"].includes(mode) ||
       seed !== scenario.game.seed || !scenario.game.simulation.testing)
     throw new Error("Invalid adoption testing treatment");
-  const accepted = new Set(), executed = new Set(), detecting = new Set();
-  const opportunities = [];
+  const accepted = new Map(), executed = new Set(), detecting = new Set();
+  const opportunities = [], targets = [];
+  const detectedDefects = new Set(), exclusiveFirst = new Set();
+  const investment = { checks: 0, checkedChanges: 0, overlapExecutions: 0, usefulExecutions: 0 };
   const counts = {
     days: 0, actorDays: 0, triggers: 0, noParticipant: 0, failedChecks: 0,
     naturalAttempts: 0, policyAttempts: 0, executions: 0, blockedExecutions: 0,
@@ -25,28 +42,46 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
         if (trigger) counts.triggers++;
         if (trigger && !participant) counts.noParticipant++;
       },
-      candidate({ source, id, candidateId, tick, assetId }) {
+      candidate({ source, id, candidateId, tick, assetId, componentIds, useful }) {
         opportunities.push(JSON.stringify([seed, id, candidateId, tick]));
         if (source === "natural") counts.naturalAttempts++;
         else counts.policyAttempts++;
-        if (assetId) accepted.add(assetId);
+        const target = { source, componentIds, assetId, useful };
+        targets.push(target);
+        if (assetId) accepted.set(assetId, target);
       },
-      check({ failed, executed: ran, assets, evidence }) {
+      check({ failed, executed: ran, assets, evidence, firstCheck, regions, participant }) {
+        investment.checks++;
+        if (firstCheck) {
+          investment.checkedChanges++;
+          if (mode === "change-targeted") {
+            counts.triggers++;
+            if (!participant) counts.noParticipant++;
+          }
+        }
         if (failed) counts.failedChecks++;
         for (const asset of assets) {
-          if (!accepted.has(asset)) {
+          const target = accepted.get(asset);
+          if (!target) {
             if (ran && asset.startsWith("suite:")) counts.seededExecutions++;
           } else if (ran) {
             executed.add(asset);
             counts.executions++;
+            if (regions?.some(id => target.componentIds.includes(id))) {
+              investment.overlapExecutions++;
+              if (target.useful) investment.usefulExecutions++;
+            }
           } else counts.blockedExecutions++;
         }
-        for (const { assetId, detected } of evidence) {
+        const otherHits = new Set(evidence.filter(e => e.detected && !accepted.has(e.assetId)).map(e => e.defect));
+        for (const { assetId, detected, defect, known } of evidence) {
           if (accepted.has(assetId)) {
             counts.observations++;
             if (detected) {
               counts.detections++;
               detecting.add(assetId);
+              detectedDefects.add(defect);
+              if (!known && !otherHits.has(defect)) exclusiveFirst.add(defect);
             }
           } else if (detected && assetId.startsWith("suite:")) counts.seededDetections++;
         }
@@ -55,7 +90,8 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
   }
 
   function observe(world) {
-    const { testing: { decisionCounts, decisionsLog, agenticLog }, config } = world.playbooks.save();
+    const { testing, config } = world.playbooks.save();
+    const { decisionCounts, decisionsLog, agenticLog, assets, ledger, stats } = testing;
     const decisions = decisionsLog.length;
     const recentFailureDecisions = decisionsLog.filter(d => d.checkFailed).length;
     const automation = decisionCounts["invest-in-automation"] ?? 0;
@@ -88,6 +124,14 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays }, dem
       sharedAssumptionErrors: agenticLog.filter(c => c.sharedAssumptionError).length,
       accepted: accepted.size, unexecuted: accepted.size - executed.size, executed: executed.size,
       detecting: detecting.size, withoutDetection: executed.size - detecting.size,
+      ...(mode !== "matched" && policy.firstAutomated === "ai-generated" && { investment: {
+        ...investment, targets, decisionCounts,
+        distinctDetections: detectedDefects.size, exclusiveFirstDetections: exclusiveFirst.size,
+        ...generatedConfirmations(testing, accepted, detectedDefects.size),
+        maintenanceHours: stats.maintenanceHours, maintenanceSpendUsd: ledger.categories.maintenance,
+        maintenanceBacklogUsd: assets.reduce((n, a) => n + (a.status === "retired" ? 0 : a.maintenanceDebt), 0),
+        candidateReviewHours: stats.automationHours, inferenceUsd: ledger.categories.inference,
+      } }),
     };
   }
   return { attach, observe };

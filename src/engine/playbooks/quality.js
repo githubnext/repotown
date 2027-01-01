@@ -128,10 +128,11 @@ export function appendNativeDefectEvidence(bug, p, observation) {
   return row;
 }
 
-function introduce(ctx, p, pull, size, quality, child, lineage = null) {
+function introduce(ctx, p, pull, size, quality, { child = null, lineage = null, ratio = 1 }) {
   const key = [ctx.seed, generationKey(ctx, p), p.revision];
   const faults = child?.outputs.filter((_, i) => child.tickets[i] >= quality);
-  const count = faults?.length ?? defectCount(intensity(ctx.config, size, quality, p.history), random(JSON.stringify([...key, "count"])),
+  const baseline = faults ? 0 : intensity(ctx.config, size, quality, p.history);
+  const count = faults?.length ?? defectCount(baseline * ratio, random(JSON.stringify([...key, "count"])),
     ctx.config.repair.dispersion, MAX_DEFECTS - p.bugs.length - p.resolved.length);
   for (let i = 0; i < count; i++) {
     const id = faults ? `objective:${faults[i]}` : `${p.episode}:${p.revision}:${i}`;
@@ -148,6 +149,7 @@ function introduce(ctx, p, pull, size, quality, child, lineage = null) {
     }
     p.bugs.push(bug);
   }
+  return baseline;
 }
 
 function interfaces(ctx, p, pull) {
@@ -227,11 +229,16 @@ export function produce(ctx, p, pull) {
   const health = engine && (pull.health ?? sampleHealth(table, pull.author, random(JSON.stringify([...key, "engine"]))));
   const base = !engine ? ability : p.sponsor ? Math.round((ability + health) / 2) : health;
   const child = ctx.config.objective?.children.find(c => c.id === pull.closes);
-  const quality = child?.quality ?? pull.work?.initialQuality ?? pull.health ??
-    clamp(base + sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft"), 0, 100);
+  const craft = sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft");
+  const quality = child?.quality ?? pull.work?.initialQuality ?? pull.health ?? clamp(base + craft, 0, 100);
   initialize(p, pull, quality);
-  introduce(ctx, p, pull, matched ? linesForRegions(p.regions.length) : pull.size, quality, child);
+  // Replace the agent blend for the count only, keeping the sponsor's native craft draw and PR key.
+  const ratio = engine && p.sponsor && !child ? ctx.implementationStudy?.agentHazard : undefined;
+  const countQuality = ratio === undefined ? quality : clamp(ability + craft, 0, 100);
+  const size = matched ? linesForRegions(p.regions.length) : pull.size;
+  const baseline = introduce(ctx, p, pull, size, countQuality, { child, ratio });
   interfaces(ctx, p, pull);
+  if (ratio !== undefined) return { humanIntensity: baseline, ratio, intensity: baseline * ratio };
 }
 
 // Testing can run without the repair ledger; the quality model requires it.
@@ -380,8 +387,7 @@ export function revise(ctx, p, fixer, job) {
     ctx.model.byId.get(p.id),
     job.artifact && job.artifact !== "code" ? 0 : job.changedLines,
     ability,
-    undefined,
-    { originatingRepairId: repairId, ...(parentDefectId ? { parentDefectId } : {}) },
+    { lineage: { originatingRepairId: repairId, ...(parentDefectId ? { parentDefectId } : {}) } },
   );
   const introducedDefectIds = p.bugs.slice(beforeIntroduce).map(b => b.identity.defectId);
   (p.repair.attempts ??= []).push({

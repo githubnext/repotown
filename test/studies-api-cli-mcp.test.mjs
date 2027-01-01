@@ -610,6 +610,8 @@ test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/sche
       coreOps: caps.coreOperations.length,
       mcpTools: mcp.tools.length,
       cohortTool: mcp.tools.some(tool => tool.name === "study_adoption_cohort"),
+      calibrationTool: mcp.tools.some(tool => tool.name === "study_adoption_calibration"),
+      calibrationPoints: (await svc.adoptionCalibration({})).points,
       cliSubs: studiesCommand.subcommands.length,
     }));
   `;
@@ -624,8 +626,10 @@ test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/sche
   assert.equal(parsed.schemaDraft, "https://json-schema.org/draft/2020-12/schema");
   assert.equal(parsed.valid, true);
   assert.ok(parsed.coreOps >= 25);
-  assert.equal(parsed.mcpTools, 23);
+  assert.equal(parsed.mcpTools, 24);
   assert.equal(parsed.cohortTool, true);
+  assert.equal(parsed.calibrationTool, true);
+  assert.ok(parsed.calibrationPoints.includes("grid-100-15"));
   assert.ok(parsed.cliSubs >= 30);
 });
 

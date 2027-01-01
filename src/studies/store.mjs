@@ -985,8 +985,10 @@ export async function executePersistedRun({
 
   try {
     if (pendingTrials.length > 0 && !internalAbort.signal.aborted) {
+      // Calibration uses the same bounded reset path as the amended Morris screen and replay.
+      const reuse = manifest.executionContract || manifest.studyId.startsWith("adoption-g3-v1-");
       await Promise.all(Array.from({ length: effectiveJobs }, () =>
-        withAdoptionWorker(manifest.executionContract && manifest.templateId, workerLoop)));
+        withAdoptionWorker(reuse && manifest.templateId, workerLoop)));
     }
   } finally {
     clearInterval(cancelPollTimer);

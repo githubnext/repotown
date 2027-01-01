@@ -6,8 +6,11 @@ import { canonical, oneOf } from "./util.js";
 export const protocol = "agent-adoption-verification/v1";
 export const horizonProtocol = "agent-adoption-verification/horizon-exploratory-v1";
 export const mechanismProtocol = "agent-adoption-verification/mechanisms-v1";
-export const testingModes = ["natural", "scheduled", "failure", "matched", "matched-regions"];
+export const calibrationProtocol = "agent-adoption-verification/calibration-v1";
+export const testingModes = ["natural", "scheduled", "failure", "matched", "matched-regions", "change-targeted"];
 export function observationProtocol(treatment) {
+  if (treatment.agentHazard !== undefined || treatment.specialist || treatment.extraSession ||
+      treatment.testingMode === "change-targeted") return calibrationProtocol;
   if (treatment.testingMode || treatment.drain) return mechanismProtocol;
   return treatment.panel === "matched" && treatment.horizonDays === 7 ? horizonProtocol : protocol;
 }
@@ -47,18 +50,24 @@ export function resolveTreatment(config) {
     throw new Error("Review-ready replay supports only A/C/E/G without upstream interventions");
   if (horizon !== "four-day" && panel !== "matched")
     throw new Error("Exploratory horizon supports only matched intake");
-  const { testingMode } = config;
+  const { testingMode, agentHazard } = config;
+  if (agentHazard !== undefined && (panel !== "matched" || defects !== "native" ||
+      !Number.isFinite(agentHazard) || agentHazard < 0.5 || agentHazard > 2.5))
+    throw new Error("agentHazard requires matched intake, native defects and a ratio in [0.5, 2.5]");
   if (testingMode !== undefined) {
     oneOf(testingMode, testingModes, "testingMode");
     if (panel !== "matched" || strategy !== "ai-generated" && testingMode !== "natural")
       throw new Error("Testing interventions require matched intake and AI generation");
   }
-  for (const key of ["independentSpecifications", "noPreparation", "noInterruption"]) {
+  for (const key of ["independentSpecifications", "noPreparation", "noInterruption", "specialist", "extraSession"]) {
     if (config[key] !== undefined && (typeof config[key] !== "boolean" ||
         !(key === "independentSpecifications" ? ["matched", "matched-regions"] : ["natural"]).includes(testingMode)))
       throw new Error(`Invalid mechanism control: ${key}`);
   }
   return {
+    ...(agentHazard !== undefined && { agentHazard }),
+    ...(config.specialist && { specialist: true }),
+    ...(config.extraSession && { extraSession: true }),
     ...(config.independentSpecifications && { independentSpecifications: true }),
     ...(config.noPreparation && { noPreparation: true }),
     ...(config.noInterruption && { noInterruption: true }),

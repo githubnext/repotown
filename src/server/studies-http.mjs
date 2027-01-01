@@ -1681,6 +1681,8 @@ export function createStudiesHttp({
         }
         const { action } = body;
         switch (action) {
+          case "adoption-calibration":
+            return json(res, 200, await backend.service.adoptionCalibration(body));
           case "list":
           case "search":
             return json(res, 200, { studies: await backend.listStudies({ query: body.query ?? "" }) });

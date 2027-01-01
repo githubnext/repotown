@@ -841,6 +841,14 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       if (Object.hasOwn(options, parameter.name)) parameter.enum = [...options[parameter.name]];
       if (parameter.name === "delegation") parameter.enum = [...delegationPolicies];
       if (parameter.name === "testingMode") parameter.enum = [...testingModes];
+      if (parameter.name === "agentHazard") {
+        parameter.range.minimum = 0.5;
+        parameter.range.maximum = 2.5;
+        parameter.unit = "relative initial defect intensity";
+        parameter.description = "Delegated initial count intensity relative to the sponsor at equal surface. Omit for native quality.";
+      }
+      if (parameter.name === "specialist") parameter.description = "Restrict Eli to API work in the matched natural panel.";
+      if (parameter.name === "extraSession") parameter.description = "Allow each author two concurrent agent sessions instead of one.";
       if (parameter.name === "mask") parameter.range.maximum = 7;
       if (parameter.name === "verificationMinutes") {
         parameter.range.minimum = VERIFICATION_MINUTES.minimum;
