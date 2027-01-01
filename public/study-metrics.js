@@ -6,6 +6,18 @@
 export const METRIC_DEPENDENCY_GRAPH_VERSION = 2;
 export const reviewReadyMetrics = ["verdicts", "readyObligations", "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours"];
 
+/** @returns {"unknown" | "incomplete" | "complete"} */
+export function metricDependencyGraphStatus(entry) {
+  const definitions = entry.metricDefinitions ?? entry.metricDefs ?? entry.semantics?.metrics ?? {};
+  const hasDeclaredEdges = Object.values(definitions).some(definition =>
+    Object.hasOwn(definition ?? {}, "dependsOn"));
+  const status = entry.metricDependencyGraphStatus ?? (hasDeclaredEdges ? "incomplete" : "unknown");
+  if (status !== "unknown" && status !== "incomplete" && status !== "complete") {
+    throw new TypeError(`Invalid metric dependency graph status: ${status}`);
+  }
+  return status;
+}
+
 const isPlainObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 
 const SHARED_DIVIDEND_MISSING = Object.freeze([

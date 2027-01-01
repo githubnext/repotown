@@ -34,6 +34,7 @@ cityTest("browser Study results disclose recorded and unavailable measurement pr
   assert.match(fallbackText, /Metric source mechanism:/);
   assert.match(fallbackText, /assigned review attempts/);
   assert.match(fallbackText, /Run-recorded measurement metadata/);
+  assert.match(fallbackText, /recorded metric dependency graph is incomplete/);
   const legacyRunKey = await evaluate(({ localStorage }) => {
     const key = Object.keys(localStorage).find(item =>
       item.startsWith("repotown.study.results.recorded-metadata-browser-test."));

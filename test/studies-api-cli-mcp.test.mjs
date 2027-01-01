@@ -1975,6 +1975,7 @@ test("runtime budget pause, cross-run horizon/multi-arm compare, tamper detectio
   }, { jobs: 2 });
   const multiCross = await service.compare(multiBase.runId, multiImprovedSecond.runId);
   assert.equal(multiCross.comparability.comparable, true);
+  assert.ok("warnings" in multiCross.comparability);
   assert.ok(multiCross.comparability.warnings.some((/** @type {string} */ warning) =>
     /metric dependency graph is not known complete/.test(warning)));
   assert.equal(multiCross.scientificOutcome.decision, "supported");

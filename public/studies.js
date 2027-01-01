@@ -2,7 +2,7 @@ import entries from "./studies.json" with { type: "json" };
 import viral from "./cracktro/studies/going-viral.json" with { type: "json" };
 import { observeTrial, trials } from "./cracktro/studies/study.js";
 import {
-  METRIC_DEPENDENCY_GRAPH_VERSION, metricDefinition, reviewReadyMetrics, studyMetricValue,
+  METRIC_DEPENDENCY_GRAPH_VERSION, metricDefinition, metricDependencyGraphStatus, reviewReadyMetrics, studyMetricValue,
 } from "./study-metrics.js";
 
 export const STUDIES_API_PATH = "/.repotown/studies";
@@ -218,6 +218,7 @@ export function studyMeasurementMetadataSnapshot(entry, capturedAt = new Date().
     capturedAt,
     measurementVersion: entry.measurementVersion ?? 1,
     metricDependencyGraphVersion: METRIC_DEPENDENCY_GRAPH_VERSION,
+    metricDependencyGraphStatus: metricDependencyGraphStatus(entry),
     metrics: [...entry.metrics],
     metricDefinitions: Object.fromEntries(entry.metrics.map(metric => [metric, metricDefinition(entry, metric)])),
     limitations: structuredClone(entry.limitations ?? []),

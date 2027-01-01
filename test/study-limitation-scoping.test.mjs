@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildMetricsMetadata,
+  compareMetricSeries,
   evaluateScientificOutcome,
   metricSemanticMismatches,
+  summarizeArmMetric,
 } from "../src/studies/semantics.mjs";
 import { metricDefinition } from "../public/study-metrics.js";
 import { studyMeasurementMetadataSnapshot } from "../public/studies.js";
@@ -45,7 +47,7 @@ test("comparison semantics distinguish effort, waiting, verdicts and clean deliv
     direction: /** @type {const} */ ("neutral"), observationInterval: "study-horizon",
     epistemicStatus: /** @type {const} */ ("observed"),
     sentinel: null, censoredWhenSentinel: false, missingData: "complete-finite-required",
-    sourceMechanism: "review-ledger", dependencyGraphStatus: "complete", dependsOn: [] };
+    sourceMechanism: "review-ledger", dependencyGraphStatus: /** @type {const} */ ("complete"), dependsOn: [] };
   assert.deepEqual(metricSemanticMismatches(waiting, { ...waiting }), []);
   assert.match(metricSemanticMismatches(waiting, { ...waiting, unit: "person-hours" }).join(), /unit/);
   assert.match(metricSemanticMismatches(waiting, { ...waiting, denominator: "completed requests" }).join(), /denominator/);
@@ -85,7 +87,7 @@ test("declared metric dependencies propagate only relevant limitations transitiv
   const entry = {
     id: "dependency-contract",
     metrics: ["defects", "rate", "cost", "waiting"],
-    metricDependencyGraphStatus: "complete",
+    metricDependencyGraphStatus: /** @type {const} */ ("complete"),
     metricDefinitions: {
       defects: { dependsOn: [] },
       rate: { dependsOn: ["defects"] },
@@ -116,24 +118,28 @@ test("declared metric dependencies propagate only relevant limitations transitiv
 
 test("unknown and incomplete dependency graphs cannot promote outcomes with scoped limitations", () => {
   const scoped = { id: "latent-base", measurements: ["base"] };
+  const entry = { id: "graph-outcome", metrics: ["value"], primary: "value",
+    metricDefinitions: { value: { direction: "higher", dependsOn: [] } } };
+  const [metric] = buildMetricsMetadata(entry);
+  const values = [1, 2, 3, 4];
+  const rows = arm => values.map(seed => ({ arm, seed, state: { value: arm === "A" ? 0 : 1 } }));
   const summaries = {
-    A: { value: { count: 4, unavailableRate: 0 } },
-    B: { value: { count: 4, unavailableRate: 0 } },
+    A: { value: summarizeArmMetric(entry, "A", rows("A"), metric, values) },
+    B: { value: summarizeArmMetric(entry, "B", rows("B"), metric, values) },
   };
   const comparisons = [{
     candidateArm: "B",
     referenceArm: "A",
-    metrics: { value: { nPairs: 4, missingPairs: 0, delta: 1, directionallySupported: true, ci95: [0.2, 1.8] } },
+    metrics: { value: compareMetricSeries(new Map(values.map(seed => [String(seed), 0])),
+      new Map(values.map(seed => [String(seed), 1])), metric) },
   }];
-  for (const dependencyGraphStatus of ["unknown", "incomplete"]) {
+  for (const dependencyGraphStatus of /** @type {const} */ (["unknown", "incomplete"])) {
     const uncertain = evaluateScientificOutcome({
       executionStatus: "completed",
       armNames: ["A", "B"],
       referenceArm: "A",
       metricsMeta: [{
-        name: "value",
-        role: "primary",
-        direction: "higher-is-better",
+        ...metric,
         dependencyGraphStatus,
       }],
       armSummaries: summaries,
@@ -150,9 +156,7 @@ test("unknown and incomplete dependency graphs cannot promote outcomes with scop
     armNames: ["A", "B"],
     referenceArm: "A",
     metricsMeta: [{
-      name: "value",
-      role: "primary",
-      direction: "higher-is-better",
+      ...metric,
       dependencyGraphStatus: "complete",
       dependsOn: [],
     }],
@@ -185,7 +189,8 @@ test("browser measurement snapshots preserve catalog declarations and graph/vers
   assert.deepEqual(snapshot.source, { studyId: "snapshot-study", templateId: "snapshot-template" });
   assert.equal(snapshot.capturedAt, "2027-01-01T00:00:00.000Z");
   assert.equal(snapshot.measurementVersion, 3);
-  assert.equal(snapshot.metricDependencyGraphVersion, 1);
+  assert.equal(snapshot.metricDependencyGraphVersion, 2);
+  assert.equal(snapshot.metricDependencyGraphStatus, "incomplete");
   assert.deepEqual(snapshot.metricDefinitions.base.limitations, [entry.limitations[0]]);
   assert.deepEqual(snapshot.metricDefinitions.derived.limitations[0].propagatedFrom, ["base"]);
   assert.equal(snapshot.metricDefinitions.base.sourceMechanism, "snapshot-template");

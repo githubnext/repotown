@@ -8,6 +8,7 @@ import { assertContinuationReplication } from "../engine/study-lineage.js";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
+  metricDependencyGraphStatus,
   metricDefinition as baseMetricDefinition,
   metricDirection as baseMetricDirection,
   metricLabel,
@@ -43,7 +44,7 @@ export { QUALITY_METRIC_DEFINITIONS, seededPrng, sortedQuantile };
  *   denominator: string,
  *   version: number,
  *   sourceMechanism: string,
- *   dependencyGraphStatus: "unknown" | "incomplete" | "complete",
+ *   dependencyGraphStatus?: "unknown" | "incomplete" | "complete",
  *   fidelity?: string,
  *   uncertainty?: string,
  *   comparisonCompatibility?: string,
@@ -168,15 +169,7 @@ export function detectSentinel(entry, metric) {
 export function buildMetricsMetadata(entry, stateFields = {}) {
   const declaredLimitations = Array.isArray(entry.limitations) ? entry.limitations : [];
   const canonicalMetrics = new Set(entry.metrics ?? []);
-  const definitions = entry.metricDefinitions ?? entry.metricDefs ?? entry.semantics?.metrics ?? {};
-  const declaredGraphStatus = entry.metricDependencyGraphStatus;
-  const hasDeclaredEdges = Object.values(definitions).some(definition =>
-    Object.hasOwn(definition ?? {}, "dependsOn"));
-  const dependencyGraphStatus = declaredGraphStatus ??
-    (hasDeclaredEdges ? "incomplete" : "unknown");
-  if (!["unknown", "incomplete", "complete"].includes(dependencyGraphStatus)) {
-    throw new TypeError(`Invalid metric dependency graph status: ${dependencyGraphStatus}`);
-  }
+  const dependencyGraphStatus = metricDependencyGraphStatus(entry);
   for (const limitation of declaredLimitations) {
     if (!Object.hasOwn(limitation ?? {}, "measurements")) continue;
     if (!Array.isArray(limitation.measurements)) {
@@ -1434,7 +1427,12 @@ export function reduceStudyResults(input) {
 
 /**
  * Tailor a structured explanation of study results for `player`, `developer`, or `researcher`.
- * @param {ReturnType<typeof reduceStudyResults>} summary
+ * @param {ReturnType<typeof reduceStudyResults> & {
+ *   recordedOutcomeStatus?: "recorded" | "unknown",
+ *   recordedScientificOutcome?: { decision: string } | null,
+ *   recordedOutcomeMatchesReplay?: boolean | null,
+ *   completenessQualifiedOutcome?: { decision: string } | null
+ * }} summary
  * @param {{ audience?: "player" | "developer" | "researcher", runId?: string | null }} [options]
  */
 export function explainStudyResults(summary, { audience = "researcher", runId = null } = {}) {
