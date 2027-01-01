@@ -42,6 +42,9 @@ export { QUALITY_METRIC_DEFINITIONS, seededPrng, sortedQuantile };
  *   denominator: string,
  *   version: number,
  *   sourceMechanism: string,
+ *   fidelity?: string,
+ *   uncertainty?: string,
+ *   comparisonCompatibility?: string,
  *   dependsOn?: string[],
  *   wireType: string,
  *   description: string,
@@ -212,6 +215,9 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       denominator: baseDef.denominator,
       version: baseDef.version,
       sourceMechanism: baseDef.sourceMechanism,
+      ...(baseDef.fidelity && { fidelity: baseDef.fidelity }),
+      ...(baseDef.uncertainty && { uncertainty: baseDef.uncertainty }),
+      ...(baseDef.comparisonCompatibility && { comparisonCompatibility: baseDef.comparisonCompatibility }),
       ...(baseDef.dependsOn && { dependsOn: baseDef.dependsOn }),
       wireType,
       description: baseDef.description ?? `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
@@ -236,9 +242,11 @@ export function metricSemanticMismatches(a, b) {
   /** @type {(keyof MetricMetadata)[]} */
   const fields = ["id", "unit", "direction", "population", "denominator", "observationInterval",
     "aggregation", "version", "epistemicStatus", "sentinel", "censoredWhenSentinel", "missingData", "sourceMechanism",
-    "dependsOn"];
+    "fidelity", "uncertainty", "comparisonCompatibility", "dependsOn"];
   return fields.flatMap(field => {
     const left = a[field], right = b[field];
+    if (["fidelity", "uncertainty", "comparisonCompatibility"].includes(field) &&
+        left === undefined && right === undefined) return [];
     const unknown = value => value === undefined || field !== "sentinel" && (value === null || value === "");
     if (unknown(left) || unknown(right)) {
       if (field === "dependsOn" && left === undefined && right === undefined) return [];
