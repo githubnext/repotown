@@ -347,12 +347,19 @@ export function workshopBalance({ economics: e, current }) {
 
 // Current catalog context is separate from the historical simulation checkpoint.
 export function workshopLimitations(game, study) {
-  if (study?.id !== "going-viral" || canonical(game) !== canonical(goingViral)) return null;
-  const links = (study.limitations ?? []).flatMap(limitation =>
+  const links = study?.id !== "going-viral" || canonical(game) !== canonical(goingViral) ? [] :
+    (study.limitations ?? []).flatMap(limitation =>
     (limitation.gameplayApplications ?? []).filter(link => link.gameId === game.id &&
       link.gameVersion === game.version && link.simulator === game.simulator)
       .map(link => ({ linkVersion: link.version, limitation })));
-  return links.length ? { source: "current-study-catalog", studyId: study.id, links: structuredClone(links) } : null;
+  return { source: "current-study-catalog", status: links.length ? "linked" : "unknown",
+    studyId: links.length ? study.id : null, links: structuredClone(links) };
+}
+
+export function workshopLimitationSummary(context) {
+  const detail = context.status === "linked" ? context.links.map(({ limitation }) => limitation.basis).join(" ") :
+    "Applicable limitation linkage is unknown; no declared link does not mean there are no limitations.";
+  return `Current catalog context (not recorded attempt evidence): ${detail}`;
 }
 
 // A trace is a sequence of player inputs, not a trusted checkpoint or a set of

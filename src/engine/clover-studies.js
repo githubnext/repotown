@@ -1169,7 +1169,7 @@ export function createCloverStudiesController({
     const body = trimmed.replace(/^\/studies(?:\s+|$)/i, "").trim();
 
     if (/^workshop(?:\s|$)/i.test(body)) {
-      const { replayWorkshop, workshopBalance, workshopLimitations } = await import("./gameplay.js");
+      const { replayWorkshop, workshopBalance, workshopLimitations, workshopLimitationSummary } = await import("./gameplay.js");
       const args = body.slice("workshop".length).trim();
       const [task, action, extra] = args.split(/\s+/);
       const input = args.startsWith("{") ? JSON.parse(args) : { policy: "human", ...(args && { preview: { task, action } }) };
@@ -1185,8 +1185,8 @@ export function createCloverStudiesController({
         "No release time observed";
       const branch = mainBlocked ? "Main failed: team feature work paused until a repair PR passes" : "Main not blocked";
       const context = workshopLimitations(report.game, mod.catalog.get("going-viral"));
-      const caveats = context?.links.map(({ limitation }) => limitation.basis).join("\n") ?? "";
-      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${workshopBalance(report)}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}${caveats ? `\n${caveats}` : ""}\nCheckpoint ${report.checkpoint.id}`,
+      const caveats = workshopLimitationSummary(context);
+      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${workshopBalance(report)}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}\n${caveats}\nCheckpoint ${report.checkpoint.id}`,
         checkpoint: report.checkpoint,
         href: url.href, label: "Open Automation Workshop" };
     }

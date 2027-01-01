@@ -2501,7 +2501,7 @@ export function createStudiesService(config = {}) {
         throw validationStudyError(error.message);
       }
       const scientificContext = workshopLimitations(report.game, catalog.get("going-viral"));
-      const enrichedReport = { ...report, ...(scientificContext ? { scientificContext } : {}) };
+      const enrichedReport = { ...report, scientificContext };
       if (runId == null) return enrichedReport;
       const record = store.loadRunRecord(runId);
       if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 3)

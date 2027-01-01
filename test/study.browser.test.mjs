@@ -512,7 +512,13 @@ cityTest("Going Viral keeps authored duties distinct from the default branch and
   assert.equal(result.error, "");
   assert.ok(result.city && result.actions);
   assert.ok(result.duties.includes("branch") && result.duties.includes("mona"));
-  assert.equal(result.limitation, "");
+  assert.match(result.limitation, /Current catalog context \(not recorded attempt evidence\): Applicable limitation linkage is unknown/);
+  assert.doesNotMatch(result.limitation, /automated gameplay results do not establish human enjoyment/);
+  const next = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?game=from-zero&seed=7` });
+  await next;
+  assert.match(await evaluate(({ document }) => document.getElementById("evidence-limitations").textContent),
+    /Applicable limitation linkage is unknown/);
 });
 
 cityTest("Going Viral quotes a workflow before investment and reports paid labor after review", async ({ evaluate, send, waitForNavigation }) => {
@@ -535,6 +541,7 @@ cityTest("Going Viral quotes a workflow before investment and reports paid labor
   assert.match(result.actual, /deployment.*-100\.0% labor ROI/s);
   assert.match(result.cash, /cash .* revenue .* total spend .* operating profit/);
   assert.match(result.value, /extra hours used .* labor value after costs \(not cash\)/);
+  assert.match(result.limitation, /Current catalog context \(not recorded attempt evidence\):/);
   assert.match(result.limitation, /automated gameplay results do not establish human enjoyment or workplace outcomes/);
   const checkpoint = await evaluate(w => w.history.state.workshop.id);
   const reloaded = waitForNavigation();

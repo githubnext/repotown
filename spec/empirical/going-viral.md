@@ -68,9 +68,11 @@ From Zero, Automation Overload and custom game definitions have no such
 declared link and do not inherit it. The testing-model validation
 discrepancies concern a different simulation; sharing testing terminology
 does not establish applicability. An absent link means **unknown**, not that a
-game or measurement has no limitations. Further propagation requires
-reviewed, versioned links in authoritative metadata; do not infer them from
-a simulator name, similar metrics or game membership.
+game or measurement has no limitations. Reports and debriefs explicitly label
+this unknown linkage as current catalog context, not recorded attempt evidence.
+Further propagation requires reviewed, versioned links in authoritative
+metadata; do not infer them from a simulator name, similar metrics or game
+membership.
 
 ## Design concepts
 
