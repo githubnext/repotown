@@ -35,10 +35,10 @@ export function assessFidelitySelection(request, definitions) {
       templateId: definition.template,
       profileBasis: definition.fidelityProfile?.basis ?? null,
       reasons: [
-        { code: "applicability-unknown", message: "No machine-readable evidence establishes applicability to the requested question, outcomes, population and intervention." },
-        { code: "validated-range-unknown", message: "No machine-readable validated range establishes coverage of the requested intervention and observation horizon." },
-        { code: "resolution-unknown", message: "The requested or recommended resolution cannot be established from descriptive fidelity metadata." },
-        { code: "accuracy-unknown", message: "No machine-readable accuracy or tolerance evidence establishes that the requirement is met." },
+        { code: "applicability-unknown", message: "This planner has not established applicability to the requested question, outcomes, population and intervention." },
+        { code: "validated-range-unknown", message: "This planner has not established a validated range for the requested intervention and observation horizon." },
+        { code: "resolution-unknown", message: "This planner has not established the requested or recommended resolution." },
+        { code: "accuracy-unknown", message: "This planner has not established that the requested accuracy or tolerance is met." },
       ],
     })),
   };
