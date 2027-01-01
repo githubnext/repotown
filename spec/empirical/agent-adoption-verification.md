@@ -156,6 +156,13 @@ No external inference was used. The runs are, in seed order:
 `run-20270101011624-agent-adoption-verificat-47bb10fc`.
 The original cohort does not pass the later implementation fingerprint
 check; the new runs retain their own execution provenance.
+Their shared SHA-256 fingerprints were worker
+`510e1c7731f250dab6d08f111d26091d07be31bb21e80021e589552f567c7d9f`,
+recipe `aba4d16fb43ee8a6282a88df544bed92945c33b5dad7fea359e693f1ac82ce2d`,
+execution-time ODD `bb7803c2281ce0f4af9e0f63ce9ab741c4b8da50bbc5a2d313cc88afad1537a2`,
+runtime `f5631ee21700918e8741f8c1d3e53eb671ec22f2499860a0f7bfd8c4768139ed`
+and implementation `a1f7925656d2429ad9fec93f6d6d0667e89f599bf0f4d6f815d8e32d40ef9936`.
+The ODD has subsequently changed to record this reproduction.
 
 The table gives paired mean differences in clean merges at cutoff, rounded
 to three decimals, and the nine adjusted percentile-bootstrap intervals.
