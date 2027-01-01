@@ -495,8 +495,12 @@ test("Clover reports evaluated guardrail limitations without unrelated measureme
 test("historical limitation scope uses recorded metric identities and handles absent graphs", () => {
   const limitation = { id: "base-gap", classification: "assumed", quantity: "Base", basis: "Synthetic.", measurements: ["base"] };
   const saved = recordedStudyLimitations("historical", {
-    metricDependencyGraphVersion: 1,
-    metricsMeta: [{ name: "base" }, { name: "rate", dependsOn: ["base"] }, { name: "cost", dependsOn: ["rate"] }],
+    metricDependencyGraphVersion: 2,
+    metricsMeta: [
+      { name: "base", dependencyGraphStatus: "complete", dependsOn: [] },
+      { name: "rate", dependencyGraphStatus: "complete", dependsOn: ["base"] },
+      { name: "cost", dependencyGraphStatus: "complete", dependsOn: ["rate"] },
+    ],
     limitations: [limitation],
   });
   assert.deepEqual(saved.entry.metrics, ["base", "rate", "cost"]);
@@ -511,12 +515,12 @@ test("historical limitation scope uses recorded metric identities and handles ab
 
 test("historical missing declarations differ from an explicitly empty list", () => {
   const metricsMeta = [{ name: "waiting" }];
-  const missing = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: 1 });
+  const missing = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: 2 });
   assert.match(missing.notice, /limitation declarations are unavailable/);
   assert.doesNotMatch(missing.notice, /no recorded metric dependency metadata/);
   assert.deepEqual(missing.entry.limitations, []);
-  const empty = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: 1, limitations: [] });
-  assert.equal(empty.notice, null);
+  const empty = recordedStudyLimitations("dummy", { metricsMeta, metricDependencyGraphVersion: 2, limitations: [] });
+  assert.match(empty.notice, /graph is unknown/);
   const missingBoth = recordedStudyLimitations("dummy", {});
   assert.match(missingBoth.notice, /no recorded metric dependency metadata/);
   assert.match(missingBoth.notice, /limitation declarations are unavailable/);
@@ -528,7 +532,7 @@ test("historical missing declarations differ from an explicitly empty list", () 
 test("unversioned and unsupported recorded graphs warn without inferring missing edges", () => {
   const limitation = { id: "base-gap", classification: "assumed", quantity: "Base", basis: "Synthetic.", measurements: ["base"] };
   const metricsMeta = [{ name: "base", version: 1 }, { name: "rate", version: 1 }, { name: "cost", dependsOn: ["base"] }];
-  for (const version of [undefined, 2]) {
+  for (const version of [undefined, 1, 3]) {
     const saved = recordedStudyLimitations("historical", { metricsMeta, metricDependencyGraphVersion: version, limitations: [limitation] });
     assert.match(saved.notice, /graph provenance is unavailable or unsupported/);
     assert.deepEqual(studyLimitations(saved.entry, ["rate"], saved.source), []);
@@ -538,9 +542,16 @@ test("unversioned and unsupported recorded graphs warn without inferring missing
   const missingBoth = recordedStudyLimitations("historical", { metricsMeta });
   assert.match(missingBoth.notice, /graph provenance is unavailable or unsupported/);
   assert.match(missingBoth.notice, /limitation declarations are unavailable/);
-  const knownEmpty = recordedStudyLimitations("historical", { metricsMeta, metricDependencyGraphVersion: 1, limitations: [limitation] });
-  assert.equal(knownEmpty.notice, null);
-  assert.deepEqual(studyLimitations(knownEmpty.entry, ["rate"], knownEmpty.source), []);
+  const knownComplete = recordedStudyLimitations("historical", {
+    metricsMeta: [
+      { name: "base", dependencyGraphStatus: "complete", dependsOn: [] },
+      { name: "rate", dependencyGraphStatus: "complete", dependsOn: [] },
+    ],
+    metricDependencyGraphVersion: 2,
+    limitations: [limitation],
+  });
+  assert.equal(knownComplete.notice, null);
+  assert.deepEqual(studyLimitations(knownComplete.entry, ["rate"], knownComplete.source), []);
 });
 
 test("study outcome summaries expose recorded limitation notices", async () => {
@@ -1211,7 +1222,7 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   // Persisted in canonical `.repotown/runs/<runId>/` layout for CLI/MCP interoperability
   const persistedState = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "state.json"), "utf8"));
   const persistedManifest = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "manifest.json"), "utf8"));
-  assert.equal(persistedManifest.studyMetadata.metricDependencyGraphVersion, 1);
+  assert.equal(persistedManifest.studyMetadata.metricDependencyGraphVersion, 2);
   assert.equal(persistedState.status, "completed");
   assert.equal(persistedState.progress.completedTrials, 8);
   const persistedResults = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "results.json"), "utf8"));
@@ -1221,7 +1232,7 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   const fetchedRun = await (await fetch(`${endpoint.href}/runs/${started.runId}`, { headers: authHeaders })).json();
   assert.equal(fetchedRun.rows.length, 8);
   assert.equal(fetchedRun.studyCard.decision.status, "supported");
-  assert.equal(fetchedRun.studyCard.limitationNotice, null);
+  assert.match(fetchedRun.studyCard.limitationNotice, /graph is unknown/);
 
   // Paused server run (`maxTrials: 10` on 6 seeds = 10/12 trials) abstains on both status and compare over HTTP!
   const pausedHttpStart = await (await fetch(endpoint.href, {
@@ -1277,14 +1288,14 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   await limitedController.handleCommand("/studies runs enterprise-campaign-surge");
   const runId = limitedRun.run.runId;
   const limitedResults = await limitedController.handleCommand(`/studies results ${runId}`);
-  assert.match(limitedResults.text, /recovery-validity \(run manifest\)/);
+  assert.match(limitedResults.text, /recovery-validity \(run manifest[^)]*\)/);
   const limitedCompare = await limitedController.handleCommand(`/studies compare ${runId} metrics=recoveryDays`);
-  assert.match(limitedCompare.text, /recovery-validity \(run manifest\).*scope: recoveryDays/);
-  assert.match(limitedCompare.text, /debt-guardrail-gap \(run manifest\).*scope: debt \[guardrail\]/);
+  assert.match(limitedCompare.text, /recovery-validity \(run manifest[^)]*\).*scope: recoveryDays/);
+  assert.match(limitedCompare.text, /debt-guardrail-gap \(run manifest[^)]*\).*scope: debt \[guardrail\]/);
   assert.doesNotMatch(limitedCompare.text, /runner-utilization/);
   const limitedExplain = await limitedController.handleCommand(`/studies explain ${runId}`);
-  assert.match(limitedExplain.text, /recovery-validity \(run manifest\).*scope: recoveryDays/);
-  assert.match(limitedExplain.text, /debt-guardrail-gap \(run manifest\).*scope: debt \[guardrail\]/);
+  assert.match(limitedExplain.text, /recovery-validity \(run manifest[^)]*\).*scope: recoveryDays/);
+  assert.match(limitedExplain.text, /debt-guardrail-gap \(run manifest[^)]*\).*scope: debt \[guardrail\]/);
   const originalMetrics = entry.metrics;
   try {
     entry.limitations = [...originalLimitations, {
@@ -1293,9 +1304,9 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
     entry.metrics = originalMetrics.filter(name => !["attention", "runnerHours", "runnerLeaseUtilization", "runnerServiceUtilization"].includes(name));
     const historical = await limitedController.handleCommand(`/studies results ${runId}`);
     assert.doesNotMatch(historical.text, /later-catalog-only/);
-    assert.match(historical.text, /runner-utilization \(run manifest\)/);
+    assert.match(historical.text, /runner-utilization \(run manifest[^)]*\)/);
     const historicalCompare = await limitedController.handleCommand(`/studies compare ${runId} metrics=recoveryDays`);
-    assert.match(historicalCompare.text, /historical-input-gap \(run manifest\).*recoveryDays \(via attention\)/);
+    assert.match(historicalCompare.text, /historical-input-gap \(run manifest[^)]*\).*recoveryDays \(via attention\)/);
   } finally {
     entry.limitations = originalLimitations;
     entry.metrics = originalMetrics;

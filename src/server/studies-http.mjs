@@ -109,22 +109,39 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
 export function recordedStudyLimitations(id, metadata) {
   const recordedMetrics = metadata?.metricsMeta;
   const hasRecordedMetrics = Array.isArray(recordedMetrics);
+  const statuses = new Set((hasRecordedMetrics ? recordedMetrics : [])
+    .map((/** @type {any} */ metric) => metric.dependencyGraphStatus));
+  const recordedGraphStatus = statuses.size === 1 ? [...statuses][0]
+    : [...statuses].some(status => status === "incomplete" || status === "complete") ? "incomplete" : "unknown";
+  const allEdgesDeclared = hasRecordedMetrics && recordedMetrics.length > 0 &&
+    recordedMetrics.every((/** @type {any} */ metric) => Array.isArray(metric.dependsOn));
   const hasCompleteGraph = hasRecordedMetrics &&
-    metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION;
+    metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+    recordedGraphStatus === "complete" && allEdgesDeclared;
+  const dependencyGraphStatus = hasCompleteGraph ? "complete"
+    : recordedGraphStatus === "incomplete" ? "incomplete" : "unknown";
   const hasRecordedLimitations = Array.isArray(metadata?.limitations);
   return {
     entry: {
       id,
       metrics: hasRecordedMetrics ? recordedMetrics.map((/** @type {any} */ metric) => metric.name) : [],
       restrictToKnownMetrics: hasRecordedMetrics,
+      metricDependencyGraphStatus: dependencyGraphStatus,
       metricDefinitions: Object.fromEntries((hasRecordedMetrics ? recordedMetrics : []).map((/** @type {any} */ metric) =>
-        [metric.name, metric.dependsOn ? { dependsOn: metric.dependsOn } : {}])),
+        [metric.name, Array.isArray(metric.dependsOn) ? { dependsOn: metric.dependsOn } : {}])),
       limitations: hasRecordedLimitations ? metadata.limitations : [],
     },
-    source: hasCompleteGraph ? "run manifest" : "run manifest; metric dependency metadata unavailable",
+    source: hasCompleteGraph ? "run manifest" : "run manifest; metric dependency metadata unavailable or incomplete",
     notice: [
       !hasRecordedMetrics && "This run has no recorded metric dependency metadata; only directly declared limitations can be reported.",
-      hasRecordedMetrics && !hasCompleteGraph && "This run's recorded metric dependency graph provenance is unavailable or unsupported; recorded dependencies may be incomplete.",
+      hasRecordedMetrics && !hasCompleteGraph && metadata?.metricDependencyGraphVersion !== METRIC_DEPENDENCY_GRAPH_VERSION &&
+        "This run's recorded metric dependency graph provenance is unavailable or unsupported; recorded dependencies may be incomplete.",
+      hasRecordedMetrics && metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+        dependencyGraphStatus !== "complete" &&
+        `This run's metric dependency graph is ${dependencyGraphStatus}; undeclared edges may hide affected metrics.`,
+      hasRecordedMetrics && metadata?.metricDependencyGraphVersion === METRIC_DEPENDENCY_GRAPH_VERSION &&
+        recordedGraphStatus === "complete" && !allEdgesDeclared &&
+        "This run marks its metric dependency graph complete but has undeclared metric edges.",
       !hasRecordedLimitations && "This run's limitation declarations are unavailable in the recorded metadata.",
     ].filter(Boolean).join(" ") || null,
   };

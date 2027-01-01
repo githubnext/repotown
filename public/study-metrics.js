@@ -3,7 +3,7 @@
 
 /** @typedef {"higher" | "lower" | "neutral"} MetricDirection */
 
-export const METRIC_DEPENDENCY_GRAPH_VERSION = 1;
+export const METRIC_DEPENDENCY_GRAPH_VERSION = 2;
 export const reviewReadyMetrics = ["verdicts", "readyObligations", "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours"];
 
 const isPlainObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -858,6 +858,10 @@ function confirmationDescriptor(entry, metric) {
 export function metricLimitations(entry, metric) {
   const definitions = entry?.metricDefinitions ?? entry?.metricDefs ?? entry?.semantics?.metrics ?? {};
   const known = new Set(entry?.metrics ?? Object.keys(definitions));
+  if (entry?.metricDependencyGraphStatus === "complete" && [...known].some(name =>
+    !Array.isArray(definitions[name]?.dependsOn))) {
+    throw new TypeError("A complete metric dependency graph must declare dependsOn for every metric.");
+  }
   const ancestors = new Set();
   const visiting = new Set();
   function visit(name) {
@@ -930,7 +934,7 @@ export function metricDefinition(entry, metric) {
     population: typeof declared?.population === "string" && declared.population.trim()
       ? declared.population.trim()
       : "synthetic-town-seed",
-    ...(Array.isArray(declared?.dependsOn) && declared.dependsOn.length
+    ...(Array.isArray(declared?.dependsOn)
       ? { dependsOn: [...declared.dependsOn] } : {}),
     ...(typeof declared?.description === "string" && declared.description.trim()
       ? { description: declared.description.trim() } : {}),

@@ -1629,18 +1629,30 @@ export function createStudiesService(config = {}) {
     }
 
     const metricSemanticsMismatches = [];
+    const dependencyGraphWarnings = [];
+    const hasScopedLimitations = [...sumA.metrics, ...sumB.metrics].some(metric =>
+      metric.limitations?.some((/** @type {any} */ limitation) => Array.isArray(limitation.measurements))) ||
+      [...(sumA.limitations ?? []), ...(sumB.limitations ?? [])]
+        .some((/** @type {any} */ limitation) => Array.isArray(limitation.measurements));
     for (const metaA of sharedMetrics) {
       const metaB = sumB.metrics.find((/** @type {any} */ mb) => mb.name === metaA.name);
       if (!metaB) continue;
-      metricSemanticsMismatches.push(...metricSemanticMismatches(metaA, metaB));
+      for (const mismatch of metricSemanticMismatches(metaA, metaB)) {
+        if (mismatch.startsWith("metric dependency graph")) dependencyGraphWarnings.push(mismatch);
+        else metricSemanticsMismatches.push(mismatch);
+      }
     }
     if (metricSemanticsMismatches.length > 0) {
       throw validationStudyError(`Cannot compare incompatible metric semantics (${metricSemanticsMismatches.join("; ")}).`);
     }
+    const uniqueDependencyGraphWarnings = [...new Set(dependencyGraphWarnings)];
+    if (hasScopedLimitations) incomparabilityReasons.push(...uniqueDependencyGraphWarnings);
 
     const comparability = {
       comparable: incomparabilityReasons.length === 0,
       reasons: incomparabilityReasons,
+      ...(uniqueDependencyGraphWarnings.length && !hasScopedLimitations
+        ? { warnings: uniqueDependencyGraphWarnings } : {}),
     };
 
     const entryLike = { id: sumB.templateId || sumB.studyId, metrics: sharedMetrics.map((/** @type {any} */ m) => m.name) };
