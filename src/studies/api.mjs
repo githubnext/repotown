@@ -2501,8 +2501,8 @@ export function createStudiesService(config = {}) {
         throw validationStudyError(error.message);
       }
       const scientificContext = workshopLimitations(report.game, catalog.get("going-viral"));
-      if (scientificContext) report.scientificContext = scientificContext;
-      if (runId == null) return report;
+      const enrichedReport = { ...report, ...(scientificContext ? { scientificContext } : {}) };
+      if (runId == null) return enrichedReport;
       const record = store.loadRunRecord(runId);
       if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 3)
         throw validationStudyError("Select a matching gameplay study and measurement version.");
@@ -2514,7 +2514,7 @@ export function createStudiesService(config = {}) {
           isDeepStrictEqual(gameSettings(report.game, cfg), report.settings);
       }).map(({ arm, state }) => ({ arm, state }));
       if (!synthetic.length) throw validationStudyError("No synthetic rows match the game, settings, seed and cutoff.");
-      return { ...report, comparison: { runId, synthetic } };
+      return { ...enrichedReport, comparison: { runId, synthetic } };
     },
     create,
     validate,
