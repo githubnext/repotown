@@ -157,6 +157,53 @@ boundary estimates, multimodality and practical non-identifiability.
 Explicitly test whether different configurations reproduce the same
 observations while predicting different intervention outcomes.
 
+### Native adoption: research priorities
+
+The [mechanism audit](../agent-adoption-mechanisms.json) owns the 15
+`parameterEvidence.parameters` entries, including their scoped defaults,
+units, implementation links and source limitations. This is an audit of
+those entries, **not** an enterprise fit or a proposal to vary every input.
+Eight have contextual references (seven in the [developer catalog](developer-behavior-evidence.json),
+one in the [testing catalog](testing-evidence.json)); seven have no linked
+empirical source. Context means a related observation, **not** a transferable
+estimate. None has an applicable empirical range or prior, measured joint
+correlation, calibrated value, independent validation revision or quantitative
+parameter sensitivity here. Implementation bounds, simulation defaults and
+experimental contrasts cannot fill these gaps.
+
+The audit classifies **numeric defaults**, not publications: nine hypothetical
+and six convenience assumptions. None is directly observed, indirectly
+estimated, literature-informed by an explicit transfer, calibrated or of
+unknown class. Ten potential estimation targets lack the required evidence.
+The other five (the session cap and four valuations) are fixed scenario
+inputs, not targets for fitting against delivery. Identifiability is unknown
+for 14; aggregate escapes alone cannot identify oracle quality. Each record
+describes a specific limitation and the evidence needed. Before proposing
+any numeric range, verify the primary source, units, population, estimand,
+uncertainty and transfer assumptions.
+
+**Research-priority matrix.** The [frozen Morris design](fixtures/agent-adoption-morris-screen-v1.json)
+varies one audited parameter and six policies or modes. The incomplete screen
+provides no sensitivity estimates. Strength describes the evidence for
+transferring the setting, not whether its implementation works. Priorities
+are next research actions, not an ordering of effects.
+
+| Factor | Parameter | Sensitivity | Evidence strength | Identifiability | Research priority |
+| --- | --- | --- | --- | --- | --- |
+| `implementation` | None (demand matching mode) | Unknown | Task-time context only | Matching demand does not isolate duration weights or speed. | Measure active manual work and machine service separately on matched attempts. |
+| `defects` | None (generation mode) | Unknown | Synthetic control only | Matching first production cannot separate quality, density and repair. | Adjudicate distinct introductions by size, producer and revision. |
+| `staffing` | None (deployment policy) | Unknown | Synthetic control only | Reviewer count is in the arm mask; deployment also changes other work. | Trace capacity, displaced work and unassigned seats at fixed demand. |
+| `strategy` | None (testing policy) | Unknown | Testing context only | A strategy change cannot isolate the generic oracle fallback. | Verify actual asset exposure and observe each detection stage on known faults. |
+| `verificationMinutes` | `game.simulation.aiTrust.verificationMinutes` | Unknown | Hypothetical; no linked estimate | One setting can change both expected cost and quoted inspection. | Elicit expectations and time active inspection separately by size and route. |
+| `reviewPair` | None (quotation policy pair) | Unknown | Review context only | Changing routes does not estimate baseline inspection demand. | Compare quotes with active service and waiting by revision and seat. |
+| `delegation` | None (interaction policy) | Unknown | Supervision context only | Strategy is not a session cap, stage duration or overload threshold. | Record blocked claims, concurrent load and steering events at fixed tooling. |
+
+Revisit priorities by outcome, population and horizon after complete matched
+steps. Investigate influential, weakly supported inputs first; if they are
+not separately identifiable, prioritize a discriminating measurement over
+fitting. Missing effects are not zero. Even a complete policy contrast does
+not estimate its underlying coefficients. Never convert ranks into priors.
+
 ## 5. Wave-based history matching
 
 Implement iterative history matching to eliminate implausible regions
