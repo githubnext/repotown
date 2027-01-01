@@ -157,7 +157,10 @@ export async function meshFrom3mf(arrayBuffer) {
   return { vertices, count: offset / 9, width, depth, height, radius: Math.hypot(width, depth, height) / 2 };
 }
 
-/** Create one shared WebGL renderer that draws and interactively orbits any piece canvas. */
+/**
+ * Create one shared WebGL renderer that draws and interactively orbits any piece canvas.
+ * @param {{ signal?: AbortSignal }} [options]
+ */
 export function createPieceViewer({ signal } = {}) {
   const stage = document.createElement("canvas");
   stage.width = 480;
