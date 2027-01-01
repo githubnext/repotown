@@ -2194,6 +2194,7 @@ export function createStudiesService(config = {}) {
       question: manifest.protocol.question,
       interpretation: manifest.studyMetadata?.interpretation ?? null,
       metrics: manifest.studyMetadata?.metricsMeta ?? [],
+      metricDependencyGraphVersion: manifest.studyMetadata?.metricDependencyGraphVersion,
       factorial: manifest.studyMetadata?.factorial ?? null,
       limitations: manifest.studyMetadata?.limitations ?? [],
     });
