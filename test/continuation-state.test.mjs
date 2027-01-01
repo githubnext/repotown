@@ -6,6 +6,7 @@ import { portable } from "../src/engine/checkpoint.js";
 import { aiTrustTown, openPullCount } from "../public/cracktro/studies/ai-trust-town.js";
 import { continuationCases } from "../public/cracktro/studies/continuation-panel.js";
 import { changeTown } from "../public/cracktro/studies/change-town.js";
+import saturation from "../public/cracktro/studies/developer-supervision-saturation.json" with { type: "json" };
 
 const clone = value => JSON.parse(JSON.stringify(value));
 
@@ -170,6 +171,54 @@ test("native JSON continuation preserves active delegation, supervision and defe
         "the restored and uninterrupted native suffixes match");
     });
   }
+});
+
+test("native JSON continuation preserves a blocked steering request until service", () => {
+  const { data, game, playbooks } = aiTrustTown(223, saturation.arms.A);
+  const start = () => {
+    const world = C.createWorld(data, game);
+    for (const book of playbooks) {
+      world.playbooks.enable(C.playbooks.find(candidate => candidate.id === book.manifest), book.developers);
+    }
+    return world;
+  };
+  const control = start(), checkpointed = start();
+  for (let i = 0; i < 5; i++) { control.step(); checkpointed.step(); }
+
+  const cut = clone(checkpointed.checkpoint());
+  const saved = cut.domains.playbooks;
+  const blocked = saved.jobs.find(([seat]) => seat === "issue:day0-4")?.[1];
+  assert.equal(blocked?.owner, "ada");
+  assert.equal(blocked.target, "day0-4");
+  assert.equal(blocked.action, "delegate");
+  assert.equal(blocked.phase, "verify");
+  assert.ok(blocked.left > 0 && Number.isFinite(blocked.steeringRequestedAt) && blocked.steeringRequestedAt < saved.now);
+  assert.equal(blocked.steering.verify, 0);
+  const ada = checkpointed.playbooks.organization().actors.find(actor => actor.id === "ada");
+  assert.equal(ada.supervision.blockedSessions, 1);
+  assert.equal(checkpointed.playbooks.status("ada").doing.target, "day0-0");
+  const priorDelays = saved.organization.actors.find(actor => actor.id === "ada").developerProfile.supervision.steeringDelays;
+
+  const resumed = C.createWorld(null, game, { checkpoint: cut });
+  assert.deepEqual(portable(resumed.checkpoint()), cut);
+  control.step();
+  resumed.step();
+  for (const world of [control, resumed]) {
+    const after = world.playbooks.save();
+    const job = after.jobs.find(([seat]) => seat === "issue:day0-4")?.[1];
+    assert.equal(job?.steeringRequestedAt, undefined);
+    assert.ok(job.steering.verify > 0 && job.left < blocked.left);
+    const delays = after.organization.actors.find(actor => actor.id === "ada").developerProfile.supervision.steeringDelays;
+    assert.equal(delays.length, priorDelays.length + 1);
+    assert.deepEqual(delays.slice(0, -1), priorDelays);
+    assert.ok(delays.at(-1) > 0);
+    assert.equal(world.playbooks.organization().actors.find(actor => actor.id === "ada").supervision.blockedSessions, 0);
+  }
+  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
+  for (let i = 6; i < 80; i++) { control.step(); resumed.step(); }
+  assert.deepEqual(portable(resumed.checkpoint()), portable(control.checkpoint()));
+  assert.deepEqual(control.errors, []);
+  assert.deepEqual(resumed.errors, []);
 });
 
 test("native JSON continuation resumes a review interrupted by clarification", () => {
