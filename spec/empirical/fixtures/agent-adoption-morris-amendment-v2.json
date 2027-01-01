@@ -5,6 +5,8 @@
   "baseline": "1943b193d922b0a2c7ed0e9691a5e8844f78fa96",
   "design": "agent-adoption-morris-screen-v1.json",
   "designSha256": "103e00b30e642e2f981d12b1a54b9327e3f6325ea6e7e6b21e7893645a01ed6f",
+  "generatorSourceSha256": "2e3eeabe6a69836fda7a1d65e88aeb1f593e474b5891a81a1a3fb6f96f2cbde0",
+  "generatorChange": "Opt-in paired-replicate diagnostics in screen(); regeneration must match every frozen point and stream seed before dispatch. Other generator sources remain pinned to v1.",
   "supersedesExecutionOnly": "run-20270101025439-adoption-morris-00-eb500103",
   "reason": "The 180 s attempt stopped after 20/32 cells on unsupported Node v26.13.1. Retain those cells historically; reuse none.",
   "minimumNode": "26.15.1",

@@ -138,9 +138,14 @@ export function objectives(spec, observed) {
   };
 }
 
-export function screen(spec, evaluate) {
+// With pairedReplicates, arrays are in the same seed order at every point.
+// A null point denotes an unsupported treatment, not an observed zero.
+export function screen(spec, evaluate, { pairedReplicates = 0 } = {}) {
+  if (!Number.isSafeInteger(pairedReplicates) || pairedReplicates < 0)
+    throw new Error("Invalid Morris replicate count");
   const space = parameterSpace(spec), keys = Object.keys(spec.observables);
   const rows = record(space.keys, () => record(keys, () => []));
+  const transitions = pairedReplicates && record(space.keys, () => record(keys, () => []));
   const panel = design(seedFor(spec.seed, "screen"), spec.trajectories, space.keys.length);
   for (const [index, u] of panel.entries()) {
     const seed = seedFor(spec.seed, "morris", index);
@@ -150,14 +155,24 @@ export function screen(spec, evaluate) {
       const step = u[i] < .5 ? .5 : -.5;
       u[i] += step;
       const after = read(space.decode(u));
-      for (const k of keys) if (before?.[k]?.length && after?.[k]?.length)
-        rows[name][k].push((mean(after[k]) - mean(before[k])) / step);
+      for (const k of keys) {
+        const a = before?.[k], b = after?.[k];
+        const supported = !pairedReplicates || (a?.length === pairedReplicates && b?.length === pairedReplicates &&
+          a.every(Number.isFinite) && b.every(Number.isFinite));
+        const effect = supported && a?.length && b?.length ? (mean(b) - mean(a)) / step : null;
+        if (effect !== null) rows[name][k].push(effect);
+        if (pairedReplicates) transitions[name][k].push({ trajectory: index, step, effect,
+          status: effect !== null ? "complete" : before && after ? "missing" : "unsupported" });
+      }
       before = after;
     }
   }
   return record(space.keys, name => record(keys, k => {
     const effects = rows[name][k];
+    const spread = pairedReplicates && variance(effects);
     return { n: effects.length, muStar: mean(effects.map(Math.abs)),
+      ...(pairedReplicates && { transitions: transitions[name][k], completePairs: effects.length * pairedReplicates,
+        sd: spread === null ? null : Math.sqrt(spread) }),
       signed: effects.length >= 2 ? inference(effects) : null, insensitive: effects.length ? effects.every(x => x === 0) : null };
   }));
 }

@@ -10,6 +10,7 @@ const staffing = "(F-E)-(B-A)";
 const threeWay = "((H-G)-(F-E))-((D-C)-(B-A))";
 const margin = 1;
 const phase2gFamily = [...primary, review, staffing, threeWay];
+const perContrastAlpha = 0.05 / phase2gFamily.length;
 const byKey = (keys, read) => Object.fromEntries(keys.map(k => [k, read(k)]));
 const difference = (x, y) => x.map((v, i) => v === null || y[i] === null ? null : v - y[i]);
 
@@ -38,6 +39,72 @@ function panel(rows, seeds) {
     return values;
   }));
   return { seeds: ordered, keys, columns };
+}
+
+// Compose interactions within each seed before dropping unavailable pairs or resampling.
+function contrastSeries(columns, metric, onContrast = undefined) {
+  const series = byKey(arms, arm => columns[arm].map(row => row[metric]));
+  function contrast(name, left, right) {
+    series[name] = difference(left, right);
+    onContrast?.(name, left, right);
+  }
+  for (const name of [...primary, ...additional]) {
+    const [a, b] = name.split("-");
+    contrast(name, series[a], series[b]);
+  }
+  contrast(review, series["D-C"], series["B-A"]);
+  contrast(staffing, series["F-E"], series["B-A"]);
+  contrast(threeWay, difference(series["H-G"], series["F-E"]), series[review]);
+  return series;
+}
+
+/** Audited complete A–H blocks, ordered by ascending seed. Missing measurements remain null. */
+export function adoptionSeries(rows, expectedSeeds) {
+  const { keys, columns } = panel(rows, expectedSeeds);
+  return byKey(keys, metric => contrastSeries(columns, metric));
+}
+
+function familyDecision(ci) {
+  return ci[0] > -margin && ci[1] < margin ? "practically-equivalent" :
+    ci[0] > margin ? "increase" : ci[1] < -margin ? "decrease" : "inconclusive";
+}
+
+function primaryInterval(values, name) {
+  return bootstrapMeanCi95(values, `adoption-phase-2g:cleanMerges:${name}`, draws, perContrastAlpha);
+}
+
+/** Supplemental Monte Carlo check only. As for adoptionFactorial, independently audit the treatments first. */
+export function phase2gTailStability(rows, expectedSeeds) {
+  const { seeds, columns } = panel(rows, expectedSeeds);
+  if (seeds.length !== 80 || seeds.some((seed, i) => seed !== 810001 + i) ||
+      arms.some(arm => columns[arm].some(row => row.cleanMerges === null)))
+    throw new Error("Tail stability requires complete Phase 2G clean merges");
+  const series = contrastSeries(columns, "cleanMerges");
+  const supplementalDraws = 20000, repetitions = 10;
+  const family = byKey(phase2gFamily, name => {
+    const values = series[name];
+    const simultaneousCi = primaryInterval(values, name);
+    const decision = familyDecision(simultaneousCi);
+    const runs = Array.from({ length: repetitions }, (_, index) => {
+      const key = `posthoc-phase2g-tail-stability:${name}:${index}`;
+      const ci = bootstrapMeanCi95(values, key, supplementalDraws, perContrastAlpha);
+      return { key, ci, decision: familyDecision(ci) };
+    });
+    const range = i => {
+      const xs = runs.map(run => run.ci[i]);
+      return [Math.min(...xs), Math.max(...xs)];
+    };
+    return { nPairs: values.length, delta: mean(values), primary: { simultaneousCi, decision },
+      constant: values.every(x => x === values[0]), lowerRange: range(0), upperRange: range(1),
+      agreements: runs.filter(run => run.decision === decision).length, runs };
+  });
+  // The shared implementation short-circuits constant samples.
+  const bootstrapMeans = Object.values(family).filter(item => !item.constant).length * repetitions * supplementalDraws;
+  return { analysis: "posthoc-phase2g-tail-stability", metric: "cleanMerges",
+    familySize: phase2gFamily.length, familyAlpha: 0.05, perContrastAlpha, practicalMargin: margin,
+    primaryDraws: draws, primaryExpectedPerTail: draws * perContrastAlpha / 2,
+    draws: supplementalDraws, expectedPerTail: supplementalDraws * perContrastAlpha / 2, repetitions,
+    supplementalCost: { bootstrapMeans, sampledSeedDifferences: bootstrapMeans * seeds.length }, family };
 }
 
 function planReplication(series) {
@@ -81,7 +148,10 @@ export function adoptionFactorial(rows, expectedSeeds, options = {}) {
   const metrics = byKey(keys, metric => {
     const key = `adoption-factorial:${metric}`;
     const tolerance = metric === "cleanMerges" ? margin : 0;
-    const series = byKey(arms, arm => columns[arm].map(row => row[metric]));
+    const effects = {};
+    const series = contrastSeries(columns, metric, (name, left, right) => {
+      effects[name] = pairedDifference(left, right, tolerance, `${key}:${name}`);
+    });
     const levels = byKey(arms, arm => {
       const values = series[arm].filter(Number.isFinite);
       const n = values.length, missing = seeds.length - n;
@@ -89,35 +159,18 @@ export function adoptionFactorial(rows, expectedSeeds, options = {}) {
         ci95: !missing && n >= 4 ? bootstrapMeanCi95(values, `${key}:${arm}`, 1000) : null };
     });
 
-    // Compose interactions within each seed before dropping unavailable pairs or resampling.
-    const effects = {};
-    function contrast(name, left, right) {
-      series[name] = difference(left, right);
-      effects[name] = pairedDifference(left, right, tolerance, `${key}:${name}`);
-    }
-    for (const name of [...primary, ...additional]) {
-      const [a, b] = name.split("-");
-      contrast(name, series[a], series[b]);
-    }
-    contrast(review, series["D-C"], series["B-A"]);
-    contrast(staffing, series["F-E"], series["B-A"]);
-    contrast(threeWay, difference(series["H-G"], series["F-E"]), series[review]);
     if (metric === "cleanMerges" && options.analysis === "phase-2g") {
       const incompleteBlocks = seeds.filter((_, i) => arms.some(arm => series[arm][i] === null)).length;
       const fixedTargetComplete = seeds.length === 80 && incompleteBlocks === 0;
       const family = byKey(phase2gFamily, name => {
         const values = series[name].filter(Number.isFinite);
-        const ci = !incompleteBlocks && values.length >= 4
-          ? bootstrapMeanCi95(values, `adoption-phase-2g:cleanMerges:${name}`, draws, 0.05 / 9)
-          : null;
-        const decision = !fixedTargetComplete || !ci ? "inconclusive" :
-          ci[0] > -margin && ci[1] < margin ? "practically-equivalent" :
-            ci[0] > margin ? "increase" : ci[1] < -margin ? "decrease" : "inconclusive";
+        const ci = !incompleteBlocks && values.length >= 4 ? primaryInterval(values, name) : null;
+        const decision = !fixedTargetComplete || !ci ? "inconclusive" : familyDecision(ci);
         return { nPairs: values.length, missing: seeds.length - values.length, delta: mean(values),
           simultaneousCi: ci, halfWidth: ci ? (ci[1] - ci[0]) / 2 : null, decision };
       });
-      phase2g = { metric, familyAlpha: 0.05, perContrastAlpha: 0.05 / 9,
-        confidenceLevel: 1 - 0.05 / 9, method: "paired-seed percentile bootstrap",
+      phase2g = { metric, familyAlpha: 0.05, perContrastAlpha,
+        confidenceLevel: 1 - perContrastAlpha, method: "paired-seed percentile bootstrap",
         draws, practicalMargin: margin,
         targetSeeds: 80, observedSeeds: seeds.length, incompleteBlocks, fixedTargetComplete, family };
     }

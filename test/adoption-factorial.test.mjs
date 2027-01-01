@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { adoptionFactorial } from "../src/engine/adoption-factorial.js";
+import { adoptionFactorial, phase2gTailStability } from "../src/engine/adoption-factorial.js";
 import { bootstrapMeanCi95 } from "../public/study-metrics.js";
 
 const seeds = [7, 19, 41, 73, 101];
@@ -159,4 +159,29 @@ test("phase 2G withholds incomplete blocks and never makes partial-cohort decisi
   assert.throws(() => adoptionFactorial(panel(), seeds, { analysis: "phase-2g" }), /phase 2G seed/);
   assert.throws(() => adoptionFactorial(panel(), seeds, { analysis: "other" }), /Unknown/);
   assert.throws(() => adoptionFactorial(panel(partialIds).slice(1), partialIds, { analysis: "phase-2g" }), /Missing/);
+});
+
+test("supplemental tail check uses the same complete seed contrasts and never replaces the primary intervals", () => {
+  const ids = Array.from({ length: 80 }, (_, i) => 810001 + i);
+  const rows = panel(ids);
+  for (const row of rows) if (row.arm === "H") row.values.cleanMerges += row.seed % 13;
+  const primary = adoptionFactorial(rows, ids, { analysis: "phase-2g" }).phase2g;
+  const check = phase2gTailStability(rows.toReversed(), ids);
+  assert.deepEqual(Object.keys(check.family), Object.keys(primary.family));
+  for (const [name, effect] of Object.entries(check.family)) {
+    const { simultaneousCi, decision } = primary.family[name];
+    assert.deepEqual(effect.primary, { simultaneousCi, decision });
+    assert.equal(effect.agreements, 10);
+  }
+  assert.equal(check.family["B-A"].primary.decision, "inconclusive"); // touches the margin
+  const xs = ids.map(seed => 2 + seed % 13);
+  const cis = Array.from({ length: 10 }, (_, i) =>
+    bootstrapMeanCi95(xs, `posthoc-phase2g-tail-stability:${threeWay}:${i}`, 20000, 0.05 / 9));
+  const range = i => [Math.min(...cis.map(ci => ci[i])), Math.max(...cis.map(ci => ci[i]))];
+  assert.deepEqual(check.family[threeWay].lowerRange, range(0));
+  assert.deepEqual(check.family[threeWay].upperRange, range(1));
+  assert.equal(check.supplementalCost.bootstrapMeans, 200000);
+  assert.throws(() => phase2gTailStability(panel(ids.slice(1)), ids.slice(1)), /complete Phase 2G/);
+  rows[0].values.cleanMerges = null;
+  assert.throws(() => phase2gTailStability(rows, ids), /complete Phase 2G/);
 });
