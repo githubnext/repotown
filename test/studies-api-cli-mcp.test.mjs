@@ -108,7 +108,9 @@ test("fidelity selection abstains without validated applicability and accuracy",
     fidelitySelection: { ...fidelityRequest, resolution: "fine", candidates: [] },
   });
   assert.equal(explicit.fidelitySelection.selected, null);
-  assert.equal(explicit.fidelitySelection.rejected[0].profileBasis, null);
+  assert.equal(explicit.fidelitySelection.rejected[0].profileBasis, "spec/empirical/campaign-portfolio.md");
+  const noProfile = await service.plan("security-campaigns", { fidelitySelection: fidelityRequest });
+  assert.equal(noProfile.fidelitySelection.rejected[0].profileBasis, null);
   await assert.rejects(() => service.plan("campaign-portfolio", {
     fidelitySelection: { ...fidelityRequest, accuracy: "" },
   }), /accuracy/);
@@ -149,9 +151,9 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
   assert.equal((await service.plan(variant)).horizon.steps, 1);
   assert.deepEqual((await service.schema(variant))["x-repotown-study"].scientificContext.fidelityProfile, profile);
   assert.deepEqual((await service.estimate(variant)).fidelityProfile, profile);
-  assert.equal(Object.hasOwn(await service.describe("campaign-portfolio"), "fidelityProfile"), false);
-  assert.equal(Object.hasOwn(await service.plan("campaign-portfolio"), "fidelityProfile"), false);
-  assert.equal(Object.hasOwn((await service.schema("campaign-portfolio"))["x-repotown-study"].scientificContext, "fidelityProfile"), false);
+  assert.equal(Object.hasOwn(await service.describe("security-campaigns"), "fidelityProfile"), false);
+  assert.equal(Object.hasOwn(await service.plan("security-campaigns"), "fidelityProfile"), false);
+  assert.equal(Object.hasOwn((await service.schema("security-campaigns"))["x-repotown-study"].scientificContext, "fidelityProfile"), false);
   const actionsProfile = (await service.describe("actions-capacity")).fidelityProfile;
   assert.match(actionsProfile.time, /horizonSeconds.*drains/);
   assert.match(actionsProfile.workload, /fixed-duration attempts/);
@@ -159,6 +161,30 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
   assert.deepEqual((await service.schema("actions-capacity"))["x-repotown-study"].scientificContext.fidelityProfile, actionsProfile);
 
   const fidelityStudies = [
+    {
+      id: "enterprise-digital-twin",
+      executionPath: /illustrative priors.*not replay a private enterprise history/,
+      granularity: /Aggregate dispatch.*not individual developer trajectories/,
+      time: /30-day synthetic forecasts.*daily dispatch caps/,
+      workload: /synthetic futures.*caps of two and six.*not establish a validated workplace/,
+      basis: "spec/empirical/enterprise-digital-twin.md",
+    },
+    {
+      id: "campaign-portfolio",
+      executionPath: /portfolio allocation and ownership hosts/,
+      granularity: /Synthetic enterprises.*weekly resource allocation/,
+      time: /Six synthetic months.*weekly activity.*cutoff/,
+      workload: /ten repositories.*eight paired enterprise seeds.*synthetic/,
+      basis: "spec/empirical/campaign-portfolio.md",
+    },
+    {
+      id: "going-viral",
+      executionPath: /automation-economics@2.*not a human participant study/,
+      granularity: /game objectives.*do not establish human enjoyment/,
+      time: /week-16 checkpoint.*week-52 cutoff.*not drained/,
+      workload: /One, two or four developers.*synthetic/,
+      basis: "spec/empirical/going-viral.md",
+    },
     {
       id: "ai-trust",
       executionPath: /ai-trust\.js.*native RepoTown town.*developerModel/,
