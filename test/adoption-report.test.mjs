@@ -8,8 +8,9 @@ import { adoptionObservation } from "../public/cracktro/studies/adoption-trial.j
 import { resolveStudy } from "../public/studies.js";
 import { adoptionReport } from "../src/engine/adoption-report.js";
 import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
-import { compareStudyArms } from "../src/engine/study-semantics.js";
+import { compareStudyArms, studyLimitations } from "../src/engine/study-semantics.js";
 import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
+import { recordedStudyLimitations } from "../src/server/studies-http.mjs";
 import { createStudiesService, requireMatchingAdoptionInputs } from "../src/studies/api.mjs";
 import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
 
@@ -136,6 +137,53 @@ test("adoption cutoff caveats follow declared quality dependencies", async () =>
     ["introducedDefects", "escapedDefects"]);
   assert.deepEqual(cost.limitations.find(item => item.id === "adoption-cutoff-quality").propagatedFrom, ["cleanMerges"]);
   assert.ok(!waiting.limitations?.some(item => item.id === "adoption-cutoff-quality"));
+});
+
+test("adoption dependency declarations follow actual metric reducers without inferring shared-event edges", async () => {
+  const { entry } = await resolveStudy(template);
+  const observation = adoptionObservation(seed, { mask: 0 });
+  const { values, economics } = observation;
+  assert.equal(values.escapeProbability, values.introducedDefects > 0
+    ? values.escapedDefects / values.introducedDefects : null);
+  assert.equal(values.costPerCleanMergeUsd, values.cleanMerges > 0
+    ? economics.values.modeledCostUsd / values.cleanMerges : null);
+
+  const direct = Object.fromEntries(buildMetricsMetadata(entry)
+    .filter(metric => metric.dependsOn?.length).map(metric => [metric.name, metric.dependsOn]));
+  assert.deepEqual(direct, {
+    escapeProbability: ["escapedDefects", "introducedDefects"],
+    costPerCleanMergeUsd: ["cleanMerges"],
+  });
+  const scoped = {
+    ...entry,
+    limitations: [
+      { id: "introductions", measurements: ["introducedDefects"] },
+      { id: "quotes", measurements: ["requestedInspectionHours"] },
+    ],
+  };
+  const byMetric = Object.fromEntries(buildMetricsMetadata(scoped).map(metric => [metric.name, metric.limitations ?? []]));
+  assert.deepEqual(byMetric.escapeProbability[0].propagatedFrom, ["introducedDefects"]);
+  for (const name of ["escapedDefects", "cleanMerges", "costPerCleanMergeUsd", "reviewInspectionHours",
+    "reviewWaitingHours", "readyObligations", "verdicts"]) {
+    assert.deepEqual(byMetric[name], [], `${name} has no declared dependency on those measurements`);
+  }
+});
+
+test("historical adoption limitation scope keeps its recorded graph and versions", async () => {
+  const { entry } = await resolveStudy(template);
+  const metadata = buildMetricsMetadata(entry);
+  const cutoff = entry.limitations.find(item => item.id === "adoption-cutoff-quality");
+  const historical = recordedStudyLimitations(template, {
+    metricsMeta: metadata.map(({ name, version }) => ({ name, version })),
+    limitations: [cutoff],
+  });
+  assert.ok(metadata.every(metric => metric.version === 1));
+  assert.deepEqual(studyLimitations(historical.entry, ["escapeProbability"], historical.source), []);
+  assert.deepEqual(studyLimitations(historical.entry, ["cleanMerges"], historical.source)[0].appliesTo,
+    [{ metric: "cleanMerges" }]);
+  assert.deepEqual(studyLimitations(entry, ["escapeProbability"])[0].scope, "study");
+  assert.ok(studyLimitations(entry, ["escapeProbability"])
+    .some(item => item.declaration.id === "adoption-cutoff-quality"));
 });
 
 function trial(arm, settings, trialSeed = seed) {
