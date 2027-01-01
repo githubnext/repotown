@@ -87,7 +87,7 @@ export function holdoutsForPlan(data, plan) {
 }
 
 export function usedPartitionIds(plan) {
-  return [...new Set([...plan.validation.map(row => row.id), plan.intervention,
+  return [...new Set([...plan.training, ...plan.validation.map(row => row.id), plan.intervention,
     ...(plan.contamination ?? []).map(row => row.id)].filter(Boolean))];
 }
 
