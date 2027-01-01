@@ -20,8 +20,8 @@
   },
   {
    "mechanism": "Fork divergence and backporting",
-   "gap": "No fork or backport model found in src/engine beyond forks in model.js and related.js; literature exists (patch porting for hard forks, doi 10.1145/3650212.3652134, 2024) but findings not yet read.",
-   "evidence": "OpenAlex search 2026-12-31; titles only, not yet checked for findings.",
+   "gap": "No fork divergence or backport model beyond the ecosystem fork action; literature is one hard-fork case study, insufficient for a parameterized mechanism.",
+   "evidence": "OpenAlex/arXiv 2404.17964 (Pan et al., ISSTA 2024): abstract read 2027-01-01. Vim to Neovim hard-fork study, 310 ported patches over ten years; LLM porting fixed 42.3% (131). Single pair of projects, no rates usable for engine calibration. GitHub Docs Syncing a fork describes only sync mechanics. Only ecosystem/simulation.js has a fork action (copies installed version). Needs a calibratable divergence/port-rate dataset before any engine change.",
    "priority": 4
   },
   {
@@ -75,6 +75,18 @@
    "evidence": "Base 496ea5238b7c0bde3d6e3f5ba2f0ed7a6e0be6ac, Node v24.24.0. Phase 2 projection: observed 18, simulated [0,0,0,0]. Probe: raw maintain events 0 in all arms; work on maintenance objects 4-6 per draw regardless of the maintenance option. Open PRs 624/625 touch many src/engine, study and spec files but not scripts/empirical/continuation.mjs. Setup #449 merged; #485 closed unmerged.",
    "outcome": "Noop: the discrepancy is an observation-mapping artifact in scripts/empirical/continuation.mjs (outside allowlist); the upkeep mechanism already exists as opt-in. No behavior change justified.",
    "rejected": "Enabling charged upkeep as new behavior: already exists and evaluated; the grower probe falsification says check mapping first. Not retried without new evidence."
+  },
+  {
+   "date": "2027-01-01",
+   "candidates": [
+    "1. Fix development probe maintain measurement (fidelity 3, support 3, explanatory 2, emergence 1, education 1, gameplay 0; effort 1, runtime 0) - scripts/empirical/continuation.mjs is outside the allowlist, vetoed",
+    "2. Condition-driven upkeep arrivals (fidelity 3, support 2, explanatory 3, emergence 3, education 2, gameplay 2; effort 3, runtime 1) - needs holdout-adjacent evidence, deferred",
+    "3. Fork divergence and backport (fidelity 2, support 1, explanatory 2, emergence 2, education 2, gameplay 2; effort 3, runtime 1) - single case-study evidence, no calibration data"
+   ],
+   "attempt": "Revisit 2027-01-01 of upkeep and maintain-measurement items. Verified no grower PR open (MCP: only draft #643 adoption exposure, snapshot agrees; #485 and #449 closed). Reran both development projections on base 691bb41; read fork paper abstract and GitHub Docs sync-a-fork; checked truck-factor coverage already in community-resilience and organization-metrics.",
+   "evidence": "Base 691bb41dae355322f892bd8d67ceb2ad63550508, Node v24.24.0. Calibrated projection: 10 upkeep transitions impossible (observed 0.25-27, simulated 0), calibration arrivals obs 160.5 vs sim 145.7, throughput 77 vs 68.25. Phase 2 projection: pattern maintain observed 18, simulated [0,0,0,0], limitation says check observation mapping first. Identical to 2026-12-31. #643 touches src/engine/playbooks and adoption files, not upkeep.",
+   "outcome": "Noop: no new evidence beyond prior run; maintain discrepancy is a measurement mapping issue outside the allowlist; fork evidence too weak. No source edits.",
+   "rejected": "Repeating the upkeep opt-in proposal (exists, evaluated). A fork/backport engine mechanism (no calibratable data). Not retried without new evidence."
   }
  ]
 }
