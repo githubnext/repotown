@@ -74,6 +74,62 @@ function detailedDefinition(row) {
   return /** @type {Record<string, any>} */ (row.definition);
 }
 
+const fidelityRequest = {
+  question: "How does testing affect defects?",
+  requiredOutcomes: ["defects"],
+  population: "synthetic repositories",
+  intervention: "testing strategy",
+  observationHorizon: "16 weeks",
+  resolution: "recommended",
+  accuracy: "within 5 defects",
+  candidates: ["testing-automation-roi"],
+};
+
+test("fidelity selection abstains without validated applicability and accuracy", async () => {
+  const cwd = join(REPO_ROOT, ".fidelity-selection-no-runs");
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const options = { budget: { maxTrials: 64 }, fidelitySelection: fidelityRequest };
+  const ordinary = await service.plan("testing-strategy-comparison", { budget: options.budget });
+  const plan = await service.plan("testing-strategy-comparison", options);
+  const { fidelitySelection, ...unchanged } = plan;
+  assert.deepEqual(unchanged, ordinary);
+  assert.equal(fidelitySelection.status, "abstain");
+  assert.equal(fidelitySelection.selected, null);
+  assert.deepEqual(fidelitySelection.request, fidelityRequest);
+  assert.equal(fidelitySelection.costRanking.status, "not-performed");
+  assert.deepEqual(fidelitySelection.rejected.map(item => item.studyId),
+    ["testing-strategy-comparison", "testing-automation-roi"]);
+  for (const candidate of fidelitySelection.rejected) {
+    assert.deepEqual(candidate.reasons.map(reason => reason.code),
+      ["applicability-unknown", "validated-range-unknown", "resolution-unknown", "accuracy-unknown"]);
+  }
+  assert.deepEqual((await service.estimate("testing-strategy-comparison", options)).fidelitySelection, fidelitySelection);
+  const explicit = await service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, resolution: "fine", candidates: [] },
+  });
+  assert.equal(explicit.fidelitySelection.selected, null);
+  assert.equal(explicit.fidelitySelection.rejected[0].profileBasis, null);
+  await assert.rejects(() => service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, accuracy: "" },
+  }), /accuracy/);
+  await assert.rejects(() => service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, candidates: ["not-a-real-study"] },
+  }));
+  await assert.rejects(() => service.plan("campaign-portfolio", {
+    fidelitySelection: { ...fidelityRequest, candidates: ["../secret"] },
+  }), /candidates/);
+
+  for (const command of ["plan", "estimate"]) {
+    const cli = await invokeCli(["studies", command, "testing-strategy-comparison", "--max-trials", "64",
+      "--fidelity-selection", JSON.stringify(fidelityRequest), "--json"], { cwd });
+    assert.equal(cli.exitCode, EXIT_CODES.OK, cli.stderr);
+    assert.deepEqual(JSON.parse(cli.stdout).fidelitySelection, fidelitySelection);
+  }
+  const text = await invokeCli(["studies", "plan", "testing-strategy-comparison",
+    "--fidelity-selection", JSON.stringify(fidelityRequest)], { cwd });
+  assert.match(text.stdout, /Fidelity selection:\s+abstain; no model selected/);
+});
+
 test("fidelity profile is catalog-backed discovery metadata across Studies transports", async () => {
   const cwd = join(REPO_ROOT, ".fidelity-profile-no-runs");
   const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
@@ -1456,6 +1512,17 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
     arguments: { study: "enterprise-campaign-surge" },
   });
   assert.deepEqual(mcpEstimate.result.structuredContent, authoritativeEstimate);
+
+  for (const name of ["study_plan", "study_estimate"]) {
+    const response = await sendRpc("tools/call", {
+      name, arguments: { study: "enterprise-campaign-surge", fidelitySelection: fidelityRequest },
+    });
+    const expected = name === "study_plan"
+      ? await metadataService.plan("enterprise-campaign-surge", { fidelitySelection: fidelityRequest })
+      : await metadataService.estimate("enterprise-campaign-surge", { fidelitySelection: fidelityRequest });
+    assert.deepEqual(response.result.structuredContent.fidelitySelection, expected.fidelitySelection);
+    assert.equal(response.result.structuredContent.fidelitySelection.status, "abstain");
+  }
 
   const noLimitationsPlan = await metadataService.plan("campaign-portfolio");
   assert.equal(Object.hasOwn(noLimitationsPlan, "limitations"), false);
