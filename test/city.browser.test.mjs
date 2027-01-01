@@ -165,6 +165,33 @@ cityTest("the live status follows the selected simulated session as it finishes,
   assert.match(result.other, /^Issue #1 /);
 });
 
+cityTest("the live status names the related item that details navigate to, and the item they return to", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, document, requestAnimationFrame, MouseEvent }) => {
+    const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frame();
+    const info = town.viewer.el.querySelector(".ccity-info");
+    const button = text => [...document.querySelector("dialog:modal").querySelectorAll("button")].find(b => (b.getAttribute("aria-label") || b.textContent).startsWith(text));
+    town.viewer.select("bug");
+    const selected = info.textContent;
+    document.querySelector('button[data-pick="issues"]').click();
+    const row = [...document.querySelectorAll("button")].find(b => b.textContent.startsWith("#1 Fix the station clock"));
+    row.dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+    await frame();
+    const opened = info.textContent;
+    button("PR #2").click();
+    await frame();
+    const related = info.textContent;
+    button("Back to issue").click();
+    await frame();
+    return { selected, opened, related, back: info.textContent };
+  });
+  assert.match(result.selected, /^Issue #1 /);
+  assert.equal(result.opened, result.selected, "opening details on the selected item keeps its status");
+  assert.match(result.related, /^Pull request #2 /);
+  assert.match(result.back, /^Issue #1 /);
+});
+
 cityTest("the live status follows a selected playbook when a resident enables it, but never overwrites another announcement", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ town, requestAnimationFrame }) => {
@@ -360,6 +387,28 @@ cityTest("Alt+Enter on the city canvas opens details for the selected building",
   assert.equal(result.selected, "bug");
   assert.deepEqual(result.details, ["Fix the station clock #1"]);
   assert.deepEqual(result.elsewhere, [], "Alt+Enter away from the city does not open details");
+});
+
+cityTest("O on a town without links says there is no link to open instead of staying silent", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, document, requestAnimationFrame, KeyboardEvent }) => {
+    const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frame();
+    const info = town.viewer.el.querySelector(".ccity-info");
+    const canvas = document.querySelector("canvas.ccity-gl");
+    const press = key => { canvas.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); return frame(); };
+    await press("o");
+    const unselected = info.textContent;
+    town.viewer.select("bug");
+    const selected = info.textContent;
+    await press("o");
+    const asked = info.textContent;
+    await press("n");
+    return { unselected, selected, asked, after: info.textContent };
+  });
+  assert.doesNotMatch(result.unselected, /link/i, "with nothing selected the status is not changed");
+  assert.match(result.asked, /^No link to open for Issue #1 Fix the station clock/);
+  assert.notEqual(result.asked, result.selected);
 });
 
 cityTest("closing details opened from a HUD picker row with Alt+Enter keeps keyboard focus in the town", async ({ evaluate, navigate }) => {

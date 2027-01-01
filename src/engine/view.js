@@ -3632,9 +3632,12 @@ function view(container, input, options = {}, surface = {}) {
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
       },
     });
+    // Following a related-work link or Back swaps the item inside an open dialog: keep the live status on what it shows.
+    const switched = details.open && inspected != null && inspected !== e.id;
     if (!details.open) details.showModal();
     inspected = e.id;
     navigate("inspect", inspected);
+    if (switched) announceItem(e);
     (simulator ? hall.tabs.firstChild : phoneLayout(details) ? detailsBack.button : back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
     return hall;
@@ -4726,7 +4729,11 @@ function view(container, input, options = {}, surface = {}) {
       }
     }
     else if (e.key === "Enter" && selected) { openDialog(model.byId.get(selected)); focus(selected); }
-    else if (e.key.toLowerCase() === "o") handled = openSelected();
+    else if (e.key.toLowerCase() === "o") {
+      handled = openSelected();
+      const item = selected && model.byId.get(selected);
+      if (!handled && item) { announceText(`No link to open for ${describe(item)}`); handled = true; }
+    }
     else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();
     else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) {
       const dx = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
