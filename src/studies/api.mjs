@@ -1694,6 +1694,11 @@ export function createStudiesService(config = {}) {
 
     const metricSemanticsMismatches = [];
     const dependencyGraphWarnings = [];
+    const limitationDeclarationsKnown = [recA, recB].every(rec =>
+      Array.isArray(rec.manifest?.studyMetadata?.limitations));
+    if (!limitationDeclarationsKnown) {
+      incomparabilityReasons.push("Recorded limitation declarations are unavailable for one or both runs.");
+    }
     const hasScopedLimitations = [...sumA.metrics, ...sumB.metrics].some(metric =>
       metric.limitations?.some((/** @type {any} */ limitation) => Array.isArray(limitation.measurements))) ||
       [...(sumA.limitations ?? []), ...(sumB.limitations ?? [])]
@@ -1702,7 +1707,7 @@ export function createStudiesService(config = {}) {
       const metaB = sumB.metrics.find((/** @type {any} */ mb) => mb.name === metaA.name);
       if (!metaB) continue;
       for (const mismatch of metricSemanticMismatches(metaA, metaB)) {
-        if (mismatch.startsWith("metric dependency graph")) dependencyGraphWarnings.push(mismatch);
+        if (mismatch.startsWith("metric dependency graph is not known complete")) dependencyGraphWarnings.push(mismatch);
         else metricSemanticsMismatches.push(mismatch);
       }
     }
@@ -1710,12 +1715,12 @@ export function createStudiesService(config = {}) {
       throw validationStudyError(`Cannot compare incompatible metric semantics (${metricSemanticsMismatches.join("; ")}).`);
     }
     const uniqueDependencyGraphWarnings = [...new Set(dependencyGraphWarnings)];
-    if (hasScopedLimitations) incomparabilityReasons.push(...uniqueDependencyGraphWarnings);
+    if (hasScopedLimitations || !limitationDeclarationsKnown) incomparabilityReasons.push(...uniqueDependencyGraphWarnings);
 
     const comparability = {
       comparable: incomparabilityReasons.length === 0,
       reasons: incomparabilityReasons,
-      ...(uniqueDependencyGraphWarnings.length && !hasScopedLimitations
+      ...(uniqueDependencyGraphWarnings.length && !hasScopedLimitations && limitationDeclarationsKnown
         ? { warnings: uniqueDependencyGraphWarnings } : {}),
     };
 

@@ -1983,6 +1983,33 @@ test("runtime budget pause, cross-run horizon/multi-arm compare, tamper detectio
   assert.equal(multiCross.scientificOutcome.referenceArm, `${multiBase.runId}:Two reviews per day`);
   assert.match(multiCross.scientificOutcome.reason, new RegExp(`${multiBase.runId}:Two reviews per day`));
 
+  const baseManifestPath = join(cwd, ".repotown/runs", multiBase.runId, "manifest.json");
+  const improvedManifestPath = join(cwd, ".repotown/runs", multiImprovedSecond.runId, "manifest.json");
+  const baseManifestText = await readFile(baseManifestPath, "utf8");
+  const improvedManifestText = await readFile(improvedManifestPath, "utf8");
+  const baseManifest = JSON.parse(baseManifestText), improvedManifest = JSON.parse(improvedManifestText);
+  delete improvedManifest.studyMetadata.limitations;
+  await writeFile(improvedManifestPath, JSON.stringify(improvedManifest));
+  const missingDeclarations = await service.compare(multiBase.runId, multiImprovedSecond.runId);
+  assert.equal(missingDeclarations.comparability.comparable, false);
+  assert.equal(missingDeclarations.scientificOutcome.decision, "abstain");
+  assert.match(missingDeclarations.comparability.reasons.join(), /limitation declarations are unavailable/);
+
+  improvedManifest.studyMetadata.limitations = [];
+  for (const manifest of [baseManifest, improvedManifest]) {
+    for (const metric of manifest.studyMetadata.metricsMeta) {
+      metric.dependencyGraphStatus = "complete";
+      metric.dependsOn = [];
+    }
+  }
+  improvedManifest.studyMetadata.metricsMeta[0].dependsOn = [improvedManifest.studyMetadata.metricsMeta[1].name];
+  await writeFile(baseManifestPath, JSON.stringify(baseManifest));
+  await writeFile(improvedManifestPath, JSON.stringify(improvedManifest));
+  await assert.rejects(() => service.compare(multiBase.runId, multiImprovedSecond.runId),
+    /metric dependency graph edges differ/);
+  await writeFile(baseManifestPath, baseManifestText);
+  await writeFile(improvedManifestPath, improvedManifestText);
+
   // 3. Tamper detection: mutating `results.json` on disk never fools `results(runId)` and fails `verify(runId)`!
   const twoSeedRun = await service.run("dummy", { seeds: [7, 19], jobs: 2 });
   assert.equal(twoSeedRun.results.scientificOutcome.decision, "insufficient-evidence");
