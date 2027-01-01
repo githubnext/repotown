@@ -104,6 +104,10 @@ different parents within a seed, or a duplicate seed/arm cell is rejected.
 Missing or malformed parent evidence fails with lineage **unknown**, not an
 independence claim. Partial valid blocks can still be inspected. This check
 does not change existing trial receipts or valid historical calculations.
+When comparing two runs of this Study, the host also checks their receipts
+together before pairing: matching seeds must identify the same parent and a
+parent cannot be assigned to different seeds across runs. Identically named
+arms in separate runs are distinct cells, not duplicate receipts.
 
 The scope is the immediate parent recorded by this specific Study, not a
 general ancestry proof. Checkpoint IDs are short corruption checks, not

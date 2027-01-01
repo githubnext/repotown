@@ -25,3 +25,11 @@ export function assertContinuationReplication(templateId, rows) {
     seedByParent.set(parent, seed);
   }
 }
+
+export function assertContinuationComparison(templateA, templateB, rowsA, rowsB) {
+  if (templateA !== "deterministic-continuation" || templateB !== templateA) return;
+  assertContinuationReplication(templateA, [
+    ...rowsA.map(row => ({ ...row, arm: JSON.stringify(["A", row.arm]) })),
+    ...rowsB.map(row => ({ ...row, arm: JSON.stringify(["B", row.arm]) })),
+  ]);
+}
