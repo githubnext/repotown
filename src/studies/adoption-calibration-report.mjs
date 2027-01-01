@@ -58,7 +58,7 @@ function scorecard({ empirical, synthetic, decisions, falsification, breakpoints
   };
 }
 
-export function analyzeCalibration({ specs, protocol }, runIds, loadRun) {
+export function auditedPanels(specs, runIds, loadRun) {
   const names = Object.keys(specs);
   if (!Array.isArray(runIds) || runIds.length !== names.length || new Set(runIds).size !== names.length)
     throw validationStudyError(`Expected ${names.length} distinct completed calibration runs.`);
@@ -75,9 +75,16 @@ export function analyzeCalibration({ specs, protocol }, runIds, loadRun) {
       k !== "transfer" && runs[k].implementation !== runs.native.implementation))
     throw validationStudyError("Inconsistent native calibration workers or Node versions.");
 
-  const transfer = points.get("transfer").trials;
+  return { runs, transfer: points.get("transfer").trials,
+    decoded: Object.fromEntries(names.filter(k => k !== "transfer").map(k =>
+      [k, points.get(k).trials.map(t => JSON.parse(t.state.evidence))])) };
+}
+
+export function analyzeCalibration({ specs, protocol }, runIds, loadRun) {
+  const { runs, transfer, decoded } = auditedPanels(specs, runIds, loadRun);
+  const names = Object.keys(specs);
   const panels = names.filter(k => k !== "transfer");
-  const rows = keys => keys.flatMap(k => points.get(k).trials.map(t => JSON.parse(t.state.evidence)));
+  const rows = keys => keys.flatMap(k => decoded[k]);
   const select = prefix => rows(panels.filter(k => k.startsWith(prefix)));
   const grid = select("grid-");
   const empirical = adoptionFit(grid);

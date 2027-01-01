@@ -2675,8 +2675,9 @@ export function createStudiesService(config = {}) {
     retry,
     results,
     adoptionCohort,
-    async adoptionPanels(runIds, point, calibration = false) {
-      const design = calibration
+    async adoptionPanels(runIds, point, calibration = false, structural = false) {
+      if (structural && calibration) throw validationStudyError("Choose either structural or calibration panels.");
+      const design = structural ? (await import("./adoption-structural.mjs")).structuralPanels() : calibration
         ? (await import("./adoption-calibration.mjs")).calibrationPanels()
         : (await import("./adoption-panels.mjs")).adoptionPanels(repoRoot);
       if (point !== undefined) {
@@ -2684,6 +2685,10 @@ export function createStudiesService(config = {}) {
         return design.specs[point];
       }
       if (!runIds) return design;
+      if (structural && "protocol" in design) {
+        const { analyzeStructural } = await import("./adoption-structural-report.mjs");
+        return analyzeStructural(design, runIds, store.loadRunRecord);
+      }
       if ("protocol" in design) {
         const { analyzeCalibration } = await import("./adoption-calibration-report.mjs");
         return analyzeCalibration(design, runIds, store.loadRunRecord);

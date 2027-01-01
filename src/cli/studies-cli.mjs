@@ -937,6 +937,7 @@ export const studiesCommand = {
       positionals: [],
       options: {
         calibration: { type: "boolean", description: "Use Phase 2G.3 calibration instead of the historical mechanism panels" },
+        structural: { type: "boolean", description: "Use Phase 2G.3b structural checks without refitting" },
         fields: { type: "string", valueName: "FIELDS", description: "Comma-separated top-level fields" },
         point: { type: "string", valueName: "NAME", description: "Emit one declared Studies variant" },
         runs: { type: "string", valueName: "IDS", description: "Comma-separated completed run IDs" },
@@ -946,7 +947,7 @@ export const studiesCommand = {
         if (values.point !== undefined && values.runs !== undefined) throw usageError("Use either --point or --runs.");
         const service = createStudiesService({ cwd, repoRoot });
         const report = await withCliErrors(() => service.adoptionPanels(
-          values.runs === undefined ? undefined : parseCsvList(values.runs), values.point, values.calibration));
+          values.runs === undefined ? undefined : parseCsvList(values.runs), values.point, values.calibration, values.structural));
         await emitOutput(projectFields(report, values.fields), { values, stdout, formatText: r => JSON.stringify(r, null, 2) });
       },
     },

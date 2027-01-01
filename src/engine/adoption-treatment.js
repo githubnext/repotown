@@ -16,7 +16,9 @@ export function observationProtocol(treatment) {
 }
 export const arms = "ABCDEFGH";
 // Move Wednesday's batch to Tuesday without redrawing task IDs, regions or owners.
-export function compressIntake([first, second, third, fourth]) {
+export function compressIntake(days) {
+  if (days.length !== 4) throw new Error("Expected four intake days");
+  const [first, second, third, fourth] = days;
   return [first, second.concat(third), [], fourth];
 }
 export const delegationPolicies = ["manual", "delegator", "supervisor", "parallel-delegation", "hybrid"];
@@ -55,6 +57,11 @@ export function resolveTreatment(config) {
   if (horizon !== "four-day" && panel !== "matched")
     throw new Error("Exploratory horizon supports only matched intake");
   const { testingMode, agentHazard } = config;
+  if (config.supervisionCapacity !== undefined) {
+    whole(config.supervisionCapacity, 1, 32, "supervisionCapacity");
+    if (!config.sessionTrace || !available || delegation === "manual")
+      throw new Error("supervisionCapacity requires an assisted session trace");
+  }
   if (config.compressedIntake !== undefined && (typeof config.compressedIntake !== "boolean" ||
       panel !== "matched" || horizon !== "four-day" || testingMode !== "natural"))
     throw new Error("compressedIntake requires four-day matched natural intake");
@@ -83,6 +90,7 @@ export function resolveTreatment(config) {
     ...(config.specialist && { specialist: true }),
     ...(config.extraSession && { extraSession: true }),
     ...(config.sessionTrace && { sessionTrace: true }),
+    ...(config.supervisionCapacity && { supervisionCapacity: config.supervisionCapacity }),
     ...(config.structuralDetection && { structuralDetection: true }),
     ...(config.independentSpecifications && { independentSpecifications: true }),
     ...(config.noPreparation && { noPreparation: true }),

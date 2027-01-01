@@ -1743,11 +1743,15 @@ export function evaluateCheckExecution({
 }) {
   const activeAssets = assets.filter(a => a.status === "active");
   const rng = random(JSON.stringify([seed, "check-exec", runKey, executionOrdinal]));
+  const notExecuted = underlyingCause => ({
+    underlyingCause, triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [],
+    ...(traceDetection && { evidence: [], evaluations: [] }),
+  });
 
   if (!activeAssets.length) {
     return {
       observable: { conclusion: "neutral", symptom: "no-active-tests", durationSeconds: 2, failingAssetIds: [], logClue: "empty-suite" },
-      latent: { underlyingCause: "clean-pass", triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [] },
+      latent: notExecuted("clean-pass"),
     };
   }
 
@@ -1755,20 +1759,20 @@ export function evaluateCheckExecution({
   if (rng() < infrastructureFailureRate) {
     return {
       observable: { conclusion: "failure", symptom: "runner-error", durationSeconds: 18, failingAssetIds: [], logClue: "runner-lost" },
-      latent: { underlyingCause: "infrastructure-failure", triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [] },
+      latent: notExecuted("infrastructure-failure"),
     };
   }
   const suiteSeconds = sum(activeAssets.map(a => Math.max(2, a.executionCost * 35)));
   if (rng() < clamp(timeoutPressure * Math.max(0, (suiteSeconds - 420) / 2400), 0, 0.65)) {
     return {
       observable: { conclusion: "failure", symptom: "timed-out", durationSeconds: suiteSeconds, failingAssetIds: [activeAssets[0].id], logClue: "step-timeout" },
-      latent: { underlyingCause: "timeout", triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [] },
+      latent: notExecuted("timeout"),
     };
   }
   if (rng() < clamp(0.025 * Math.pow(1 - environmentFidelity, 1.5), 0, 0.28)) {
     return {
       observable: { conclusion: "failure", symptom: "env-error", durationSeconds: Math.round(suiteSeconds * 0.45), failingAssetIds: [activeAssets[0].id], logClue: "config-drift" },
-      latent: { underlyingCause: "environment-mismatch", triggeredDefects: [], observedDefects: [], detectedDefects: [], flakyAssetIds: [], brokenAssetIds: [] },
+      latent: notExecuted("environment-mismatch"),
     };
   }
 

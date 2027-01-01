@@ -92,6 +92,19 @@ function predictive(read, population, panel, truth, targets, paired = false) {
   });
 }
 
+// Score a frozen population on the original intervention split without refitting.
+export function replayStaffing(rows, population) {
+  const cells = new Map(rows.map(({ resolved, seed, arm, values }) => [key(resolved, seed, arm), values]));
+  if (cells.size !== rows.length || rows.length !== grid.length * holdout.length * arms.length)
+    throw new Error("Incomplete staffing replay");
+  return predictive((point, seed, arm) => {
+    const values = cells.get(key(point, seed, arm));
+    if (!values || outcomes.some(k => !Number.isFinite(values[k])))
+      throw new Error("Missing staffing prediction endpoint");
+    return values;
+  }, population, forecast, { agentHazard: 1, minutes: 15 }, intervention, true);
+}
+
 function expand(particles, classes) {
   const weights = group(particles, p => p.point.response, ps => sum(ps.map(p => p.weight)));
   return classes.flatMap(({ index, members }) => !weights[index] ? [] :

@@ -850,6 +850,13 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       if (parameter.name === "specialist") parameter.description = "Restrict Eli to API work in the matched natural panel.";
       if (parameter.name === "extraSession") parameter.description = "Allow each author two concurrent agent sessions instead of one.";
       if (parameter.name === "compressedIntake") parameter.description = "Release day three tasks on day two, preserving task identity and volume.";
+      if (parameter.name === "structuralDetection") parameter.description = "Trace generated checks through defect recognition and confirmation.";
+      if (parameter.name === "sessionTrace") parameter.description = "Trace second-session opportunities, claims and active execution.";
+      if (parameter.name === "supervisionCapacity") {
+        parameter.description = "Concurrent sessions per author before supervision overload in a traced adoption trial.";
+        parameter.range.minimum = 1;
+        parameter.range.maximum = 32;
+      }
       if (parameter.name === "mask") parameter.range.maximum = 7;
       if (parameter.name === "verificationMinutes") {
         parameter.range.minimum = VERIFICATION_MINUTES.minimum;

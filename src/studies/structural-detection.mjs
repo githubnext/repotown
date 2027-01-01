@@ -1,0 +1,167 @@
+import { isDeepStrictEqual as same } from "node:util";
+import { resolveTreatment } from "../engine/adoption-treatment.js";
+import { group, mean, ratio, sum } from "../engine/experiment-statistics.js";
+import { pairedDifference } from "../engine/paired-difference.js";
+import { createAgentTestingBom, createLatentDefect, createTestAsset, DEFECT_CATEGORIES,
+  evaluateCheckExecution, recordTestingEvidence } from "../engine/testing-model.js";
+import { detectorAssessments } from "../engine/testing-provenance.js";
+
+const count = (rows, predicate) => rows.filter(predicate).length;
+const byKey = (keys, read) => Object.fromEntries(keys.map(k => [k, read(k)]));
+const classifications = ["independent", "correlated", "unknown"];
+const overlap = (left, right) => left.some(id => right.includes(id));
+const pair = ({ assetId, defect }) => JSON.stringify([assetId, defect]);
+
+function stages(rows) {
+  const triggered = count(rows, r => r.triggered);
+  const observed = count(rows, r => r.observed);
+  const recognized = count(rows, r => r.recognized);
+  return { pairs: rows.length, triggered, observed, recognized,
+    missedTrigger: rows.length - triggered, missedObservation: triggered - observed, missedRecognition: observed - recognized,
+    triggerRate: ratio(triggered, rows.length), observeGivenTrigger: ratio(observed, triggered),
+    recognizeGivenObservation: ratio(recognized, observed), detectionRate: ratio(recognized, rows.length),
+    expectedTriggers: sum(rows.map(r => r.pTrigger)), expectedObservations: sum(rows.map(r => r.pObserved)),
+    expectedDetections: sum(rows.map(r => r.pDetect)), blindSpots: count(rows, r => r.correlatedBlindSpot) };
+}
+
+function measure(row, independent) {
+  const { arm, seed, resolved, effective, testingFunnel: f } = row;
+  const m = f?.investment;
+  if (resolved.arm !== arm || !same(resolved, resolveTreatment(row.requested)) ||
+      !resolved.structuralDetection || resolved.testingMode !== "change-targeted" ||
+      Boolean(resolved.independentSpecifications) !== independent || effective.independentSpecifications !== independent ||
+      f?.independentSpecifications !== independent || f.mode !== resolved.testingMode ||
+      !Array.isArray(f.detectionTrace) || !Array.isArray(f.confirmations) || !m)
+    throw new Error(`Invalid detection treatment or missing trace: ${seed}/${arm}`);
+  const assets = new Map(m.targets.filter(t => t.assetId).map(t => [t.assetId, t]));
+  const identities = new Set(row.quality.lineage.defects.map(d => d.defectKey));
+  const selected = new Set(), executed = new Set(), pairs = [], hits = new Set(), exclusive = new Set();
+  let executions = 0, overlapping = 0, useful = 0, noLiveDefect = 0, noAffectedComponent = 0;
+  for (const { assetId, checkId, ran, evaluations, regions } of f.detectionTrace) {
+    const target = assets.get(assetId);
+    const key = JSON.stringify([assetId, checkId]);
+    if (!target || !checkId || selected.has(key) || typeof ran !== "boolean" || !ran && evaluations.length)
+      throw new Error("Invalid or duplicate generated asset selection");
+    selected.add(key);
+    if (!ran) continue;
+    executed.add(assetId);
+    executions++;
+    if (overlap(regions, target.componentIds)) {
+      overlapping++;
+      if (target.useful) useful++;
+    }
+    if (!evaluations.length) noLiveDefect++;
+    else if (!evaluations.some(e => overlap(e.affectedComponents, target.componentIds))) noAffectedComponent++;
+    const evaluated = new Set();
+    for (const e of evaluations) {
+      const affected = overlap(e.affectedComponents, target.componentIds);
+      if (!identities.has(e.defect) || evaluated.has(e.defect) ||
+          ![e.triggered, e.observed, e.recognized, e.known, e.otherHit].every(value => typeof value === "boolean") ||
+          e.observed && !e.triggered || e.recognized && !e.observed || e.detected !== e.recognized ||
+          ![e.pTrigger, e.pObserveGivenTrigger, e.pRecognizeGivenObserve].every(p => Number.isFinite(p) && p >= 0 && p <= 1) ||
+          !affected && e.pTrigger !== 0 || e.pObserved !== e.pTrigger * e.pObserveGivenTrigger ||
+          e.pDetect !== e.pObserved * e.pRecognizeGivenObserve || e.triggered && !e.pTrigger ||
+          e.observed && !e.pObserved || e.detected && !e.pDetect)
+        throw new Error("Invalid generated asset–defect evaluation");
+      evaluated.add(e.defect);
+      pairs.push({ ...e, affected, useful: target.useful, assetId });
+      if (e.detected) {
+        hits.add(pair({ assetId, defect: e.defect }));
+        if (!e.known && !e.otherHit) exclusive.add(e.defect);
+      }
+    }
+  }
+  const positives = pairs.filter(e => e.detected);
+  if (m.targets.length !== f.generated || assets.size !== f.accepted || executed.size !== f.executed ||
+      selected.size !== f.executions + f.blockedExecutions || executions !== f.executions ||
+      overlapping !== m.overlapExecutions || useful !== m.usefulExecutions ||
+      count(pairs, e => e.observed) !== f.observations || positives.length !== f.detections ||
+      new Set(positives.map(e => e.defect)).size !== m.distinctDetections || exclusive.size !== m.exclusiveFirstDetections ||
+      f.confirmations.some(c => !hits.delete(pair(c)) ||
+        c.classification !== (c.sharedDimensions.length ? "correlated" : c.unknownDimensions.length ? "unknown" : "independent")) ||
+      hits.size || classifications.some(k => count(f.confirmations, c => c.classification === k) !== m[`${k}Detections`]))
+    throw new Error(`Unreconciled generated detection trace: ${seed}/${arm}`);
+  const totals = {
+    ...byKey(["investments", "generated", "accepted", "executed", "blockedExecutions", "executions", "observations",
+      "detections", "sharedAssumptionErrors", "seededExecutions", "seededDetections", "rejectedBuild",
+      "rejectedReliability", "rejectedProtection", "rejectedReview"], k => f[k]),
+    ...byKey(["overlapExecutions", "usefulExecutions", "distinctDetections", "exclusiveFirstDetections",
+      "maintenanceHours", "maintenanceBacklogUsd", "candidateReviewHours", "inferenceUsd",
+      ...classifications.map(k => `${k}Detections`)], k => m[k]),
+    ...byKey(["introducedDefects", "cleanMerges", "escapedDefects", "censoredDefects", "netValueUsd"], k => row.values[k]),
+    noLiveDefect, noAffectedComponent, executionsWithAffectedDefect: executions - noLiveDefect - noAffectedComponent,
+    livePairs: pairs.length, affectedPairs: count(pairs, e => e.affected), priorDiscoveries: count(pairs, e => e.known),
+    affectedUniqueDefects: new Set(pairs.filter(e => e.affected).map(e => e.defect)).size,
+    distinctDetectorDefectPairs: f.confirmations.length,
+  };
+  return { arm, seed, totals, pairs, confirmations: f.confirmations };
+}
+
+function summarize(cells) {
+  const pairs = cells.flatMap(cell => cell.pairs);
+  const confirmations = cells.flatMap(cell => cell.confirmations);
+  const dimensions = key => group(confirmations.flatMap(c => c[key]), d => d, rows => rows.length);
+  const affected = pairs.filter(e => e.affected);
+  return { cells: cells.length, totals: byKey(Object.keys(cells[0].totals), k => sum(cells.map(c => c.totals[k]))),
+    affected: stages(affected), useful: stages(affected.filter(e => e.useful)),
+    previouslyUnknown: stages(affected.filter(e => !e.known)),
+    byAuthor: group(affected, e => e.agentAuthored ? "agent" : "human", stages),
+    byCategory: group(affected, e => e.category, stages),
+    sharedDimensions: dimensions("sharedDimensions"), missingDimensions: dimensions("unknownDimensions") };
+}
+
+// Use the same check, evidence and provenance paths as CI. Sources differ only
+// in the specified controls; the asset and fault draw addresses stay fixed.
+function probe({ independentSpecifications = false, separate = false, offTarget = false, oracleQuality = 0.95,
+  codeCoverage = 1, behavioralCoverage = codeCoverage, observability = 1, clean = false, sources = {} }) {
+  const rows = [], confirmations = [];
+  const bom = id => createAgentTestingBom(id, { actorId: id, organizationId: id, sharedContextGroupId: id, library: id });
+  const asset = createTestAsset({ id: "generated", strategy: "ai-generated", agentBom: { ...bom(separate ? "beta" : "alpha"), ...sources },
+    componentIds: [offTarget ? "other" : "api"], oracleQuality, codeCoverage, behavioralCoverage,
+    relevance: 1, flakiness: 0 });
+  for (const category of DEFECT_CATEGORIES) for (let seed = 1; seed <= 32; seed++) {
+    const defect = createLatentDefect({ id: `fault:${category}`, category, seed, affectedComponents: ["api"],
+      authorBom: bom("alpha"), discoverability: { reproducibility: 1, observability, triggerComplexity: 0 } });
+    const { latent } = evaluateCheckExecution({ seed, assets: [asset], defects: clean ? [] : [defect],
+      traceDetection: true, infrastructureFailureRate: 0, timeoutPressure: 0, environmentFidelity: 1,
+      requirementsQuality: 1, independence: { independentSpecifications } });
+    rows.push(...latent.evaluations);
+    for (const event of latent.evidence) recordTestingEvidence(defect, { ...event, checkId: "probe",
+      observedAt: 1, confirmedAt: event.detected ? 1 : null });
+    confirmations.push(...detectorAssessments(defect));
+  }
+  return { checks: DEFECT_CATEGORIES.length * 32, ...stages(rows),
+    confirmations: byKey(classifications, k => count(confirmations, c => c.classification === k)) };
+}
+
+export function detection({ targeted, independent }) {
+  const order = rows => rows.toSorted((a, b) => a.seed - b.seed || a.arm.localeCompare(b.arm));
+  const baseline = order(targeted), treatment = order(independent);
+  const seeds = [...new Set(baseline.map(r => r.seed))], arms = [...new Set(baseline.map(r => r.arm))];
+  if (!baseline.length || baseline.length !== seeds.length * arms.length || baseline.length !== treatment.length ||
+      new Set(baseline.map(r => `${r.seed}:${r.arm}`)).size !== baseline.length)
+    throw new Error("Incomplete detection panel");
+  for (const [i, reference] of baseline.entries()) {
+    const variant = treatment[i];
+    if (reference.seed !== variant.seed || !same(reference.inputs, variant.inputs) ||
+        !same(reference.population, variant.population) ||
+        !same({ ...reference.resolved, independentSpecifications: true }, variant.resolved))
+      throw new Error("Unmatched detection policy comparison");
+  }
+  const describe = cells => ({ ...summarize(cells), bySeed: group(cells, c => c.seed, summarize) });
+  const left = treatment.map(row => measure(row, true)), right = baseline.map(row => measure(row, false));
+  const contrast = byKey(["accepted", "usefulExecutions", "affectedPairs", "detections", "exclusiveFirstDetections",
+    "independentDetections", "cleanMerges", "escapedDefects", "censoredDefects", "netValueUsd"], key => {
+    const series = cells => seeds.map(seed => mean(cells.filter(c => c.seed === seed).map(c => c.totals[key])));
+    const { nPairs, delta, ci95 } = pairedDifference(series(left), series(right), 0, `structural-detection:${key}`);
+    return { nPairs, delta, ci95 };
+  });
+  return { seeds, arms, targeted: describe(right), independent: describe(left), contrast,
+    probes: { shared: probe({}), independentSpecifications: probe({ independentSpecifications: true }),
+      differentSpecification: probe({ sources: { instructions: "spec-beta" } }),
+      differentModel: probe({ sources: { family: "family-beta", version: "model-beta@1" } }),
+      differentOracle: probe({ sources: { rubric: "assertions-beta" } }),
+      executionOnly: probe({ behavioralCoverage: 0 }),
+      separateSources: probe({ separate: true }), offTarget: probe({ offTarget: true }), zeroCoverage: probe({ codeCoverage: 0 }),
+      zeroOracle: probe({ oracleQuality: 0 }), lowObservability: probe({ observability: 0 }), clean: probe({ clean: true }) } };
+}
