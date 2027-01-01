@@ -177,12 +177,23 @@ The persisted batch IDs, in seed order, are
 `run-20261231232122-agent-adoption-verificat-21df927e`,
 `run-20261231232453-agent-adoption-verificat-ffe90f5f`, and
 `run-20261231232913-agent-adoption-verificat-21dd99d8`. Retrieve and
-verify each with the Studies commands below. The family analyzer accepts
-one row per arm and seed. Use `adoptionReport` with
-`{ analysis: "phase-2g" }` to audit exposure, matched inputs and the
-preregistered protocol before calculating the family. The lower-level
-`adoptionFactorial` alone cannot establish that audit.
-The existing historical pointwise estimates remain unchanged.
+verify each with the Studies commands below. With all five runs in the same
+Studies store, reproduce the adjusted family through the supported combined
+operation (the comma-separated IDs below are a single argument):
+
+```sh
+./repotown studies adoption-cohort run-20261231231555-agent-adoption-verificat-6d867a04,run-20261231231711-agent-adoption-verificat-0498ec1f,run-20261231232122-agent-adoption-verificat-21df927e,run-20261231232453-agent-adoption-verificat-ffe90f5f,run-20261231232913-agent-adoption-verificat-21dd99d8 --json
+```
+
+MCP clients call `study_adoption_cohort` with those IDs in `runIds`; the
+programmatic equivalent is `service.adoptionCohort(runIds)`. The operation
+checks the complete fixed seed set, run and checkpoint integrity, recorded
+provenance compatibility, and the adoption receipt/exposure/protocol audit
+before reporting the family. It does not replay simulations or verify recorded
+fingerprints against historical source files: run `studies verify` at the
+recorded revision for independent replay and implementation verification.
+Incomplete cohorts and inactive or incompatible designs are rejected. The
+existing historical pointwise estimates remain unchanged.
 
 ### Exploratory horizon contract v1
 

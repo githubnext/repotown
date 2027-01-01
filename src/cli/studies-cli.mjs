@@ -913,6 +913,22 @@ export const studiesCommand = {
 
     // ---------- Analysis ----------
     {
+      name: "adoption-cohort",
+      category: "Analysis",
+      summary: "Audit completed Phase 2G batches and report the fixed-cohort family",
+      positionals: [{ name: "run_ids", required: true, description: "Comma-separated persisted run IDs" }],
+      options: {},
+      examples: ["repotown studies adoption-cohort <RUN_ID_1>,<RUN_ID_2> --json"],
+      async run({ positionals: [runIds], values, cwd, repoRoot, stdout }) {
+        const service = createStudiesService({ cwd, repoRoot });
+        const report = await withCliErrors(() => service.adoptionCohort(parseCsvList(runIds)));
+        await emitOutput(report, { values, stdout, formatText: r =>
+          `Phase 2G: ${r.phase2g.observedSeeds} paired seeds; ${r.trialCount} audited cells.\n` +
+          Object.entries(r.phase2g.family).map(([name, effect]) =>
+            `  ${name}: ${effect.delta}, [${effect.simultaneousCi.join(", ")}], ${effect.decision}`).join("\n") });
+      },
+    },
+    {
       name: "results",
       category: "Analysis",
       summary: "Show aggregated arm summaries, 95% CIs, missingness, and scientific outcome decision",

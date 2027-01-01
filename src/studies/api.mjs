@@ -12,6 +12,7 @@ import { catalog, shareLink, versionedStudy } from "../../public/studies.js";
 import games from "../engine/gameplay.contributes.json" with { type: "json" };
 import { isObject } from "../engine/util.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
+import { phase2gCohort } from "./adoption-cohort.mjs";
 import {
   buildStudyJsonSchema,
   conflictStudyError,
@@ -1293,6 +1294,14 @@ export function createStudiesService(config = {}) {
     return projectFields(payload, options.fields);
   }
 
+  /** @param {string[]} runIds */
+  async function adoptionCohort(runIds) {
+    if (!Array.isArray(runIds) || !runIds.length || runIds.some(id => typeof id !== "string" || !id.trim()) ||
+        new Set(runIds).size !== runIds.length)
+      throw validationStudyError("Supply unique persisted run IDs for the Phase 2G cohort.");
+    return phase2gCohort(runIds.map(id => store.loadRunRecord(id)));
+  }
+
   /**
    * Return declarative metric definitions and per-arm metric summaries for `runId`.
    * @param {string} runId
@@ -2465,6 +2474,7 @@ export function createStudiesService(config = {}) {
     resume,
     retry,
     results,
+    adoptionCohort,
     metrics,
     compare,
     explain,
