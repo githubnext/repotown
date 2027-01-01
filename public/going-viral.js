@@ -1,5 +1,5 @@
 import town from "./engine/modules/index.js";
-import { createGameplay, previewWorkflow, replayWorkshop, workshopBalance, workshopLimitations } from "./engine/modules/gameplay.js";
+import { createGameplay, previewWorkflow, replayWorkshop, workshopBalance, workshopLimitations, workshopLimitationSummary } from "./engine/modules/gameplay.js";
 import { games, gameDefinition, templates } from "./engine/modules/gameplay-definition.js";
 import { wage, vendorWage } from "./engine/modules/automation-economics.js";
 import { whole } from "./engine/modules/playbooks/manifest.js";
@@ -221,7 +221,7 @@ function render(message = "", requested = null) {
     elapsedSeconds: Math.floor((performance.now() - started) / 1000) }, "");
   const { game, current: m, tasks } = state;
   const context = workshopLimitations(game, catalog.get("going-viral"));
-  $("evidence-limitations").textContent = context?.links.map(({ limitation }) => limitation.basis).join(" ") ?? "";
+  $("evidence-limitations").textContent = workshopLimitationSummary(context);
   $("title").textContent = game.title;
   document.title = `${game.title} · RepoTown`;
   select("game").value = game.id;

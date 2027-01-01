@@ -22,16 +22,19 @@ test("Workshop reports link only the declared Going Viral caveat without changin
   assert.deepEqual(report.checkpoint, original.checkpoint);
   assert.deepEqual(report.participant, original.participant);
   assert.equal(report.scientificContext.source, "current-study-catalog");
+  assert.equal(report.scientificContext.status, "linked");
   assert.equal(report.scientificContext.studyId, study.id);
   assert.equal(report.scientificContext.links[0].linkVersion, 1);
   assert.deepEqual(report.scientificContext.links[0].limitation, study.limitations[0]);
-  assert.equal(workshopLimitations(report.game, { ...study, limitations: [] }), null);
+  const unknown = { source: "current-study-catalog", status: "unknown", studyId: null, links: [] };
+  assert.deepEqual(workshopLimitations(report.game, { ...study, limitations: [] }), unknown);
+  assert.deepEqual(workshopLimitations(report.game, null), unknown);
   const variant = structuredClone(catalog.contributes[0]);
   variant.game.scenario.quality.testDetection--;
   for (const options of [{ gameId: "from-zero" }, { gameId: "automation-overload" },
     { definition: JSON.stringify(variant) }]) {
     const unrelated = await service.workshop({ ...options, week: 2 });
-    assert.equal(Object.hasOwn(unrelated, "scientificContext"), false);
+    assert.deepEqual(unrelated.scientificContext, unknown);
   }
 });
 

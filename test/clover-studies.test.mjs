@@ -776,9 +776,17 @@ test("/studies slash commands, context tracking, follow-ups, and run disambiguat
     assert.equal(changed.checkpoint.parent, trace.checkpoint.id);
     assert.equal(changed.checkpoint.clock.position, 3);
     assert.match(trace.text, /% uptime since start · \d+\.\d{2} features\/week/);
+    assert.match(trace.text, /Current catalog context \(not recorded attempt evidence\):/);
     assert.match(trace.text, /automated gameplay results do not establish human enjoyment or workplace outcomes/);
     const fromZero = await controller.handleCommand('/studies workshop {"gameId":"from-zero","week":2}');
     assert.doesNotMatch(fromZero.text, /automated gameplay results do not establish human enjoyment/);
+    assert.match(fromZero.text, /Current catalog context \(not recorded attempt evidence\): Applicable limitation linkage is unknown/);
+    const { goingViralDefinition } = await import("../src/engine/gameplay-definition.js");
+    const variant = JSON.parse(goingViralDefinition);
+    variant.game.scenario.quality.testDetection--;
+    const custom = await controller.handleCommand(`/studies workshop ${JSON.stringify({ definition: JSON.stringify(variant) })}`);
+    assert.match(custom.text, /Applicable limitation linkage is unknown/);
+    assert.doesNotMatch(custom.text, /automated gameplay results do not establish human enjoyment/);
     assert.match(trace.text, /\$24,107\.75 cash · \$593\.75 revenue · \$6,486\.00 total spend · -\$5,892\.25 operating profit/);
     const blocked = await controller.handleCommand('/studies workshop {"seed":23,"week":4,"settings":{"developers":4}}');
     assert.match(blocked.text, /Main failed: team feature work paused until a repair PR passes/);
