@@ -543,6 +543,38 @@ test("unversioned and unsupported recorded graphs warn without inferring missing
   assert.deepEqual(studyLimitations(knownEmpty.entry, ["rate"], knownEmpty.source), []);
 });
 
+test("study lifecycle and describe summaries expose recorded limitation notices", async () => {
+  const resolved = await resolveStudy("dummy");
+  const study = {
+    id: "dummy", template: "dummy", title: "Dummy", question: "Q?", odd: "", interpretation: null,
+    steps: 1, seeds: [7], arms: { A: {} }, totalTrials: 1, metrics: [],
+  };
+  for (const metadata of [
+    { metricsMeta: [{ name: "waiting", version: 1 }] },
+    { metricsMeta: [{ name: "waiting" }], metricDependencyGraphVersion: 1 },
+    { metricsMeta: [{ name: "waiting" }], metricDependencyGraphVersion: 1, limitations: [] },
+  ]) {
+    const saved = recordedStudyLimitations("dummy", metadata);
+    const recordedStudy = { ...resolved, limitationEntry: saved.entry, limitationSource: saved.source, limitationNotice: saved.notice };
+    const card = buildStudyCardPayload(recordedStudy, { selectedMetrics: ["waiting"] });
+    const run = { runId: "legacy-run" };
+    const backend = {
+      describeStudy: async () => ({ study, studyCard: card }),
+      getStatus: async () => ({ run, studyCard: card }),
+      cancelRun: async () => ({ run, studyCard: card }),
+      resumeRun: async () => ({ run, studyCard: card }),
+    };
+    for (const name of ["study_describe", "study_status", "study_cancel", "study_resume"]) {
+      const args = name === "study_describe" ? { id: "dummy" } : { runId: run.runId };
+      const result = await executeStudyTool(/** @type {any} */ (backend), name, args);
+      assert.equal(result.studyCard, card, `${name} retains its card`);
+      assert.ok("limitationNotice" in result.summaryForLlm, name);
+      assert.equal(result.summaryForLlm.limitationNotice, saved.notice, name);
+      assert.doesNotMatch(JSON.stringify(result.summaryForLlm), /"studyCard"|"rows"|"trials"/, name);
+    }
+  }
+});
+
 test("special-case headline selection retains guardrail and implicit primary limitations", () => {
   for (const id of ["agent-adoption-verification", "cross-model-convergence", "going-viral"]) {
     const entry = {
