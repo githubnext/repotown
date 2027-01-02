@@ -3299,7 +3299,25 @@ function view(container, input, options = {}, surface = {}) {
       return button;
     });
   }
-  let detailsReturn = null;
+  let detailsReturn = null, detailsOpener = null;
+  function captureDetailsOpener() {
+    const opener = doc.activeElement;
+    if (!opener?.dataset?.id) return null;
+    if (!pickMenu.hidden && pickItems.contains(opener)) {
+      return { picker: pickKey, anchor: pickAnchor, id: opener.dataset.id, action: opener.dataset.action };
+    }
+    if (list.contains(opener)) return { list: true, id: opener.dataset.id };
+    return null;
+  }
+  function findDetailsOpener(opener) {
+    if (opener?.picker && !pickMenu.hidden && pickKey === opener.picker && pickAnchor === opener.anchor) {
+      return [...pickItems.querySelectorAll("button")].find(b => b.dataset.id === opener.id && b.dataset.action === opener.action && !b.disabled && b.checkVisibility?.() !== false) ?? null;
+    }
+    if (opener?.list) {
+      return [...list.querySelectorAll("button")].find(b => b.dataset.id === opener.id && !b.disabled && b.checkVisibility?.() !== false) ?? null;
+    }
+    return null;
+  }
   const detailsBack = backBar(h, octicon, () => {
     if (detailsReturn?.isConnected && !detailsReturn.hidden) detailsReturn.click();
     else slideClose(details, () => details.close());
@@ -3632,7 +3650,10 @@ function view(container, input, options = {}, surface = {}) {
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
       },
     });
-    if (!details.open) details.showModal();
+    if (!details.open) {
+      detailsOpener = captureDetailsOpener();
+      details.showModal();
+    }
     inspected = e.id;
     navigate("inspect", inspected);
     (simulator ? hall.tabs.firstChild : phoneLayout(details) ? detailsBack.button : back && !back.hidden ? back : close).focus();
@@ -3667,9 +3688,13 @@ function view(container, input, options = {}, surface = {}) {
     review?.render(null);
     hud.inspect(null);
     hud.command("session.create", null);
-    // The opener (a picker row that closed behind the inspector) may be gone: keep keyboard players in the town.
+    const opener = detailsOpener;
+    detailsOpener = null;
+    // The opener may have been replaced by a live picker/list re-render, or closed behind the inspector.
     const here = doc.activeElement;
-    if (active && (!here || here === doc.body || !here.checkVisibility?.())) canvas.focus({ preventScroll: true });
+    if (active && (!here || here === doc.body || !here.checkVisibility?.())) {
+      (findDetailsOpener(opener) ?? canvas).focus({ preventScroll: true });
+    }
   });
   function agentWork(n) {
     if (!n?.lot || n.lot === HALL) return null;
