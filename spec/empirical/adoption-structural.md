@@ -1,6 +1,34 @@
 # Phase 2G.3b — structural falsification
 
-## Prospective synthetic challenge (v2)
+## Paired synthetic challenge (v2)
+
+**Both preregistered predictions failed.** On identical compressed targets,
+conditioning on release timing changed waiting MAE from 62.71 to 65.82
+hours and covered **47/96** checks under either forecast. The improvement
+from 8/24 to 11/24 in the earlier comparison did not establish that the
+new schedule predicted staffing better. The regular replication covered
+43/96. The original 16/24 misses remain in the historical scorecard.
+
+Entries are mean absolute errors of paired-town means, with the number of
+two-town checks covered out of 16 in parentheses. Only the last two columns
+use identical outcomes. Errors are counts except where hours are specified.
+
+| Staffing effect | Regular replication | Compressed, blind | Compressed, conditioned |
+|---|---:|---:|---:|
+| Submissions | 0.181 (15) | 0.156 (15) | 0.120 (14) |
+| Merges | 1.176 (4) | 1.262 (6) | 1.352 (8) |
+| Clean merges | 1.181 (9) | 1.218 (10) | 1.000 (7) |
+| Introduced defects | 1.417 (8) | 1.061 (10) | 1.475 (9) |
+| Inspection h | 2.736 (3) | 2.690 (2) | 2.826 (4) |
+| Request waiting h | 53.069 (4) | 62.705 (4) | 65.817 (5) |
+
+Lower clean-merge point error came with **three fewer** covered checks.
+Both forecasts put F−B first, correctly, but neither recovered the full
+compressed ranking F−B > H−D > G−C > E−A. The regular forecast put E−A
+above G−C; the conditioned forecast put H−D last. This is not the separate
+downstream service ranking below. No efficiency factor was fitted.
+
+### Frozen scoring protocol
 
 Freeze the [v1 receipt](fixtures/agent-adoption-structural-v1.json) from
 #646 (canonical SHA-256 `1ec8c54aa5cdcd38ed1d0deff00069d3351b5c893f75851e9800a1c6179cbbc2`).
@@ -10,6 +38,8 @@ for a one-shot **synthetic** replication. Use all A–H masks at 1×, 15 minutes
 regular and compressed; change only release times within each town. No
 replacement, selection, stopping early, conditioning on uptake or refitting.
 These are not the reserved external organization, time or intervention blocks.
+The design was pushed at `b783fe9` and the scorer at `34adc52` before
+running either block. Both blocks are now spent.
 
 The original 8/24 versus 11/24 comparison changed the targets as well as
 the forecasts. Instead, on **the very same compressed outcomes**, compare

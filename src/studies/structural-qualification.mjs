@@ -74,19 +74,24 @@ function checkInputs(row, id) {
   const { adoptionInputs } = requireWorker("./convergence-verification.js");
   const { seed, resolved, effective } = row;
   const scenario = aiTrustTown(seed, resolved);
-  const inputs = adoptionInputs(seed, scenario, resolved.horizonDays);
+  const inputs = structuredClone(adoptionInputs(seed, scenario, resolved.horizonDays));
   if (resolved.compressedIntake) inputs.demand = compressIntake(inputs.demand);
   if (resolved.drain) inputs.demand = inputs.demand.map((day, i) => i < 4 ? day : []);
   const population = scenario.game.simulation.developers;
   if (resolved.specialist) population.eli.skills = { api: population.eli.skills.api };
   if (resolved.extraSession) for (const author of authors) population[author].sessionLimit = 2;
   prepareStaffing(scenario, resolved);
-  const roster = manifest => scenario.playbooks.find(book => book.manifest === manifest).developers;
+  // Board assignments are serialized in actor order, even when cross-training
+  // appends authors after reviewers in the scenario declaration.
+  const roster = manifest => scenario.playbooks.find(book => book.manifest === manifest).developers.toSorted();
+  const reviewers = roster("town.review");
+  const domains = Object.fromEntries(reviewers.map(id => [id, Object.keys(population[id].skills)]));
   if (!same(row.inputs, inputs) || !same(row.demand, inputs.demand) || !same(row.population, population) ||
       row.workloadDigest !== fingerprint(inputs.demand) || row.populationDigest !== fingerprint(population))
     throw new Error(`Unmatched structural inputs ${id}`);
   if (!same(effective.authors, authors) || !same(effective.delegateIds, resolved.adopters ? authors : []) ||
-      !same(effective.reviewerIds, roster("town.review")) || !same(effective.repairerIds, roster("town.repair")) ||
+      !same(effective.reviewerIds, reviewers) || !same(effective.reviewerDomains, domains) ||
+      !same(effective.repairerIds, roster("town.repair")) ||
       !same(effective.agentDomains, resolved.available ? inputs.domains : []))
     throw new Error(`Unmatched structural assignment ${id}`);
 }

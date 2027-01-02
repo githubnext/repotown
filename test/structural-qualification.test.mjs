@@ -98,6 +98,16 @@ test("screen every design before reading any outcomes, including a late substitu
   assert.throws(() => qualification({ ...panels, [point]: substituted }), /inputs/);
 });
 
+test("cross-trained board order is valid, but substituting eligibility is not", () => {
+  const name = "cross-trained";
+  const { arms, seeds, template } = structuralPanels().specs[name];
+  const row = adoptionObservation(seeds[0], arms.A);
+  const spec = { template, seeds: [seeds[0]], arms: { A: arms.A } };
+  checkStructuralPanel(name, [row], spec);
+  row.effective.reviewerDomains.ada = ["api"];
+  assert.throws(() => checkStructuralPanel(name, [row], spec), /assignment/);
+});
+
 test("strict stress tests retain missing pairs and contradictions separately by intake", () => {
   const rows = grid["pressure-100-15"].map(r => ({ ...r, values: { ...r.values, reviewWaitingHours: 0 } }));
   rows[1].values.reviewWaitingHours = null;
