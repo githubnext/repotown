@@ -141,6 +141,9 @@ export function traceControls(viewer, bar) {
   function explain() {
     stop.title = stop.disabled ? "Start recording first, then stop to replay." : "";
     start.title = start.disabled ? "Recording in progress. Stop and replay first." : "";
+    // Disabling the focused button drops focus to the page, so hand it to the button that is now available.
+    const active = dialog.ownerDocument.activeElement;
+    if (dialog.open && (!active || active === dialog.ownerDocument.body || active === dialog || active.disabled)) (start.disabled ? stop : start).focus();
   }
   explain();
   viewer.el.append(dialog);

@@ -4660,3 +4660,26 @@ cityTest("Trace slice explains its disabled Stop and replay and Start recording 
   assert.deepEqual(result.idle, { stop: [true, "Start recording first, then stop to replay."], start: [false, ""] });
   assert.deepEqual(result.recording, { stop: [false, ""], start: [true, "Recording in progress. Stop and replay first."] });
 });
+
+cityTest("Trace slice keeps keyboard focus on the next available button when recording starts and stops", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    const doc = v.el.ownerDocument;
+    [...v.el.querySelectorAll("button")].find(b => b.textContent === "Trace slice").click();
+    const form = v.el.querySelector(".ccity-trace-dialog form");
+    const find = name => [...form.querySelectorAll("button")].find(b => b.textContent === name);
+    const name = () => doc.activeElement?.textContent;
+    find("Start recording").focus();
+    form.requestSubmit();
+    const started = name();
+    find("Stop and replay").click();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const stopped = name();
+    // Focus that was elsewhere is left alone.
+    form.querySelector("input[type=text]").focus();
+    form.requestSubmit();
+    const elsewhere = doc.activeElement?.getAttribute("aria-label");
+    return { started, stopped, elsewhere };
+  });
+  assert.deepEqual(result, { started: "Stop and replay", stopped: "Start recording", elsewhere: "Trace query" });
+});

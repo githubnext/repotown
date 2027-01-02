@@ -1649,6 +1649,7 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   assert.deepEqual(await composer(), { focused: true, value: "" });
   const controls = await command("controls");
   assert.ok(controls.includes(mac ? "Fn+↑/Fn+↓: scroll" : "Page Up/Down: scroll"));
+  assert.ok(controls.includes(`${mac ? "Option+Return" : "Alt+Enter"}: show details without editing`));
   const canvas = await evaluate(({ document }) => document.querySelector(".ccity-gl").getAttribute("aria-label"));
   for (const [shortcut, description] of [["[ and ]", "step through buildings"], ["O", "open the selected link"], ["N", "show or hide the minimap"]]) {
     assert.ok(controls.includes(`${shortcut}: ${description}`));

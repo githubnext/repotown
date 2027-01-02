@@ -11,6 +11,7 @@
   "issue": { "key": "I", "description": "file an issue" },
   "buildings": { "key": "[ and ]", "description": "step through buildings", "canvas": true },
   "selection.open": { "key": "O", "description": "open the selected link", "canvas": true },
+  "selection.details": { "key": "Alt+Enter", "description": "show details without editing" },
   "minimap.toggle": { "key": "N", "description": "show or hide the minimap", "canvas": true },
   "camera.right": { "key": "R", "description": "rotate right", "canvas": true },
   "camera.left": { "key": "Shift+R", "description": "rotate left" },
