@@ -79,6 +79,16 @@ by the incorrect-behavior flag. An unflagged oracle is not a verified one;
 neither signal measures the fraction of actual program paths executed.
 A useful execution is not evidence of a correct assertion.
 
+On the targeted panel, 195 executions averaged 0.827 code coverage,
+0.634 behavioral coverage and 0.682 oracle quality. Of those, 26 carried
+the incorrect-behavior flag. They encountered six affected pairs and
+recognized none. The specification switch left mean code coverage at
+0.827, raised behavioral coverage to 0.650 and oracle quality to 0.718,
+and left 11 of 200 executions flagged. The one affected pair in that
+subset was not recognized. All seven recognitions in each panel came
+from unflagged assets. These are execution-weighted signals, not estimates
+of the effect of repairing one oracle.
+
 The following are measured controls, **320 checks per row**, not inferred
 properties of the town assets.
 

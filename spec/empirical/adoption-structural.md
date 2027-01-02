@@ -1,5 +1,27 @@
 # Phase 2G.3b — structural falsification
 
+**Decision: abstain.** The [v2 Study receipt](fixtures/agent-adoption-structural-v2.json)
+contains 47 completed runs and 1,384 cells, including 128 new synthetic
+cells on eight towns. None of the four arrival laws survived. No independent
+organizational, temporal or intervention observations were supplied. The
+[reservation rules](structural-qualification.md) are fingerprinted, **not**
+a sealed external dataset. The feasible arrival set remains empty; history
+matching and ABC-SMC were not run.
+
+| #644 discrepancy | What the new comparison explains | Remaining failure |
+|---|---|---|
+| 0/96 public arrival matches | Moving four tasks forward added 0.25 manual day-two PRs versus 2.50 with delegation. A zero fitted calendar rate rules out an observed CLI opening. | Still 0/96; every law misses Node's lag-one dependence. |
+| 16/24 staffing misses | Off-shift residence accounts for +140.77 hours of the +190.33-hour F−B waiting residual. Newest-first reduces partial-inspection error but increases waiting error. | Same-target predictive coverage did not improve. |
+| 20/20 unused extra sessions | With ordinary intake no second task was available. With compression, 15 of 527 dispatches offered a second delegation and all 15 started. | Zero net additional submissions and one fewer clean merge across four towns. |
+| 165 useful executions without independent confirmation | Of 205 targeted defects, 131 got no generated evaluation. Of seven recognitions, three shared sources and four lacked provenance. | Still zero independent; even a known incorrect oracle can get provenance credit in the controls. |
+| Clean delivery reverses | At both historical brackets the submission gain stays fixed while unmerged work rises. The expanded grid exposes repair regressions absent in the regular sampled block. | No general safe hazard threshold or recovered downstream ranking. |
+
+The 26 strict directions produced 59 counterexamples on regular intake
+and 49 on compressed intake (364 checks each; none missing). The same
+four spent towns recur at all 14 settings. Manual delegation, traditional
+generation, hazard and quotation placebos had no mismatches. These are
+checks of internal consistency, not a claim of external validity.
+
 ## Paired synthetic challenge (v2)
 
 **Both preregistered predictions failed.** On identical compressed targets,
@@ -77,7 +99,7 @@ reproduce. The new comparisons explain mechanisms, not improved external
 validity. No new workplace evidence was available, no process passed the
 public screen, and neither history matching nor ABC-SMC ran.
 
-## Residual scorecard
+### Residual scorecard
 
 | Endpoint | #644 | Structural check | What remains |
 |---|---|---|---|
@@ -180,8 +202,9 @@ adoption, defects or economic return.
 
 ## Reproduction
 
-Use the checkout and Node version in the receipt. No external inference
-or live data retrieval is required. Keep the complete result locally.
+Run v2 at this revision with Node 26.15.1; use the merge of #646 for the
+original v1 reducer. No external inference or live data retrieval is
+required. Keep the complete result locally. Use a fresh output directory.
 
 ```sh
 set -e
@@ -212,9 +235,16 @@ to replay a complete run. Do not substitute seeds. Compare `trialDigest`
 per panel and `analysisDigest` over the entire reduction including the
 scorecard, excluding execution metadata. IDs, revisions and elapsed time
 are local; the worker fingerprint alone does not cover all imports.
-Reverse-order reduction reproduced the full analysis digest. Separate
-`studies verify` replays covered `parallel`, `pressure-100-15` and
-`targeted`, not all 45 panels.
+Reverse-order reduction reproduced the full v2 analysis digest. All 43
+unchanged development panels matched their v1 trial digests. For `targeted`
+and `independent`, removing just `coverage` from each serialized
+`testingFunnel.detectionTrace` entry before hashing reproduced the original
+digests too. Neither the 16 reversal maps nor the two sets of staffing
+forecasts changed. The workload and challenge runs span several commits;
+the new trace fields are only emitted by the two detection panels.
+Separate `studies verify` replays covered `challenge-regular`,
+`challenge-compressed`, `shared`, `grid-100-15`, `pressure-100-15`,
+`parallel`, `targeted` and `independent`, not all 47 panels.
 
 Separately run `./repotown studies run deterministic-continuation --arms
 Single,Repeated --seeds 19,41 --jobs 1` and verify its ID. This control

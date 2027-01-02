@@ -57,6 +57,15 @@ No support yields null. The volume/rate split requires assessments in both
 arms; do not sum terms with different support. Missing repair or retry
 attribution never removes a town from observed delivery.
 
+At the regular sampled 15-minute reversals, both adjacent hazard points
+have a mean submission gain of 4.25. With two reviewers, moving from
+1.25× to 1.5× increases the unmerged difference from 1.50 to 3.75 and
+the defective-merge difference from 0.50 to 0.75. Clean gain changes
+from +2.25 to −0.25. With four, moving from 2× to 2.5× raises the
+unmerged difference from −0.50 to 3.00 **despite** defective-merge
+differences falling from 3.25 to 2.75. Clean gain falls from +1.50 to
+−1.50. Unmerged work is not necessarily defective.
+
 ## Fixed-opportunity sensitivity controls
 
 These are synthetic stresses on initial incidence, **not** new simulation
@@ -96,7 +105,10 @@ A towns produced 21 initial defects on 44 assessed tasks (1,762 lines);
 B produced 30 on 61 (2,443 lines). The totals alone obscure similar
 per-assessment rates. Across the 224 regular sampled-review cells
 there were 674 repair revisions, **zero** repair
-introductions and zero CI retries. Reused towns and repeated manual
+introductions and zero CI retries. The other three 224-cell blocks recorded
+**five** repair introductions in 698 regular fixed-review revisions,
+**20** in 785 compressed sampled revisions and **19** in 705 compressed
+fixed revisions. None recorded a CI retry. Reused towns and repeated manual
 controls are not independent draws. This does not establish safe repairs.
 `repairControls` uses the native intensity and count sampler with the
 configured agent repair quality, no history burst and spare defect slots.

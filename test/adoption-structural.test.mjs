@@ -6,6 +6,7 @@ import { checkPressure, waitingEffect } from "../src/studies/adoption-structural
 import { challengeSeeds, structuralPanels } from "../src/studies/adoption-structural.mjs";
 import { scoreBlocks } from "../src/studies/structural-challenge.mjs";
 import receipt from "../spec/empirical/fixtures/agent-adoption-structural-v1.json" with { type: "json" };
+import current from "../spec/empirical/fixtures/agent-adoption-structural-v2.json" with { type: "json" };
 import historical from "../spec/empirical/fixtures/agent-adoption-calibration-v1.json" with { type: "json" };
 import { sha256Hex } from "../src/studies/provenance.mjs";
 
@@ -55,6 +56,36 @@ test("published structural replay retains the original control and all failed pr
   assert.deepEqual(scorecard.diagnostics.arrivals.survivors, []);
   assert.equal(scorecard.calibration.historyMatching, null);
   assert.equal(scorecard.calibration.abcSmc, null);
+});
+
+test("v2 preserves historical trials and maps and scores the same new outcomes under both forecasts", () => {
+  const { scorecard, runs, audit } = current;
+  assert.deepEqual(Object.keys(runs), Object.keys(structuralPanels().specs));
+  for (const [key, previous] of Object.entries(receipt.runs)) {
+    if (key === "targeted" || key === "independent")
+      assert.deepEqual(scorecard.diagnostics.detection[key], receipt.scorecard.diagnostics.detection[key]);
+    else assert.equal(runs[key].trialDigest, previous.trialDigest, key);
+  }
+  assert.deepEqual(scorecard.maps, receipt.scorecard.maps);
+  assert.deepEqual(scorecard.replay.predictions, receipt.scorecard.replay.predictions);
+  const { challenge } = scorecard;
+  assert.equal(challenge.source, sha256Hex(receipt));
+  assert.deepEqual(challenge.blocks.flat(), challengeSeeds);
+  assert.ok(challengeSeeds.every(seed => !audit.development.seeds.includes(seed)));
+  const targets = { replication: "regular", blind: "compressed", conditioned: "compressed" };
+  for (const [name, target] of Object.entries(targets)) {
+    const score = challenge[name];
+    const { checks } = receipt.scorecard.replay.predictions[score.schedule];
+    let failed = 0;
+    for (const [contrast, metrics] of Object.entries(challenge.observed[target])) {
+      for (const [metric, observed] of Object.entries(metrics)) {
+        const result = scoreBlocks(observed, checks[contrast[0]][metric]);
+        assert.deepEqual(score.effects[contrast][metric], result);
+        failed += result.misses.length;
+      }
+    }
+    assert.equal(score.failed, failed);
+  }
 });
 
 test("structural panels are separate from calibration, reject incomplete reductions and validate as Studies", async () => {
