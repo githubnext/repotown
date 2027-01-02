@@ -2078,6 +2078,26 @@ cityTest("action aliases supplement visible text without changing the draft", as
   }), ["Draft session: Investigate failing checks", "Draft session: Investigate failing checks", "Work on pull request octo/test#7."]);
 });
 
+cityTest("the actions browser drops section headings that have nothing under them while filtering", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(({ town }) => {
+    const v = town.viewer;
+    v.update({ name: "octo/test", pulls: [{ id: "p", number: 7, checks: "failure" }] });
+    v.browseActions();
+    const catalog = v.el.querySelector(".ccity-catalog"), input = catalog.querySelector("input");
+    const headings = () => [...catalog.querySelectorAll("h3")].map(h => h.textContent);
+    const out = [headings()];
+    input.value = "zzzz"; input.dispatchEvent(new Event("input"));
+    out.push(headings(), catalog.querySelector(".ccity-catalog-results p")?.textContent);
+    input.value = "tile"; input.dispatchEvent(new Event("input"));
+    out.push(headings());
+    return out;
+  }), [
+    ["Explore", "Select a town item to see actions", "Saved searches"],
+    ["Saved searches"], "No matching searches",
+    ["Explore", "Saved searches"],
+  ]);
+});
+
 cityTest("Clover submits only the selected live search, not an edited or stale completion", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer, input = v.el.querySelector(".clover-line input");
