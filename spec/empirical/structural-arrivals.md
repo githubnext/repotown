@@ -112,7 +112,25 @@ repository-specific streams otherwise. All three observed correlations
 fell outside replay's bands and inside all stochastic bands. Independent
 simulations share calendar structure but cannot identify common shocks
 from one week.
-Native issue IDs, owners and regions are frozen before simulation.
-Initial PR requests join back to those tasks; aggregate the same ordered
-task/PR pairs from hours to days and retain their digest. Neither repair
-revisions nor CI retries count as new submissions or demand.
+
+## How much of a demand burst survives implementation?
+
+`scorecard.replay.timingPressure` uses the four spent parity towns at
+15 minutes. Freeze issue IDs, owners and regions before simulation. Join
+initial PR requests to those tasks and independently bin ordered task/PR
+pairs into hours and days from the 09:00 origin. Reject pre-release requests,
+duplicate origins or lost identities. Classify each issue exactly once as
+opened on release day, opened later or unsubmitted at cutoff. Repairs and
+CI retries are neither new demand nor new submissions.
+
+| Route | Issues released | Mean PR openings by day | Same day | Later | Unsubmitted | Repairs |
+|---|---|---|---:|---:|---:|---:|
+| A manual | 4/4/4/4 | 2.25/2.50/2.75/3.50 | 5 | 6 | 5 | 2.75 |
+| A manual | 4/8/0/4 | 2.25/2.75/2.75/3.00 | 4.50 | 6.25 | 5.25 | 2.75 |
+| B access | 4/4/4/4 | 3.75/4.25/3.50/3.75 | 15 | 0.25 | 0.75 | 2.25 |
+| B access | 4/8/0/4 | 3.75/6.75/1.00/4.50 | 14.25 | 1.75 | 0 | 2 |
+
+Moving four tasks forward added only 0.25 manual openings on day two,
+versus 2.50 with delegation available. Both policies still produced PRs
+on the day with **no intake**. Fitting a task generator directly to public
+PR timestamps would mistake this response for an exogenous arrival law.

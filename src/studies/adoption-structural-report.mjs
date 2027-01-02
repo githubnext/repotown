@@ -1,6 +1,6 @@
 import { isDeepStrictEqual as same } from "node:util";
 import control from "../../spec/empirical/fixtures/agent-adoption-calibration-v1.json" with { type: "json" };
-import { compressIntake } from "../engine/adoption-treatment.js";
+import { arms, compressIntake } from "../engine/adoption-treatment.js";
 import { approximation } from "../engine/convergence-aggregate.js";
 import { reviewTreatments } from "../engine/convergence-service.js";
 import { fingerprint, reviewPanel } from "../engine/convergence-workload.js";
@@ -14,7 +14,7 @@ import { queues } from "./adoption-structural.mjs";
 import { transferStudy } from "./adoption-transfer.mjs";
 import { compareConvergence } from "./convergence.mjs";
 import { sha256Hex } from "./provenance.mjs";
-import { arrivals } from "./structural-arrivals.mjs";
+import { arrivals, openingTape } from "./structural-arrivals.mjs";
 import { staffingChallenge } from "./structural-challenge.mjs";
 import { concurrency } from "./structural-concurrency.mjs";
 import { detection } from "./structural-detection.mjs";
@@ -66,6 +66,15 @@ export function checkPressure(grid, pressure) {
 function openingSupport(rows) {
   const pairs = adoptionCongestion(rows).contrasts.flatMap(c => c.arrivalOverlap);
   return { comparisons: pairs.length, withJointArrivalSupport: pairs.filter(p => p.burstinessAndVolume.nPairs > 0).length };
+}
+
+function timingPressure(rows) {
+  return by([...arms], arm => {
+    const towns = rows.filter(r => r.arm === arm).map(r => openingTape(r).workload);
+    const daily = by(["demand", "submissions"], k => towns[0][k].map((_, day) => mean(towns.map(t => t[k][day]))));
+    const totals = by(["sameDay", "carried", "unsubmitted", "repairs", "ciRetries"], k => mean(towns.map(t => t[k])));
+    return { towns: towns.length, ...daily, ...totals };
+  });
 }
 
 function rankings(transfer) {
@@ -181,6 +190,7 @@ export function analyzeStructural({ specs, protocol }, runIds, loadRun) {
       rankings: by(Object.keys(historical.D5), k => by(Object.keys(historical.D5[k]), m => historical.D5[k][m].rankingAgreement)) },
     replay: { support, ordering, predictions, inspectionErrors: inspectionErrors(grid, predictions.regular.checks),
       matchedArrivalSupport: { regular: openingSupport(panels["grid-100-15"]), compressed: openingSupport(panels["pressure-100-15"]) },
+      timingPressure: { regular: timingPressure(panels["grid-100-15"]), compressed: timingPressure(panels["pressure-100-15"]) },
       changedControlTrials: [...queues, "transfer"].filter(k => runs[k].trialDigest !== control.runs[k].trialDigest),
       reproducesMisses: same(predictions.regular.misses, historical.synthetic.holdoutMisses),
       reproducesSurfaces: reproducesSurfaces(maps.regular) },

@@ -2,11 +2,29 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adoptionObservation } from "../public/cracktro/studies/adoption-trial.js";
 import { calibrationPanels } from "../src/studies/adoption-calibration.mjs";
-import { arrivals, forecastOpenings, openingMetrics } from "../src/studies/structural-arrivals.mjs";
+import { arrivals, forecastOpenings, openingMetrics, openingTape } from "../src/studies/structural-arrivals.mjs";
 
 const { arms, seeds } = calibrationPanels().specs.native;
 const rows = seeds.flatMap(seed => Object.values(arms).map(config => adoptionObservation(seed, config)));
 const report = arrivals(rows);
+
+test("opening tape separates carry-over, censoring and repairs and rejects pre-release work", () => {
+  const row = { demand: [[["a"]], [["b"], ["c"]]], labor: { window: { sinceSeconds: 3600 } },
+    tasks: { assessments: [{ pull: 1, target: "a" }, { pull: 2, target: "b" }] },
+    quality: { production: { repairs: 3, ciRetries: 2, pulls: [
+      { pull: 2, initialRequestedAt: 90001 }, { pull: 1, initialRequestedAt: 90000 },
+    ] } } };
+  const { workload, hours } = openingTape(row);
+  assert.deepEqual(workload.submissions, [0, 2]);
+  assert.equal(hours[24], 2);
+  assert.equal(workload.carried, 1);
+  assert.equal(workload.sameDay, 1);
+  assert.equal(workload.unsubmitted, 1);
+  row.quality.production.pulls.reverse();
+  assert.deepEqual(openingTape(row).workload, workload);
+  row.quality.production.pulls[1].initialRequestedAt = 89999;
+  assert.throws(() => openingTape(row), /submission origin/);
+});
 
 test("fixed-origin forecasts retain zero days and do not extrapolate native beyond four days", () => {
   assert.deepEqual(arrivals(rows.toReversed()), report);

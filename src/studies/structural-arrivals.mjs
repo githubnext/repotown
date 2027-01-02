@@ -2,7 +2,7 @@ import { isDeepStrictEqual as same } from "node:util";
 import { wasserstein } from "../../scripts/empirical/validation.mjs";
 import { mean, nearestRank, pearson, quantile, ratio, sum, variance } from "../../scripts/policy/statistics.mjs";
 import { random } from "../engine/util.js";
-import { HOUR } from "../engine/playbooks/calendar.js";
+import { DAY, HOUR } from "../engine/playbooks/calendar.js";
 import { calibrationPanels, development } from "./adoption-calibration.mjs";
 import { adoptionCongestion } from "./adoption-congestion.mjs";
 import { sha256Hex } from "./provenance.mjs";
@@ -45,6 +45,39 @@ export function openingMetrics(hours) {
     burstiness: gaps.length < 2 ? null : ratio(sd - avg, sd + avg) };
 }
 
+// Keep exact task identities through both aggregations. A later revision is
+// not another opening, and a task without a PR still contributes to intake.
+export function openingTape(row) {
+  const { demand, tasks, quality: { production }, labor: { window } } = row;
+  const releases = new Map(demand.flatMap((batch, day) => batch.map(([id]) => [id, day])));
+  const origins = new Map(tasks.assessments.map(a => [a.pull, a.target]));
+  const hourly = Array.from({ length: demand.length * 24 }, () => []);
+  const daily = demand.map(() => []);
+  const opened = new Set();
+  let sameDay = 0;
+  for (const { pull, initialRequestedAt } of production.pulls.toSorted((a, b) => a.initialRequestedAt - b.initialRequestedAt)) {
+    const task = origins.get(pull), released = releases.get(task);
+    const elapsed = initialRequestedAt - window.sinceSeconds;
+    if (released === undefined || opened.has(task) || !Number.isFinite(elapsed) ||
+        elapsed < released * DAY || elapsed >= demand.length * DAY)
+      throw new Error("Invalid submission origin or time");
+    opened.add(task);
+    const day = Math.floor(elapsed / DAY);
+    if (day === released) sameDay++;
+    hourly[Math.floor(elapsed / HOUR)].push([task, pull]);
+    daily[day].push([task, pull]);
+  }
+  if (!same(hourly.flat(), daily.flat()) || origins.size !== opened.size ||
+      origins.size !== tasks.assessments.length || releases.size !== demand.flat().length)
+    throw new Error("Opening identity changed across resolutions");
+  return { hours: hourly.map(h => h.length), workload: {
+    demand: demand.map(d => d.length), submissions: daily.map(d => d.length),
+    sameDay, carried: opened.size - sameDay, unsubmitted: releases.size - opened.size,
+    taskDigest: sha256Hex(demand.flat()), openingDigest: sha256Hex(hourly.flat()),
+    repairs: production.repairs, ciRetries: production.ciRetries,
+  } };
+}
+
 function observe(rows) {
   const { arms } = calibrationPanels().specs.native;
   if (!Array.isArray(rows) || rows.length !== development.length * Object.keys(arms).length ||
@@ -57,22 +90,7 @@ function observe(rows) {
         block.some(r => !same(r.inputs, block[0].inputs)))
       throw new Error(`Incomplete or unmatched native arrival panel ${seed}`);
     const { benchmarks } = adoptionCongestion(block);
-    const a = block.find(r => r.arm === "A"), tape = Array.from({ length: 96 }, () => []);
-    const tasks = new Set(a.demand.flat().map(t => t[0]));
-    const origins = new Map(a.tasks.assessments.map(r => [r.pull, r.target]));
-    for (const p of a.quality.production.pulls) {
-      const task = origins.get(p.pull);
-      if (!tasks.has(task)) throw new Error("Unmatched submission origin");
-      tape[Math.floor((p.initialRequestedAt - a.labor.window.sinceSeconds) / HOUR)].push([task, p.pull]);
-    }
-    const daily = a.demand.map((_, i) => tape.slice(i * 24, (i + 1) * 24).flat());
-    if (!same(tape.flat(), daily.flat()) || origins.size !== tape.flat().length ||
-        origins.size !== a.tasks.assessments.length || tasks.size !== a.demand.flat().length)
-      throw new Error("Opening identity changed across resolutions");
-    return { benchmarks, seed, hours: tape.map(h => h.length), workload: {
-      demand: a.demand.map(d => d.length), taskDigest: sha256Hex(a.demand.flat()),
-      openingDigest: sha256Hex(tape.flat()), repairs: a.quality.production.repairs, ciRetries: a.quality.production.ciRetries,
-    } };
+    return { benchmarks, seed, ...openingTape(block.find(r => r.arm === "A")) };
   });
   const references = observations[0].benchmarks.filter(r => r.daily.length === 7);
   const native = observations.map(({ seed, hours, workload }) => ({ seed, workload, ...openingMetrics(hours) }));
