@@ -4,9 +4,20 @@ import { compressIntake, resolveTreatment } from "../src/engine/adoption-treatme
 import { createStudiesService } from "../src/studies/api.mjs";
 import { checkPressure } from "../src/studies/adoption-structural-report.mjs";
 import { challengeSeeds, structuralPanels } from "../src/studies/adoption-structural.mjs";
+import { scoreBlocks } from "../src/studies/structural-challenge.mjs";
 import receipt from "../spec/empirical/fixtures/agent-adoption-structural-v1.json" with { type: "json" };
 import historical from "../spec/empirical/fixtures/agent-adoption-calibration-v1.json" with { type: "json" };
 import { sha256Hex } from "../src/studies/provenance.mjs";
+
+test("joint staffing coverage retains offsetting misses and scores block errors before averaging", () => {
+  const forecast = { predicted: 1, interval: [0, 2] };
+  const scored = scoreBlocks([-1, 3, 0, 2, 0, 0, 2, 2], forecast);
+  assert.deepEqual(scored.misses, [challengeSeeds.slice(0, 2)]);
+  assert.deepEqual(scored.residuals, [0, 0, -1, 1]);
+  assert.equal(scored.mae, .5);
+  assert.throws(() => scoreBlocks([1, 2], forecast), /Incomplete/);
+  assert.throws(() => scoreBlocks([null, 3, 0, 2, 0, 0, 2, 2], forecast), /Incomplete/);
+});
 
 test("published structural replay retains the original control and all failed predictions", () => {
   const { scorecard, runs, audit } = receipt;

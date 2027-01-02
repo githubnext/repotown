@@ -35,6 +35,29 @@ test("restricting reviewer domains changes the matched lane comparison", () => {
   assert.notEqual(r.realizedPrices.verdictRevisions, r.qualified.verdictRevisions);
 });
 
+test("newest-ready reranks waiting work without preempting the uncongested roster or dropping partial work", () => {
+  const r = staffingPair(b, f);
+  assert.ok(r.baseStartsChanged.newestReady > 0);
+  assert.equal(r.staffedStartsChanged.newestReady, 0);
+  assert.notEqual(r.newestReady.firstAssignmentWaitHours, r.withPreparation.firstAssignmentWaitHours);
+  assert.notEqual(r.newestReady.partialInspectionHours, r.withPreparation.partialInspectionHours);
+  close(r.inspectionResidual.newestReady - r.excludingPartialResidual.newestReady,
+    r.delta.partialInspectionHours - r.newestReady.partialInspectionHours);
+});
+
+test("opposite reviewer strengths change priority even when every domain has the same mean skill", () => {
+  const pair = structuredClone([b, f]);
+  for (const row of pair) for (const [i, id] of row.effective.reviewerIds.entries()) {
+    row.population[id].skills = { api: i % 2 ? 90 : 70, test: i % 2 ? 70 : 90, db: 80 };
+  }
+  const r = staffingPair(pair[0], pair[1]);
+  assert.deepEqual(r.pooledExpertiseFirst, r.withPreparation);
+  assert.equal(r.baseStartsChanged.pooledExpertiseFirst, 0);
+  assert.ok(r.baseStartsChanged.expertiseFirst > 0);
+  assert.notEqual(r.expertiseFirst.firstAssignmentWaitHours, r.pooledExpertiseFirst.firstAssignmentWaitHours);
+  assert.deepEqual(r.newestReady, staffingPair(b, f).newestReady);
+});
+
 test("reject missing panels, duplicates, unpaired workloads and inconsistent receipt prices", () => {
   assert.throws(() => staffing({ native: [b, f] }), /Incomplete/);
   assert.throws(() => staffing({ native: Array(32).fill(b) }), /duplicate/);
@@ -42,4 +65,7 @@ test("reject missing panels, duplicates, unpaired workloads and inconsistent rec
   const corrupt = structuredClone(b);
   corrupt.verificationDemand.requests.find(r => r.attempts.length).attempts[0].demandSeconds++;
   assert.throws(() => staffingPair(corrupt, f), /review-ready/);
+  const missing = structuredClone(f);
+  delete missing.population.eli.skills.api;
+  assert.throws(() => staffingPair(b, missing), /staffing exposure/);
 });

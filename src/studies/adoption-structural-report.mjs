@@ -15,6 +15,7 @@ import { transferStudy } from "./adoption-transfer.mjs";
 import { compareConvergence } from "./convergence.mjs";
 import { sha256Hex } from "./provenance.mjs";
 import { arrivals } from "./structural-arrivals.mjs";
+import { staffingChallenge } from "./structural-challenge.mjs";
 import { concurrency } from "./structural-concurrency.mjs";
 import { detection } from "./structural-detection.mjs";
 import { exposures } from "./structural-hazards.mjs";
@@ -126,33 +127,39 @@ function inspectionErrors(rows, checks) {
 function diagnostics({ arrivals, staffing, concurrency, detection, exposures }) {
   const example = exposures.grid.find(p => p.minutes === 15 && p.agentHazard === 1);
   return {
-    arrivals: { survivors: arrivals.survivors, fullWeek: arrivals.folds.map(({ repo, windows }) => {
-      const { models } = windows[1];
-      return { repo, models: by(Object.keys(models), k => {
-        const { paths, dailyMAE, coveredDays, joint, missing } = models[k];
-        return { paths, dailyMAE, coveredDays, joint, missing };
-      }) };
-    }) },
+    arrivals: { survivors: arrivals.survivors, decision: arrivals.decision, correlations: arrivals.correlations,
+      fullWeek: arrivals.folds.map(({ repo, windows }) => {
+        const { models } = windows[1];
+        return { repo, models: by(Object.keys(models), k => {
+          const { paths, dailyMAE, coveredDays, volumePass, burstinessPass, joint, missing,
+            gapW1Hours, clockTV, weekdayTV, falsifiers } = models[k];
+          return { paths, dailyMAE, coveredDays, volumePass, burstinessPass, joint, missing,
+            gapW1Hours, clockTV, weekdayTV, falsifiers };
+        }) };
+      }) },
     staffing: by(Object.keys(staffing.effects.native.paired), k => {
-      const { fixedIntakeMAE, delta, residual } = staffing.effects.native.paired[k];
-      return { fixedIntakeMAE, realizedInspectionHours: delta.reviewInspectionHours, residual };
+      const { fixedIntakeMAE, queueAblations, delta, residual } = staffing.effects.native.paired[k];
+      return { fixedIntakeMAE, queueAblations, realizedInspectionHours: delta.reviewInspectionHours, residual };
     }),
+    opportunity: concurrency.opportunity,
     concurrency: by(["ordinary", "pressure", "supervision", "strategy"], k => {
-      const { contrast, exercisedTowns, means } = concurrency[k];
-      return { contrast, exercisedTowns, means };
+      const { contrast, exercisedTowns, zeroOverlapTowns, means, marginal } = concurrency[k];
+      return { contrast, exercisedTowns, zeroOverlapTowns, means, marginal };
     }),
     detection: { targeted: detection.targeted.totals, independent: detection.independent.totals,
+      firstLoss: by(["targeted", "independent"], k => detection[k].firstLoss),
       affected: detection.targeted.affected, probes: by(Object.keys(detection.probes), k => {
-        const { checks, triggered, observed, recognized, confirmations } = detection.probes[k];
-        return { checks, triggered, observed, recognized, confirmations };
+        const { checks, triggered, observed, recognized, confirmations, failedChecks, nonDefectFailures } = detection.probes[k];
+        return { checks, triggered, observed, recognized, confirmations, failedChecks, nonDefectFailures };
       }) },
-    parityAt15Minutes: example.contrasts, repairControls: exposures.repairControls,
+    parityAt15Minutes: example.contrasts, repairControls: exposures.repairControls, hazardSurfaces: exposures.surfaces,
   };
 }
 
 export function analyzeStructural({ specs, protocol }, runIds, loadRun) {
   if (sha256Hex(control) !== digest) throw new Error("Historical calibration receipt changed");
-  const { runs, transfer, decoded: panels } = auditedPanels(specs, runIds, loadRun);
+  const { runs, transfer, decoded } = auditedPanels(specs, runIds, loadRun);
+  const { "challenge-regular": regular, "challenge-compressed": compressed, ...panels } = decoded;
   const audit = qualification(panels);
   const select = prefix => Object.keys(panels).filter(k => k.startsWith(prefix)).flatMap(k => panels[k]);
   const grid = select("grid-"), pressure = select("pressure-");
@@ -164,7 +171,7 @@ export function analyzeStructural({ specs, protocol }, runIds, loadRun) {
   const mechanisms = {
     arrivals: arrivals(panels.native), staffing: staffing(panels), concurrency: concurrency(panels),
     detection: detection({ targeted: panels.targeted, independent: panels.independent }),
-    exposures: exposures(grid.filter(row => "ABEF".includes(row.arm))),
+    exposures: exposures(grid, pressure),
   };
   const scorecard = {
     historical: { canonicalSha256: digest, arrivalComparisons: historical.D3.comparisons,
@@ -177,10 +184,11 @@ export function analyzeStructural({ specs, protocol }, runIds, loadRun) {
       reproducesMisses: same(predictions.regular.misses, historical.synthetic.holdoutMisses),
       reproducesSurfaces: reproducesSurfaces(maps.regular) },
     maps, diagnostics: diagnostics(mechanisms),
+    challenge: staffingChallenge(regular, compressed),
     calibration: { status: "blocked", reason: "No independently qualified organizational, temporal or intervention evidence.",
       historyMatching: null, abcSmc: null, workplacePopulation: null },
   };
-  const analysis = { protocol, status: "abstain", scope: "Development diagnostics only; no fresh predictive coverage.",
+  const analysis = { protocol, status: "abstain", scope: "Development diagnostics and synthetic replication only; no workplace coverage.",
     scorecard, audit, ...mechanisms };
   return { ...analysis, analysisDigest: sha256Hex(analysis), runs };
 }

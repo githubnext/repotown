@@ -20,10 +20,11 @@ const average = rows => by(Object.keys(rows[0]), k => rows.some(r => r[k] === nu
 // Earliest free lane in shift time, as in convergence-aggregate's batch
 // comparison, but accounting for staggered releases and eligibility.
 function replay({ ready, cutoff, quote }, roster, { setup = 0, separate = false, heterogeneous = false,
-  restricted = false, normalize = false }) {
+  restricted = false, normalize = false, priority = null }) {
   const lanes = (separate ? roster : [null]).map(actor => ({ actor, free: 0, queue: [] }));
   const knownMean = mean(ready.flatMap(r => r.assignedQuote === null ? [] : [r.assignedQuote]));
-  const jobs = ready.map(({ at, domain, owner, assignedQuote }) => {
+  const jobs = ready.map(request => {
+    const { at, domain, owner, assignedQuote } = request;
     const price = heterogeneous && assignedQuote !== null ? assignedQuote * (normalize ? quote / knownMean : 1) : quote;
     const job = { ready: at / HOUR, hours: price + setup, price, start: null };
     const release = availableSeconds(at, null) / HOUR;
@@ -31,6 +32,7 @@ function replay({ ready, cutoff, quote }, roster, { setup = 0, separate = false,
     if (eligible.length) {
       const lane = eligible.reduce((a, b) => a.free <= b.free ? a : b);
       lane.free = Math.max(lane.free, release) + job.hours;
+      if (priority) job.priority = priority(lane.actor, request, roster);
       lane.queue.push(job);
     }
     return job;
@@ -41,7 +43,11 @@ function replay({ ready, cutoff, quote }, roster, { setup = 0, separate = false,
   let start = WORK_START;
   for (const end of [...times].sort((a, b) => a - b)) {
     if (onDuty(start, null)) for (const { queue } of lanes) {
-      const active = queue.filter(j => j.hours);
+      const active = queue.filter(j => j.hours && j.ready <= start / HOUR);
+      // Rerank only waiting work in this lane. A release or shift change
+      // must not displace a job already in setup or inspection.
+      if (priority) active.sort((a, b) =>
+        Number(a.start === null) - Number(b.start === null) || b.priority - a.priority);
       for (const slice of twinReviewService(active, start / HOUR, end / HOUR, separate ? 1 : roster.length))
         slice.item.start ??= slice.wallStart;
     }
@@ -49,22 +55,30 @@ function replay({ ready, cutoff, quote }, roster, { setup = 0, separate = false,
   }
   const completed = jobs.filter(j => j.hours < 1e-9);
   const partialInspectionHours = sum(jobs.filter(j => j.hours >= 1e-9).map(j => Math.max(0, j.price - j.hours)));
-  return {
+  const metrics = {
     verdictRevisions: completed.length, partialInspectionHours,
     reviewInspectionHours: partialInspectionHours + sum(completed.map(j => j.price)),
     unstartedReadyRevisions: jobs.filter(j => j.start === null).length,
     firstAssignmentWaitHours: sum(jobs.map(j => (j.start ?? cutoff / HOUR) - j.ready)),
   };
+  return { metrics, starts: jobs.map(j => j.start) };
 }
 
+const prepared = { separate: true, heterogeneous: true, restricted: true, setup: preparation };
 const laws = {
   fluid: {},
   indivisible: { separate: true },
   heterogeneous: { separate: true, heterogeneous: true, normalize: true },
   realizedPrices: { separate: true, heterogeneous: true },
   qualified: { separate: true, heterogeneous: true, restricted: true },
-  withPreparation: { separate: true, heterogeneous: true, restricted: true, setup: preparation },
+  withPreparation: prepared,
+  newestReady: { ...prepared, priority: (_, { at }) => at },
+  pooledExpertiseFirst: { ...prepared, priority: (_, { domain }, roster) =>
+    mean(roster.filter(a => a.domains.includes(domain)).map(a => a.skills[domain])) },
+  expertiseFirst: { ...prepared, priority: (actor, { domain }) => actor.skills[domain] },
 };
+const queueReferences = { newestReady: "withPreparation", pooledExpertiseFirst: "withPreparation",
+  expertiseFirst: "pooledExpertiseFirst" };
 
 function readiness(row) {
   const tasks = new Map(row.demand.flat().map(([id, owner, domain]) => [id, { domain, owner }]));
@@ -96,11 +110,13 @@ function observe(row) {
   reconcileReviewerTime(o);
   const cutoff = labor.window.cutoffSeconds;
   const ready = readiness(row);
-  const roster = effective.reviewerIds.map(id => ({ id, domains: effective.reviewerDomains[id] }));
+  const roster = effective.reviewerIds.map(id => ({ id, domains: effective.reviewerDomains[id],
+    skills: row.population[id].skills }));
   const seats = roster.length;
   if (labor.window.sinceSeconds !== WORK_START || cutoff !== WORK_START + resolved.horizonDays * DAY ||
       seats !== resolved.reviewers + (resolved.staffing === "cross-trained" ? effective.authors.length : 0) ||
       q.qualifiedReviewerHours !== seats * availableSeconds(cutoff, null) / HOUR ||
+      roster.some(a => a.domains.some(domain => !Number.isFinite(a.skills[domain]))) ||
       row.attempts.some(a => !effective.reviewerDomains[a.actorId]?.includes(a.domain)) ||
       v.merges !== p.cleanMerges + v.defectiveMerges || q.onShiftWaitHours > q.reviewWaitingHours + 1e-8)
     throw new Error("Unreconciled native staffing exposure");
@@ -152,16 +168,23 @@ export function staffingPair(base, staffed) {
       !same(base.inputs, staffed.inputs)) throw new Error("Unmatched staffing pair");
   const low = observe(base), high = observe(staffed);
   const delta = difference(high.metrics, low.metrics);
-  const fixed = by(Object.keys(laws), k =>
-    difference(replay(low, high.roster, laws[k]), replay(low, low.roster, laws[k])));
-  const changedIntake = difference(replay(high, high.roster, laws.withPreparation),
-    replay(low, high.roster, laws.withPreparation));
+  const onTape = roster => by(Object.keys(laws), k => replay(low, roster, laws[k]));
+  const baseTape = onTape(low.roster), staffedTape = onTape(high.roster);
+  const fixed = by(Object.keys(laws), k => difference(staffedTape[k].metrics, baseTape[k].metrics));
+  const changedStarts = tape => by(Object.keys(queueReferences), law => {
+    const before = tape[queueReferences[law]].starts;
+    return tape[law].starts.filter((at, i) => at === null || before[i] === null ?
+      at !== before[i] : Math.abs(at - before[i]) > 1e-9).length;
+  });
+  const changedIntake = difference(replay(high, high.roster, laws.withPreparation).metrics,
+    staffedTape.withPreparation.metrics);
   const observed = by(Object.keys(fixed.fluid), k => delta[k]);
   const fixedIntakeResidual = difference(observed, fixed.withPreparation);
   const inspectionResidual = by(Object.keys(fixed), k => delta.reviewInspectionHours - fixed[k].reviewInspectionHours);
   const excludingPartialResidual = by(Object.keys(fixed), k =>
     delta.verdictOnlyInspectionHours - (fixed[k].reviewInspectionHours - fixed[k].partialInspectionHours));
   return Object.assign({ base: low.metrics, staffed: high.metrics, delta,
+    baseStartsChanged: changedStarts(baseTape), staffedStartsChanged: changedStarts(staffedTape),
     changedIntake, fixedIntakeResidual, residual: difference(fixedIntakeResidual, changedIntake),
     inspectionResidual, excludingPartialResidual }, fixed);
 }
@@ -195,9 +218,16 @@ export function staffing(input) {
       const samples = development.map(seed => staffingPair(read(seed, contrast[2]), read(seed, contrast[0])));
       const errors = by(Object.keys(laws), law => samples.map(s => difference(
         by(Object.keys(s[law]), k => s.delta[k]), s[law])));
-      return { ...by(Object.keys(samples[0]), k => average(samples.map(s => s[k]))),
-        fixedIntakeMAE: by(Object.keys(laws), law => by(Object.keys(errors[law][0]), k =>
-          mean(errors[law].map(e => Math.abs(e[k]))))),
+      const means = by(Object.keys(samples[0]), k => average(samples.map(s => s[k])));
+      const fixedIntakeMAE = by(Object.keys(laws), law => by(Object.keys(errors[law][0]), k =>
+        mean(errors[law].map(e => Math.abs(e[k])))));
+      const queueAblations = by(Object.keys(queueReferences), law => {
+        const reference = queueReferences[law];
+        return { reference, baseStartsChanged: means.baseStartsChanged[law],
+          staffedStartsChanged: means.staffedStartsChanged[law], effectChange: difference(means[law], means[reference]),
+          nativeMinusReplay: average(errors[law]), maeChange: difference(fixedIntakeMAE[law], fixedIntakeMAE[reference]) };
+      });
+      return { ...means, fixedIntakeMAE, queueAblations,
         residualsBySeed: samples.map(s => s.residual) };
     });
     return { paired,

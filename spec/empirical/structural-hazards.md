@@ -1,11 +1,19 @@
 # Structural audit: defect exposure
 
-[`exposures`](../../src/studies/structural-hazards.mjs) reduces the decoded
-native grid for A/B/E/F, both minute settings, all seven ratios and
-830101–830104. These four **spent** seeds are the pairing units. The 224
-cells are not independent replications. The B−A and F−E contrasts give
-means of supported within-seed differences with their pair counts, not
-ratios pooled across towns. Zero opportunity means a null rate.
+[`exposures(grid, pressure)`](../../src/studies/structural-hazards.mjs)
+reduces both complete decoded native grids: A–H, 15 and 30 minutes, seven
+hazard ratios and seeds 830101–830104. These four **spent** towns are the
+pairing units, not the 896 cells. Compressed intake moves Wednesday's work
+to Tuesday without changing the tasks or population. Treatment, realized
+review mode, workload and common repair settings must match the design.
+No trial, parameter, holdout or decision threshold changes.
+
+`grid` (regular) and `compressed` retain the town observations. B−A and
+F−E sample review effort with two and four reviewers respectively; D−C
+and H−G use fixed minutes per size unit. A changed quote does not force
+sampled service to take that long. Contrasts are means of supported
+within-seed differences with their pair counts, not ratios pooled across
+towns. Zero opportunity means a null rate.
 
 Follow [production accounting](adoption-production.md) from assigned work
 through starts, repeat claims, cancellations, unfinished work, assessed
@@ -16,6 +24,38 @@ hazard receipt, cross-checked against authors where available. An agent's
 `humanIntensity` is the sponsor reference on that particular pull, not
 the observed manual control. Human counts use the native four-day,
 zero-burst formula. See the [generation model](adoption-defect-evidence.md).
+
+## Read a decision reversal
+
+`surfaces` contains one row per intake, quote and contrast (16 rows).
+Each array in `delta` and `agent` aligns with `hazardGrid`. `reversals`
+uses the [native clean-delivery analysis](adoption-structural.md#clean-delivery-decision-reversals):
+opposite nonzero signs bracket a crossing, including across intervening
+ties. Keep all brackets, zeroes and empty lists. For example, the compressed
+15-minute B−A bracket spans 1.5× to 2.5× **including** a tie at 2×.
+Read the following series at all three settings, not only at parity:
+
+* `delta.cleanMerges` = `delta.submissions` − `delta.unmerged` −
+  `delta.defectiveMerges`. Unmerged means all submissions without a merge
+  by cutoff, not just those still open. This distinguishes less delivery
+  from a different mix of clean and defective merges.
+* `delta.initialDefects` separates into `initialVolumeComponent` and
+  `initialRateComponent`. Within each pair, write `N` for assessments
+  (one per submission) and `r` for initial defects per assessment. The
+  terms are `ΔN × midpoint(r)` and `midpoint(N) × Δr`. Add `repairDefects`
+  to initial defects for all introductions. This accounting is descriptive:
+  changes in which tasks reach assessment can change **both** terms.
+* `delta` also shows lines, inferred retries, CI retries, repair activity
+  and rates. `agent` gives **levels** on assisted pulls only, including
+  actual exposure and the fixed-opportunity controls below. Same-domain
+  joint risks are averaged within town first. Neither synthetic incidence
+  nor a count of introductions substitutes for a clean merge.
+
+Each point uses `towns` seeds unless `partialPairs` (for `delta`) or
+`partialTowns` (for `agent`) gives the metric's supported counts instead.
+No support yields null. The volume/rate split requires assessments in both
+arms; do not sum terms with different support. Missing repair or retry
+attribution never removes a town from observed delivery.
 
 ## Fixed-opportunity sensitivity controls
 
@@ -48,13 +88,14 @@ pre-cap. Do not count the author-assumption label as another introduction.
   fixes or carried findings.
 
 Review pressure, feedback and work remaining at cutoff can change who is
-assessed. These sensitivities cannot locate delivery reversals on their
-own; read the native pressure surfaces separately.
+assessed. A change in sensitivity across a delivery bracket is not an
+estimate of how that control would move the bracket.
 
-At parity and 15 minutes the four A towns produced 21 initial defects
-on 44 assessed tasks (1,762 lines); B produced 30 on 61 (2,443 lines).
-The totals alone obscure similar per-assessment rates. Across the 224
-sampled-review cells there were 674 repair revisions, **zero** repair
+As a historical cross-check, at parity and 15 minutes the four regular
+A towns produced 21 initial defects on 44 assessed tasks (1,762 lines);
+B produced 30 on 61 (2,443 lines). The totals alone obscure similar
+per-assessment rates. Across the 224 regular sampled-review cells
+there were 674 repair revisions, **zero** repair
 introductions and zero CI retries. Reused towns and repeated manual
 controls are not independent draws. This does not establish safe repairs.
 `repairControls` uses the native intensity and count sampler with the

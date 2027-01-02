@@ -44,6 +44,32 @@ which also includes prerequisites, interruptions and later waits. A verdict
 need not satisfy an approval seat. Partial inspection counts as work, not
 a completion, even if the entire quote was inspected.
 
+### Queue order and reviewer differences
+
+Branch from **with preparation** without changing releases, prices,
+qualification, setup, calendar or the earliest-free assignment of work
+to lanes. Only rank requests already waiting in the same lane. Finish the
+current job first, including setup and overnight carry. Equal priorities
+keep FIFO order.
+
+* `newestReady` gives later releases priority over earlier ones.
+* `pooledExpertiseFirst` prioritizes higher mean skill for the task's
+  domain across that roster's domain-qualified reviewers. Every reviewer
+  sees the same domain ranking.
+* `expertiseFirst` replaces that mean with the assigned reviewer's seeded
+  domain skill. This isolates **who** has which strengths, not the effect
+  of skill on speed or quality. No skill-to-hours conversion is assumed.
+
+`queueAblations` compares the first two laws to prepared FIFO and the
+third to pooled skill. `baseStartsChanged` and `staffedStartsChanged`
+count revisions with a different start time or start status by cutoff
+versus that reference, averaged across towns. For each endpoint,
+`effectChange` is the change in the replayed staffing effect and
+`nativeMinusReplay` is the signed mean error (native effect minus replay).
+`maeChange` subtracts the reference's `fixedIntakeMAE`; negative is closer
+to native. Native can change intake, so this is a sensitivity check, not
+an estimate of native dispatch rules or a policy recommendation.
+
 ## Projection onto the original forecast misses
 
 `scorecard.replay.inspectionErrors` decomposes the frozen forecast's
@@ -76,7 +102,20 @@ hours per town; positive values mean more under staffing.
 | Heterogeneous, fixed total | +2.00 | −53.42 | +3.07 | −2.94 |
 | Realized prices, also qualified here | +1.75 | −49.15 | +2.97 | −2.15 |
 | With preparation | +5.25 | −244.29 | +14.96 | −0.87 |
+| Prepared, newest ready first | +5.25 | −238.79 | +15.31 | −0.19 |
+| Prepared, pooled skill first | +5.25 | −239.04 | +14.96 | −0.87 |
+| Prepared, own skill first | +5.25 | −240.36 | +14.93 | −0.87 |
 | **Native, endogenous tape** | **+4.25** | **−273.32** | **+18.10** | **+3.10** |
+
+Newest-first changed 10 starts per town on the two-reviewer roster and
+none on the four-reviewer roster. Compared with prepared FIFO, inspection
+MAE fell from 7.71 to 7.30 hours and partial-inspection MAE from 5.02 to
+4.33 hours, but wait MAE rose from 71.28 to 78.13 hours. Individual
+instead of pooled skills changed three starts per town on the smaller
+roster and none on the larger. Wait MAE rose from 75.98 to 77.31 hours.
+None of these alternatives reduced verdict MAE (2.00 revisions). In
+G−C no starts changed on either roster: an unexercised priority rule
+cannot distinguish service models.
 
 The prepared-lane inspection residual is +3.14 hours **but −0.83 when
 both sides discard partial inspection**. The staffing change also consumed

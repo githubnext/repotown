@@ -24,6 +24,31 @@ function stages(rows) {
     expectedDetections: sum(rows.map(r => r.pDetect)), blindSpots: count(rows, r => r.correlatedBlindSpot) };
 }
 
+// Repeated checks and different assets may reach different stages on one
+// defect. Count the first gate that none passed, not the first check's result.
+function firstLoss(identities, pairs, confirmations) {
+  const evaluations = Map.groupBy(pairs, e => e.defect);
+  const hits = Map.groupBy(confirmations, c => c.defect);
+  const losses = { noEvaluation: 0, noAffectedComponent: 0, missedTrigger: 0, missedObservation: 0,
+    missedRecognition: 0, correlated: 0, unknown: 0, mixedProvenance: 0, independent: 0 };
+  for (const defect of identities) {
+    const rows = evaluations.get(defect);
+    if (!rows) losses.noEvaluation++;
+    else if (!rows.some(e => e.affected)) losses.noAffectedComponent++;
+    else if (!rows.some(e => e.triggered)) losses.missedTrigger++;
+    else if (!rows.some(e => e.observed)) losses.missedObservation++;
+    else if (!rows.some(e => e.recognized)) losses.missedRecognition++;
+    else {
+      const sources = new Set(hits.get(defect).map(c => c.classification));
+      if (sources.has("independent")) losses.independent++;
+      else if (sources.size > 1) losses.mixedProvenance++;
+      else if (sources.has("unknown")) losses.unknown++;
+      else losses.correlated++;
+    }
+  }
+  return losses;
+}
+
 function measure(row, independent) {
   const { arm, seed, resolved, effective, testingFunnel: f } = row;
   const m = f?.investment;
@@ -35,6 +60,9 @@ function measure(row, independent) {
     throw new Error(`Invalid detection treatment or missing trace: ${seed}/${arm}`);
   const assets = new Map(m.targets.filter(t => t.assetId).map(t => [t.assetId, t]));
   const identities = new Set(row.quality.lineage.defects.map(d => d.defectKey));
+  if (identities.size !== row.quality.lineage.defects.length || identities.size !== row.values.introducedDefects ||
+      [...identities].some(id => typeof id !== "string" || !id))
+    throw new Error(`Incomplete detection lineage: ${seed}/${arm}`);
   const selected = new Set(), executed = new Set(), pairs = [], hits = new Set(), exclusive = new Set();
   let executions = 0, overlapping = 0, useful = 0, noLiveDefect = 0, noAffectedComponent = 0;
   for (const { assetId, checkId, ran, evaluations, regions } of f.detectionTrace) {
@@ -94,7 +122,8 @@ function measure(row, independent) {
     affectedUniqueDefects: new Set(pairs.filter(e => e.affected).map(e => e.defect)).size,
     distinctDetectorDefectPairs: f.confirmations.length,
   };
-  return { arm, seed, totals, pairs, confirmations: f.confirmations };
+  return { arm, seed, totals, pairs, confirmations: f.confirmations,
+    firstLoss: firstLoss(identities, pairs, f.confirmations) };
 }
 
 function summarize(cells) {
@@ -102,7 +131,8 @@ function summarize(cells) {
   const confirmations = cells.flatMap(cell => cell.confirmations);
   const dimensions = key => group(confirmations.flatMap(c => c[key]), d => d, rows => rows.length);
   const affected = pairs.filter(e => e.affected);
-  return { cells: cells.length, totals: byKey(Object.keys(cells[0].totals), k => sum(cells.map(c => c.totals[k]))),
+  const aggregate = key => byKey(Object.keys(cells[0][key]), k => sum(cells.map(c => c[key][k])));
+  return { cells: cells.length, totals: aggregate("totals"), firstLoss: aggregate("firstLoss"),
     affected: stages(affected), useful: stages(affected.filter(e => e.useful)),
     previouslyUnknown: stages(affected.filter(e => !e.known)),
     byAuthor: group(affected, e => e.agentAuthored ? "agent" : "human", stages),
@@ -113,24 +143,30 @@ function summarize(cells) {
 // Use the same check, evidence and provenance paths as CI. Sources differ only
 // in the specified controls; the asset and fault draw addresses stay fixed.
 function probe({ independentSpecifications = false, separate = false, offTarget = false, oracleQuality = 0.95,
-  codeCoverage = 1, behavioralCoverage = codeCoverage, observability = 1, clean = false, sources = {} }) {
+  codeCoverage = 1, behavioralCoverage = 1, observability = 1, clean = false, sources = {},
+  encodesIncorrectBehavior = false, brokenAssertion = 0 }) {
   const rows = [], confirmations = [];
+  let failedChecks = 0, nonDefectFailures = 0;
   const bom = id => createAgentTestingBom(id, { actorId: id, organizationId: id, sharedContextGroupId: id, library: id });
   const asset = createTestAsset({ id: "generated", strategy: "ai-generated", agentBom: { ...bom(separate ? "beta" : "alpha"), ...sources },
     componentIds: [offTarget ? "other" : "api"], oracleQuality, codeCoverage, behavioralCoverage,
-    relevance: 1, flakiness: 0 });
+    relevance: 1, flakiness: 0, encodesIncorrectBehavior, brokenAssertion });
   for (const category of DEFECT_CATEGORIES) for (let seed = 1; seed <= 32; seed++) {
     const defect = createLatentDefect({ id: `fault:${category}`, category, seed, affectedComponents: ["api"],
       authorBom: bom("alpha"), discoverability: { reproducibility: 1, observability, triggerComplexity: 0 } });
-    const { latent } = evaluateCheckExecution({ seed, assets: [asset], defects: clean ? [] : [defect],
+    const { observable, latent } = evaluateCheckExecution({ seed, assets: [asset], defects: clean ? [] : [defect],
       traceDetection: true, infrastructureFailureRate: 0, timeoutPressure: 0, environmentFidelity: 1,
       requirementsQuality: 1, independence: { independentSpecifications } });
+    if (observable.conclusion === "failure") {
+      failedChecks++;
+      if (!latent.detectedDefects.length) nonDefectFailures++;
+    }
     rows.push(...latent.evaluations);
     for (const event of latent.evidence) recordTestingEvidence(defect, { ...event, checkId: "probe",
       observedAt: 1, confirmedAt: event.detected ? 1 : null });
     confirmations.push(...detectorAssessments(defect));
   }
-  return { checks: DEFECT_CATEGORIES.length * 32, ...stages(rows),
+  return { checks: DEFECT_CATEGORIES.length * 32, failedChecks, nonDefectFailures, ...stages(rows),
     confirmations: byKey(classifications, k => count(confirmations, c => c.classification === k)) };
 }
 
@@ -162,6 +198,13 @@ export function detection({ targeted, independent }) {
       differentModel: probe({ sources: { family: "family-beta", version: "model-beta@1" } }),
       differentOracle: probe({ sources: { rubric: "assertions-beta" } }),
       executionOnly: probe({ behavioralCoverage: 0 }),
-      separateSources: probe({ separate: true }), offTarget: probe({ offTarget: true }), zeroCoverage: probe({ codeCoverage: 0 }),
-      zeroOracle: probe({ oracleQuality: 0 }), lowObservability: probe({ observability: 0 }), clean: probe({ clean: true }) } };
+      behavioralOnly: probe({ codeCoverage: 0 }), zeroCoverage: probe({ codeCoverage: 0, behavioralCoverage: 0 }),
+      separateSources: probe({ separate: true }),
+      separateExecutionOnly: probe({ separate: true, behavioralCoverage: 0 }),
+      sharedOracleOnly: probe({ separate: true, sources: { rubric: "assertions-alpha" } }),
+      missingOracle: probe({ separate: true, sources: { rubric: null } }),
+      incorrectOracle: probe({ separate: true, encodesIncorrectBehavior: true }),
+      offTarget: probe({ offTarget: true }), zeroOracle: probe({ oracleQuality: 0 }),
+      lowObservability: probe({ observability: 0 }), clean: probe({ clean: true }),
+      brokenAssertion: probe({ clean: true, brokenAssertion: 1 }) } };
 }

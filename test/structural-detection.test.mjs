@@ -29,18 +29,48 @@ test("trace is passive, reconciles native misses and does not promote an unknown
   assert.deepEqual(result, JSON.parse(JSON.stringify(result)));
 });
 
-test("fixed faults distinguish reach, observation, oracle and source independence", () => {
-  const { shared, independentSpecifications, separateSources, offTarget, zeroCoverage, lowObservability,
-    zeroOracle, clean } = result.probes;
+test("first loss credits the furthest stage per introduced defect, not each rerun", () => {
+  const { firstLoss, totals } = result.targeted;
+  const trace = panels.targeted[0].testingFunnel.detectionTrace;
+  const rows = trace.flatMap(d => d.evaluations);
+  const distinct = key => new Set(rows.filter(e => e[key]).map(e => e.defect)).size;
+  assert.ok(totals.affectedPairs > totals.affectedUniqueDefects);
+  assert.ok(firstLoss.noEvaluation > 0);
+  assert.equal(firstLoss.noEvaluation + firstLoss.noAffectedComponent, totals.introducedDefects - totals.affectedUniqueDefects);
+  assert.equal(firstLoss.missedTrigger, totals.affectedUniqueDefects - distinct("triggered"));
+  assert.equal(firstLoss.missedObservation, distinct("triggered") - distinct("observed"));
+  assert.equal(firstLoss.missedRecognition, distinct("observed") - distinct("recognized"));
+  assert.equal(firstLoss.unknown, totals.distinctDetections);
+  assert.equal(firstLoss.independent, 0);
+  assert.equal(Object.values(firstLoss).reduce((s, n) => s + n, 0), totals.introducedDefects);
+});
+
+test("fixed faults separate execution coverage, behavioral coverage and recognition", () => {
+  const { shared, executionOnly, behavioralOnly, offTarget, zeroCoverage, lowObservability,
+    zeroOracle, clean, brokenAssertion } = result.probes;
   assert.ok(shared.recognized > 0);
   assert.equal(clean.pairs, 0);
   assert.equal(clean.detectionRate, null);
+  assert.equal(clean.failedChecks, 0);
+  assert.equal(brokenAssertion.failedChecks, clean.checks);
+  assert.equal(brokenAssertion.nonDefectFailures, brokenAssertion.failedChecks);
+  assert.equal(brokenAssertion.recognized, 0);
   assert.equal(offTarget.triggered, 0);
   assert.equal(zeroCoverage.triggered, 0);
+  for (const single of [executionOnly, behavioralOnly]) {
+    assert.ok(single.recognized > 0);
+    assert.ok(single.triggered < shared.triggered);
+  }
+  assert.ok(behavioralOnly.triggered > executionOnly.triggered);
   assert.equal(lowObservability.triggered, shared.triggered);
   assert.ok(lowObservability.observed < shared.observed);
   assert.equal(zeroOracle.observed, shared.observed);
   assert.equal(zeroOracle.recognized, 0);
+});
+
+test("recorded oracle independence neither implies correct assertions nor supplies missing sources", () => {
+  const { shared, independentSpecifications, separateSources, separateExecutionOnly, executionOnly,
+    sharedOracleOnly, missingOracle, incorrectOracle } = result.probes;
   assert.equal(independentSpecifications.observed, shared.observed);
   assert.ok(independentSpecifications.recognized > shared.recognized);
   assert.equal(independentSpecifications.confirmations.independent, 0);
@@ -48,8 +78,18 @@ test("fixed faults distinguish reach, observation, oracle and source independenc
     assert.equal(result.probes[name].observed, shared.observed);
     assert.equal(result.probes[name].confirmations.independent, 0);
   }
-  assert.ok(result.probes.executionOnly.triggered < shared.triggered);
-  assert.ok(separateSources.confirmations.independent > 0);
+  for (const control of [separateSources, sharedOracleOnly, missingOracle, incorrectOracle]) {
+    assert.equal(control.observed, shared.observed);
+    assert.ok(control.recognized > 0);
+  }
+  assert.equal(sharedOracleOnly.confirmations.correlated, sharedOracleOnly.recognized);
+  assert.equal(missingOracle.confirmations.unknown, missingOracle.recognized);
+  assert.equal(separateSources.confirmations.independent, separateSources.recognized);
+  assert.ok(incorrectOracle.recognized < separateSources.recognized);
+  assert.equal(incorrectOracle.confirmations.independent, incorrectOracle.recognized);
+  assert.equal(separateExecutionOnly.triggered, executionOnly.triggered);
+  assert.ok(separateExecutionOnly.confirmations.independent > 0);
+  assert.ok(separateExecutionOnly.confirmations.independent < separateSources.confirmations.independent);
 });
 
 test("reject missing, mismatched and contradictory detection evidence", () => {
@@ -62,5 +102,8 @@ test("reject missing, mismatched and contradictory detection evidence", () => {
   invalid(f => f.detectionTrace.push(f.detectionTrace[0]));
   invalid(f => { f.detectionTrace.flatMap(d => d.evaluations).find(e => e.detected).observed = false; });
   invalid(f => { f.confirmations[0].classification = "independent"; });
+  const incomplete = structuredClone(panels);
+  incomplete.targeted[0].quality.lineage.defects.pop();
+  assert.throws(() => detection(incomplete), /lineage/);
   assert.throws(() => detection({ ...panels, independent: panels.targeted }), /Unmatched/);
 });

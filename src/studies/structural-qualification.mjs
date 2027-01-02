@@ -1,8 +1,9 @@
+import { createRequire } from "node:module";
 import { isDeepStrictEqual as same } from "node:util";
 import { catalog } from "../../public/studies.js";
 import { interventionExposure, qualifyExposure } from "../engine/adoption-exposure.js";
 import { adoptionSeries } from "../engine/adoption-factorial.js";
-import { observationProtocol, resolveTreatment } from "../engine/adoption-treatment.js";
+import { compressIntake, observationProtocol, resolveTreatment } from "../engine/adoption-treatment.js";
 import { fingerprint } from "../engine/convergence-workload.js";
 import { mean } from "../engine/experiment-statistics.js";
 import { studyQualification } from "../engine/study-semantics.js";
@@ -13,16 +14,19 @@ import { queueMetrics } from "./adoption-queues.mjs";
 import { sha256Hex } from "./provenance.mjs";
 
 const developmentSeeds = [...development, ...spent];
+// Worker helpers depend on generated engine modules. Load only when auditing
+// a run, so the Studies catalog and design still import before a build.
+const requireWorker = createRequire(new URL("../../public/cracktro/studies/", import.meta.url));
 const directions = {
   implementationHours: -1, nonImplementationHours: 1, initialDefectsPerAssessment: 1,
   offeredSeats: 1, unassignedSeats: 1, reviewWaitingHours: 1,
 };
 
-function falsify(rows) {
-  const series = adoptionSeries(rows, development);
+function falsify(rows, seeds) {
+  const series = adoptionSeries(rows, seeds);
   const checks = [];
   function check(metric, contrast, direction, deltas) {
-    const missingSeeds = development.filter((_, i) => !Number.isFinite(deltas[i]));
+    const missingSeeds = seeds.filter((_, i) => !Number.isFinite(deltas[i]));
     const delta = missingSeeds.length ? null : mean(deltas);
     checks.push({ metric, contrast, direction, delta, missingSeeds,
       status: delta === null ? "inconclusive" : delta * direction > 0 ? "not-falsified" : "counterexample" });
@@ -35,21 +39,106 @@ function falsify(rows) {
   return checks;
 }
 
+function reservations() {
+  const rules = {
+    protocol: "structural-reservations/v1", source: "external-only",
+    organization: {
+      select: "first-consenting-eligible-unseen-organization", withhold: "all-repositories-and-windows",
+      targets: ["opening-count-distribution", "outstanding-unreviewed-work"],
+    },
+    time: {
+      select: "first-complete-post-freeze-window-in-development-organization", days: 7,
+      exclude: ["overlapping-follow-up", "previously-observed-tasks"],
+      targets: ["opening-counts", "elapsed-first-verdict-with-censoring"],
+    },
+    intervention: {
+      select: "first-independent-reviewer-capacity-change-in-another-unseen-organization",
+      require: ["pre-and-post-windows", "contemporaneous-controls", "assignment", "actual-coverage"],
+      targets: ["controlled-change-in-outstanding-unreviewed-work"],
+    },
+    disjointBy: ["organization", "repository", "cohort", "task"],
+    privateManifestFields: ["organization", "repository", "cohort", "task", "window", "measurement-definitions",
+      "exclusions", "missingness"],
+    beforeDisclosure: ["private-manifest-digest", "verified-access-log", "measurement-compatibility",
+      "frozen-implementation-and-inputs", "estimands", "discrepancies", "tolerances", "intervals", "stopping-rule"],
+    onDisclosure: "spend-entire-block-no-reuse",
+  };
+  return { rules, sha256: sha256Hex(rules) };
+}
+
+// Rebuild exogenous inputs only. Matching arms to each other cannot detect
+// substitution of an entire town, even if the supplied fingerprints agree.
+function checkInputs(row, id) {
+  const { prepareStaffing } = requireWorker("./adoption-staffing.js");
+  const { aiTrustTown, authors } = requireWorker("./ai-trust-town.js");
+  const { adoptionInputs } = requireWorker("./convergence-verification.js");
+  const { seed, resolved, effective } = row;
+  const scenario = aiTrustTown(seed, resolved);
+  const inputs = adoptionInputs(seed, scenario, resolved.horizonDays);
+  if (resolved.compressedIntake) inputs.demand = compressIntake(inputs.demand);
+  if (resolved.drain) inputs.demand = inputs.demand.map((day, i) => i < 4 ? day : []);
+  const population = scenario.game.simulation.developers;
+  if (resolved.specialist) population.eli.skills = { api: population.eli.skills.api };
+  if (resolved.extraSession) for (const author of authors) population[author].sessionLimit = 2;
+  prepareStaffing(scenario, resolved);
+  const roster = manifest => scenario.playbooks.find(book => book.manifest === manifest).developers;
+  if (!same(row.inputs, inputs) || !same(row.demand, inputs.demand) || !same(row.population, population) ||
+      row.workloadDigest !== fingerprint(inputs.demand) || row.populationDigest !== fingerprint(population))
+    throw new Error(`Unmatched structural inputs ${id}`);
+  if (!same(effective.authors, authors) || !same(effective.delegateIds, resolved.adopters ? authors : []) ||
+      !same(effective.reviewerIds, roster("town.review")) || !same(effective.repairerIds, roster("town.repair")) ||
+      !same(effective.agentDomains, resolved.available ? inputs.domains : []))
+    throw new Error(`Unmatched structural assignment ${id}`);
+}
+
+/** Validate the complete declared design without reading outcomes. */
+export function checkStructuralPanel(name, rows, spec) {
+  if (spec?.template !== "agent-adoption-verification" || !spec.seeds?.length || !Object.keys(spec.arms ?? {}).length ||
+      !Array.isArray(rows) || rows.length !== spec.seeds.length * Object.keys(spec.arms).length)
+    throw new Error(`Incomplete structural panel ${name}`);
+  const seen = new Set();
+  for (const row of rows) {
+    if (!spec.seeds.includes(row?.seed) || row.inputs?.seed !== row.seed)
+      throw new Error(`Unexpected structural seed in ${name}`);
+    const { seed, arm, requested, resolved, effective } = row;
+    const id = `${name}/${seed}/${arm}`;
+    if (seen.has(id)) throw new Error(`Duplicate structural cell ${id}`);
+    seen.add(id);
+    if (!Object.hasOwn(spec.arms, arm) || !same(requested, spec.arms[arm]) ||
+        !same(resolveTreatment(requested), resolved) || resolved.arm !== arm || resolved.panel !== "matched" ||
+        row.protocol !== observationProtocol(resolved) || effective?.reviewers !== resolved.reviewers ||
+        effective.adopters !== resolved.adopters || effective.reviewEffort !== resolved.reviewEffort ||
+        effective.verificationMinutes !== resolved.minutes || effective.interactionStrategy !== resolved.interactionStrategy ||
+        effective.strategy !== resolved.strategy || effective.independentSpecifications !== !!resolved.independentSpecifications ||
+        effective.runnerSlots !== resolved.runnerSlots || !same(effective.movement, resolved.workTransition))
+      throw new Error(`Unmatched structural treatment ${id}`);
+    checkInputs(row, id);
+  }
+}
+
+function preflight(panels) {
+  const names = Object.keys(panels ?? {}).sort();
+  if (!names.includes("native")) throw new Error("Missing native development panel");
+  const { specs } = structuralPanels();
+  const expected = Object.keys(specs).filter(k => k !== "transfer" && !k.startsWith("challenge-"));
+  const blocks = new Map();
+  for (const name of names) {
+    if (!expected.includes(name)) throw new Error(`Expected only development seeds in ${name}`);
+    const rows = panels[name];
+    if (!Array.isArray(rows) || rows.some(r => !developmentSeeds.includes(r?.seed) || !specs[name].seeds.includes(r.seed)))
+      throw new Error(`Expected only development seeds in ${name}`);
+    checkStructuralPanel(name, rows, specs[name]);
+    blocks.set(name, rows.toSorted((a, b) => a.seed - b.seed || a.arm.localeCompare(b.arm)));
+  }
+  return { blocks, missingPanels: expected.filter(k => !blocks.has(k)) };
+}
+
 /** Development-only: never consult holdout outcomes or accept fit/selection parameters. */
 export function qualification(panels) {
-  if (!panels || !Object.hasOwn(panels, "native")) throw new Error("Missing native development panel");
-  const { specs } = structuralPanels();
-  // Screen the entire split before opening even the first cell's outcomes.
-  for (const [name, rows] of Object.entries(panels)) {
-    const spec = specs[name];
-    if (spec?.template !== "agent-adoption-verification" || !Array.isArray(rows) || rows.some(r =>
-      !developmentSeeds.includes(r?.seed) || !spec.seeds.includes(r.seed) || r.inputs?.seed !== r.seed))
-      throw new Error(`Expected only development seeds in ${name}`);
-    if (rows.length !== spec.seeds.length * Object.keys(spec.arms).length)
-      throw new Error(`Incomplete structural panel ${name}`);
-  }
-  const missingPanels = Object.keys(specs).filter(k => k !== "transfer" && !Object.hasOwn(panels, k));
-  const cells = [], baseline = [], availability = [], zeroUse = [];
+  const { blocks, missingPanels } = preflight(panels);
+  const cells = [], availability = [], zeroUse = [];
+  const stressTests = { seeds: [...spent], panels: {}, counterexamples: 0, inconclusive: 0 };
+  let predictions;
   const placebos = new Map();
   const negativeControls = {
     manualDelegation: { comparisons: 0, mismatches: [] },
@@ -57,26 +146,17 @@ export function qualification(panels) {
     agentHazard: { comparisons: 0, mismatches: [] },
     verificationMinutes: { comparisons: 0, mismatches: [] },
   };
-  for (const name of Object.keys(panels).sort()) {
-    const inputs = new Map(), seen = new Set();
-    for (const row of panels[name].toSorted((a, b) => a.seed - b.seed || a.arm.localeCompare(b.arm))) {
-      const { seed, arm, requested, resolved, effective, values } = row;
+  for (const [name, rows] of blocks) {
+    const sample = [];
+    const grid = /^(grid|pressure)-/.test(name);
+    for (const row of rows) {
+      const { seed, arm, requested, resolved, values } = row;
       const id = `${name}/${seed}/${arm}`;
-      if (seen.has(id)) throw new Error(`Duplicate structural cell ${id}`);
-      seen.add(id);
-      if (!same(resolveTreatment(requested), resolved) || resolved.arm !== arm || resolved.panel !== "matched" ||
-          row.protocol !== observationProtocol(resolved) || effective.reviewers !== resolved.reviewers ||
-          effective.adopters !== resolved.adopters || effective.reviewEffort !== resolved.reviewEffort ||
-          effective.verificationMinutes !== resolved.minutes || values.observedDays !== resolved.horizonDays ||
-          row.testingFunnel?.mode !== resolved.testingMode || !same(requested, specs[name].arms[arm]))
+      if (values.observedDays !== resolved.horizonDays || row.testingFunnel?.mode !== resolved.testingMode)
         throw new Error(`Unmatched structural treatment ${id}`);
-      if (!same(row.inputs.demand, row.demand) || row.workloadDigest !== fingerprint(row.demand) ||
-          row.populationDigest !== fingerprint(row.population) ||
-          inputs.has(seed) && !same(inputs.get(seed), row.inputs))
-        throw new Error(`Unmatched structural inputs ${id}`);
-      inputs.set(seed, row.inputs);
       const production = productionMetrics(row), queue = queueMetrics(row);
-      if (values.accountingResidualHours !== 0 || values.obligationResidual !== 0 ||
+      if (Object.values(values).some(v => v !== null && !Number.isFinite(v)) ||
+          values.accountingResidualHours !== 0 || values.obligationResidual !== 0 ||
           ![values.cleanMerges, values.defectiveMerges].every(n => Number.isSafeInteger(n) && n >= 0) ||
           values.cleanMerges + values.defectiveMerges !== values.merges ||
           values.implementationHours !== production.implementationHours)
@@ -89,7 +169,7 @@ export function qualification(panels) {
         negativeControls.manualDelegation.comparisons++;
         if (values.delegations !== 0 || production.delegatedClaims !== 0 || values.agentSubmissions !== 0)
           negativeControls.manualDelegation.mismatches.push(id);
-        if (/^(grid|pressure)-/.test(name)) placebos.set(id, sha256Hex({
+        if (grid) placebos.set(id, sha256Hex({
           values, production, queue, demand: row.demand, population: row.population,
         }));
       }
@@ -98,11 +178,20 @@ export function qualification(panels) {
         if (values.generatedCandidates !== 0 || row.testingFunnel.generated !== 0)
           negativeControls.traditionalGeneration.mismatches.push(id);
       }
-      if (name === "native") baseline.push({ seed, arm, values: { ...production, ...queue } });
+      if (name === "native" || grid) sample.push({ seed, arm, values: { ...production, ...queue } });
       cells.push([id, sha256Hex({ requested, values, production, queue, inputs: row.inputs })]);
     }
-    const tapes = [...inputs.values()].map(({ demand, profiles }) => sha256Hex({ demand, profiles }));
-    if (new Set(tapes).size !== inputs.size) throw new Error(`Repeated structural input tape in ${name}`);
+    if (name === "native") predictions = falsify(sample, development);
+    if (grid) {
+      const checks = falsify(sample, spent);
+      const counterexamples = checks.flatMap((c, i) => c.status === "counterexample" ? [i] : []);
+      stressTests.panels[name] = {
+        deltas: checks.map(c => c.delta), counterexamples,
+        missingSeeds: Object.fromEntries(checks.flatMap((c, i) => c.missingSeeds.length ? [[i, c.missingSeeds]] : [])),
+      };
+      stressTests.counterexamples += counterexamples.length;
+      stressTests.inconclusive += checks.filter(c => c.status === "inconclusive").length;
+    }
   }
   for (const [id, digest] of placebos) {
     const [point, seed, arm] = id.split("/");
@@ -116,19 +205,18 @@ export function qualification(panels) {
     if (minutes !== "15" && "AE".includes(arm))
       compare(negativeControls.verificationMinutes, `${group}-${hazard}-15/${seed}/${arm}`);
   }
-  const predictions = falsify(baseline);
   const isolation = Object.values(negativeControls).some(c => c.mismatches.length) ? false :
     missingPanels.length ? undefined : Object.values(negativeControls).every(c => c.comparisons > 0);
   return {
     protocol: "structural-qualification/v1", status: "abstain",
     development: { seeds: [...developmentSeeds], cells: cells.length, sha256: sha256Hex(cells),
       previouslyHeldOut: [...spent], analysisSeeds: [...development], missingPanels },
-    holdouts: { accessHistory: "unverified", manifestDigest: null,
+    holdouts: { accessHistory: "unverified", manifestDigest: null, preregistration: reservations(),
       organization: { status: "reserved", observations: 0 },
       time: { status: "reserved", observations: 0 },
       intervention: { status: "reserved", observations: 0 } },
     exposure: { estimand: "policy-availability", zeroUse },
-    negativeControls, predictions,
+    negativeControls, predictions, stressTests,
     ...studyQualification(catalog.get("agent-adoption-verification"), {
       metrics: ["implementationHours", "reviewWaitingHours", "cleanMerges"],
       evidence: { accounting: true, treatmentExposure: availability, internalValidity: isolation },
