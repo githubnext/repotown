@@ -26,8 +26,8 @@
   },
   {
    "mechanism": "Truck factor and core-developer turnover",
-   "gap": "Already modeled in community-resilience and institutional-memory; revisit calibration against truck-factor algorithm literature (doi 10.1109/icpc.2017.35, 2017; 10.1007/s11219-019-09457-2, 2019).",
-   "evidence": "grep of spec and src; findings not yet read.",
+   "gap": "Already modeled (organization-metrics truckFactor = fewest available experts on a covered path; community-resilience reports mean 1). Revisited 2027-01-02: consistent with Avelino et al. ICPC 2016 (arXiv 1604.06766, 133 popular GitHub projects, 65% TF<=2; authorship-based estimator, survey agreement 53% on TF values). No discrepancy; metric definition differs from the authorship estimator, so no calibration target. Follow-ups 10.1109/icpc.2017.35 and 10.1007/s11219-019-09457-2 not read.",
+   "evidence": "Read arXiv abstract 2027-01-02; src/engine/playbooks/organization-metrics.js line 115, spec/empirical/community-resilience.md lines 197 and 243. Not retried without a distribution of per-repo TF from a public dataset to compare against simulated towns.",
    "priority": 5
   }
  ],
@@ -87,6 +87,18 @@
    "evidence": "Base 691bb41dae355322f892bd8d67ceb2ad63550508, Node v24.24.0. Calibrated projection: 10 upkeep transitions impossible (observed 0.25-27, simulated 0), calibration arrivals obs 160.5 vs sim 145.7, throughput 77 vs 68.25. Phase 2 projection: pattern maintain observed 18, simulated [0,0,0,0], limitation says check observation mapping first. Identical to 2026-12-31. #643 touches src/engine/playbooks and adoption files, not upkeep.",
    "outcome": "Noop: no new evidence beyond prior run; maintain discrepancy is a measurement mapping issue outside the allowlist; fork evidence too weak. No source edits.",
    "rejected": "Repeating the upkeep opt-in proposal (exists, evaluated). A fork/backport engine mechanism (no calibratable data). Not retried without new evidence."
+  },
+  {
+   "date": "2027-01-02",
+   "candidates": [
+    "1. Fix development probe maintain measurement (fidelity 3, support 3, explanatory 2, emergence 1, education 1, gameplay 0; effort 1, runtime 0) - scripts/empirical/continuation.mjs outside allowlist, vetoed",
+    "2. Condition-driven upkeep arrivals (fidelity 3, support 2, explanatory 3, emergence 3, education 2, gameplay 2; effort 3, runtime 1) - only supporting evidence is holdout-adjacent, deferred",
+    "3. Truck-factor calibration check (fidelity 2, support 2, explanatory 1, emergence 1, education 2, gameplay 1; effort 2, runtime 0) - simulated TF 1 agrees with literature, no discrepancy"
+   ],
+   "attempt": "Revisit 2027-01-02 of truck factor (previously grep only). Verified no grower PR open (MCP: open PRs are #651 playtest UI and #649 adoption structural studies; snapshot agrees; #449 merged, #485 closed unmerged). Reran both development projections on base 8168407. Read Avelino et al. abstract and traced truckFactor metric and community-resilience results. No source edits.",
+   "evidence": "Base 8168407317607728a2e124044fc8c3dfc4dde3c4, Node v24.24.0. Calibrated projection: same eight-plus impossible upkeep/maintain transitions (observed 7.75-27, simulated 0), e.g. issue-maintain-work 27 vs 0. Phase 2 (version 1, reconstruction-development, start 168, until 336): maintain observed 18, simulated [0,0,0,0], limitation says check observation mapping first. Unchanged from 2027-01-01. Truck factor: simulated mean 1 vs literature 65% of projects TF<=2.",
+   "outcome": "Noop: no new evidence for upkeep or measurement; truck factor consistent with literature; no independently testable well-supported gap.",
+   "rejected": "Any truck-factor engine change (no discrepancy). Re-proposing upkeep (exists, evaluated). Not retried without new evidence."
   }
  ]
 }
