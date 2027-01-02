@@ -53,8 +53,8 @@ export function actionBrowser(h, host, selection, buttons, searches, openSearch,
       openTiles();
     } }, "Tile explorer")] : [];
     results.replaceChildren(
-      h("h3", {}, "Explore"), ...tiles,
-      h("h3", {}, item ? `Actions for ${item.ref || item.label}` : "Select a town item to see actions"),
+      ...(tiles.length ? [h("h3", {}, "Explore"), ...tiles] : []),
+      ...(item || !query ? [h("h3", {}, item ? `Actions for ${item.ref || item.label}` : "Select a town item to see actions")] : []),
       ...actions, ...(item && !actions.length ? [h("p", {}, "No matching actions")] : []),
       h("h3", {}, "Saved searches"), ...(views.length ? views : [h("p", {}, "No matching searches")]));
     if (focused?.dataset.action || focused?.dataset.search) {
