@@ -72,15 +72,29 @@ an estimate of native dispatch rules or a policy recommendation.
 
 ## Projection onto the original forecast misses
 
-`scorecard.replay.inspectionErrors` decomposes the frozen forecast's
-**inspection hours** residual twice. Use seeds 830101–2 with #644 weights
+`scorecard.replay.staffingErrors` decomposes the frozen forecast separately
+for regular and compressed intake. For **inspection hours**, use two
+accounting identities. Use seeds 830101–2 with #644 weights
 and subtract that prediction from the parity, 15-minute mean on 830103–4.
 `occupation` starts with added scheduled hours and subtracts idle, blocked,
 competing, preparation, context and overhead; the last term bridges allocated
 time to the service clock. `service` uses successive differences from fluid
 through the prepared lanes above, changed intake, then unexplained hours.
 Each decomposition must independently sum to the original signed error.
-Do not add the two together. Other endpoints retain their own errors.
+Do not add the two together.
+
+For **request waiting**, `waiting` separately reconciles the signed
+staffing residual to the ledger's primary blocker clocks when any reviewer
+was on shift and the remaining residence when none were on shift. Never
+sum all overlapping blockers, multiply by the number of seats or charge
+off-shift residence as labor. On regular F−B the forecast predicted
+−275.03 hours versus −84.70 realized. Of the **+190.33-hour** residual,
++140.77 came from off-shift residence, +38.81 from competing assignments,
++10.45 from unavailable reviewers on shift and +0.31 net from other
+blockers (rounding separately). This locates the error in elapsed time;
+it does not identify a causal effect of changing schedules. Other endpoints
+retain their own errors. The [synthetic challenge](adoption-structural.md#paired-synthetic-challenge-v2)
+tests the frozen predictions without using these explanations to revise them.
 
 `queue` reports accompanying differences in saturation, partial hours,
 interruptions, inspection runs beyond the number of distinct inspector/head

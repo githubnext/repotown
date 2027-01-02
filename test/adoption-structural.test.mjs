@@ -2,12 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { compressIntake, resolveTreatment } from "../src/engine/adoption-treatment.js";
 import { createStudiesService } from "../src/studies/api.mjs";
-import { checkPressure } from "../src/studies/adoption-structural-report.mjs";
+import { checkPressure, waitingEffect } from "../src/studies/adoption-structural-report.mjs";
 import { challengeSeeds, structuralPanels } from "../src/studies/adoption-structural.mjs";
 import { scoreBlocks } from "../src/studies/structural-challenge.mjs";
 import receipt from "../spec/empirical/fixtures/agent-adoption-structural-v1.json" with { type: "json" };
 import historical from "../spec/empirical/fixtures/agent-adoption-calibration-v1.json" with { type: "json" };
 import { sha256Hex } from "../src/studies/provenance.mjs";
+
+test("marginal request waiting separates on-shift blockers from calendar residence", () => {
+  const row = (reviewWaitingHours, onShiftBlockerSeconds) => ({
+    values: { reviewWaitingHours }, verificationDemand: { onShiftBlockerSeconds },
+  });
+  const base = row(10, { "competing-assignment": 7200 });
+  const change = waitingEffect(base, row(4, { "ci-prerequisites": 3600 }));
+  assert.equal(change.offShift, -5);
+  assert.equal(change["competing-assignment"], -2);
+  assert.equal(change["ci-prerequisites"], 1);
+  assert.equal(Object.values(change).reduce((a, b) => a + b), -6);
+  assert.throws(() => waitingEffect(base, row(0, { "dispatch-delay": 1 })), /exceeds/);
+  assert.throws(() => waitingEffect(base, row(1, { unclassified: 60 })), /Invalid/);
+});
 
 test("joint staffing coverage retains offsetting misses and scores block errors before averaging", () => {
   const forecast = { predicted: 1, interval: [0, 2] };

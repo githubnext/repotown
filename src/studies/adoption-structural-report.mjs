@@ -5,6 +5,8 @@ import { approximation } from "../engine/convergence-aggregate.js";
 import { reviewTreatments } from "../engine/convergence-service.js";
 import { fingerprint, reviewPanel } from "../engine/convergence-workload.js";
 import { mean } from "../engine/experiment-statistics.js";
+import { HOUR } from "../engine/playbooks/calendar.js";
+import { REVIEW_BLOCKER_CATEGORIES } from "../engine/playbooks/review-ledger.js";
 import { adoptionBreakpoints } from "./adoption-breakpoints.mjs";
 import { holdout as spent } from "./adoption-calibration.mjs";
 import { auditedPanels } from "./adoption-calibration-report.mjs";
@@ -95,14 +97,30 @@ function rankings(transfer) {
   });
 }
 
-// Attribute the inspection endpoint of the frozen forecast, not all six
-// outcomes, to service on a fixed ready tape vs. changes in that tape.
-function inspectionErrors(rows, checks) {
+export function waitingEffect(base, staffed) {
+  function clocks(row) {
+    const { onShiftBlockerSeconds } = row.verificationDemand;
+    const waiting = row.values.reviewWaitingHours;
+    if (!Number.isFinite(waiting) || Object.entries(onShiftBlockerSeconds).some(([code, seconds]) =>
+      !REVIEW_BLOCKER_CATEGORIES.includes(code) || !Number.isFinite(seconds) || seconds < 0))
+      throw new Error("Invalid request waiting evidence");
+    const onShift = Object.values(onShiftBlockerSeconds).reduce((n, v) => n + v, 0);
+    const offShift = waiting - onShift / HOUR;
+    if (offShift < -1e-8) throw new Error("Blocker time exceeds request waiting");
+    return { offShift, ...by(REVIEW_BLOCKER_CATEGORIES, code => (onShiftBlockerSeconds[code] ?? 0) / HOUR) };
+  }
+  const a = clocks(base), b = clocks(staffed);
+  return by(Object.keys(a), k => b[k] - a[k]);
+}
+
+// Each clock reconciles independently. Queue diagnostics are not additive hours.
+function staffingErrors(rows, checks) {
   return by(Object.keys(checks), arm => {
     const values = (seed, p) => {
       const read = a => rows.find(r => r.arm === a && r.seed === seed && r.resolved.minutes === p.minutes &&
         r.resolved.agentHazard === p.agentHazard);
-      const r = staffingPair(read("ABCD"["EFGH".indexOf(arm)]), read(arm));
+      const base = read("ABCD"["EFGH".indexOf(arm)]), staffed = read(arm);
+      const r = staffingPair(base, staffed);
       const d = r.delta;
       const occupation = { scheduled: d.qualifiedReviewerHours, idle: -d.reviewerIdleHours,
         blocked: -d.reviewerBlockedHours, competing: -d.reviewerOtherHours, preparation: -d.reviewPreparationHours,
@@ -116,7 +134,7 @@ function inspectionErrors(rows, checks) {
         changedIntake: r.changedIntake.reviewInspectionHours, unexplained: r.residual.reviewInspectionHours };
       const queue = { laterReadyAssignedFirst: d.laterReadyAssignedFirst, inspectionFragments: d.inspectionFragments,
         interruptions: d.reviewInterruptions, saturation: d.reviewerSaturation, partialHours: d.partialInspectionHours };
-      return { occupation, service, queue };
+      return { occupation, service, waiting: waitingEffect(base, staffed), queue };
     };
     const observed = spent.slice(2).map(s => values(s, { minutes: 15, agentHazard: 1 }));
     const predicted = historical.synthetic.population.flatMap(p => spent.slice(0, 2).map(s => ({
@@ -126,7 +144,8 @@ function inspectionErrors(rows, checks) {
       const residual = by(Object.keys(observed[0][group]), k => mean(observed.map(o => o[group][k])) -
         predicted.reduce((n, p) => n + p.weight * p.parts[group][k], 0));
       const total = Object.values(residual).reduce((n, r) => n + r, 0);
-      if (group !== "queue" && (!Number.isFinite(total) || Math.abs(total - checks[arm].reviewInspectionHours.residual) > 1e-8))
+      const endpoint = group === "waiting" ? "reviewWaitingHours" : "reviewInspectionHours";
+      if (group !== "queue" && (!Number.isFinite(total) || Math.abs(total - checks[arm][endpoint].residual) > 1e-8))
         throw new Error("Unreconciled staffing residual");
       return residual;
     });
@@ -188,7 +207,9 @@ export function analyzeStructural({ specs, protocol }, runIds, loadRun) {
       jointSupport: historical.D3.withJointArrivalSupport, misses: historical.synthetic.holdoutMisses,
       capacity: historical.D4.capacity, targeted: historical.testing["change-targeted"],
       rankings: by(Object.keys(historical.D5), k => by(Object.keys(historical.D5[k]), m => historical.D5[k][m].rankingAgreement)) },
-    replay: { support, ordering, predictions, inspectionErrors: inspectionErrors(grid, predictions.regular.checks),
+    replay: { support, ordering, predictions,
+      staffingErrors: { regular: staffingErrors(grid, predictions.regular.checks),
+        compressed: staffingErrors(pressure, predictions.compressed.checks) },
       matchedArrivalSupport: { regular: openingSupport(panels["grid-100-15"]), compressed: openingSupport(panels["pressure-100-15"]) },
       timingPressure: { regular: timingPressure(panels["grid-100-15"]), compressed: timingPressure(panels["pressure-100-15"]) },
       changedControlTrials: [...queues, "transfer"].filter(k => runs[k].trialDigest !== control.runs[k].trialDigest),
