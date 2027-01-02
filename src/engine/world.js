@@ -602,8 +602,10 @@ function createWorld(state, gameInput, options = {}) {
   const dt = game.step;
   const retention = simulateChanges ? game.closedIssueRetentionDays * DAY : 0;
   const expires = new Map();
+  const expiredIssues = new Map();
   function trackClosures(next) {
     if (!retention) return;
+    for (const id of expiredIssues.keys()) if (next.byId.has(id)) expiredIssues.delete(id);
     for (const id of expires.keys()) {
       const e = next.byId.get(id);
       if (e?.kind !== "issue" || e.state !== "closed") expires.delete(id);
@@ -647,6 +649,7 @@ function createWorld(state, gameInput, options = {}) {
       for (const [id, deadline] of expires) {
         if (deadline > time + 1e-9) break;
         expired.add(id);
+        expiredIssues.set(id, time);
       }
       update(filterModel(model, e => !expired.has(e.id)));
       workflows.forgetIssues(expired);
@@ -739,7 +742,10 @@ function createWorld(state, gameInput, options = {}) {
       const invalid = building ? dest || next.entities.length >= MAX_ENTITIES : (dest || reserved.get(n.target))?.kind !== kind;
       if (next.byId.has(id) || invalid) finishDelivery(n, r, true);
     }
-    if (next.name !== model.name || next.host !== model.host) expires.clear();
+    if (next.name !== model.name || next.host !== model.host) {
+      expires.clear();
+      expiredIssues.clear();
+    }
     workflows.syncEpisodes?.(next);
     trackClosures(next);
     if (next.name !== model.name) {
@@ -928,7 +934,8 @@ function createWorld(state, gameInput, options = {}) {
       return checkpoint("town/1", configuration(), { unit: "frame", position: frame, time, acc, stopped: clockStopped },
         { ...domains, execution: { streams: { npc: sources.npc.state() }, residents, queue: queue.map(workflows.saveEvent),
           startMinute, nextResident, courier, workflowRunId, workflowRuns,
-          version, weatherOverride, expires: [...expires], planetariums: [...planetariums.keys()], runner: workflows.saveContinuation(), errors,
+          version, weatherOverride, expires: [...expires], expiredIssues: [...expiredIssues],
+          planetariums: [...planetariums.keys()], runner: workflows.saveContinuation(), errors,
           production: production?.save() } }, { commands: work.serial, observations: workflowRunId });
     },
     get plan() { return plan; },
@@ -1361,11 +1368,21 @@ function createWorld(state, gameInput, options = {}) {
     island.resume();
   }
   if (execution) {
+    const restoredExpired = execution.expiredIssues === undefined ? [] : execution.expiredIssues;
     if (execution.residents.length !== npcs.size || execution.expires.length !== expires.size ||
-        execution.expires.some(([id, at]) => !expires.has(id) || !Number.isFinite(at) || at <= time))
+        execution.expires.some(([id, at]) => !expires.has(id) || !Number.isFinite(at) || at <= time) ||
+        !Array.isArray(restoredExpired) || (!retention && restoredExpired.length > 0) ||
+        restoredExpired.some(row => !Array.isArray(row) || row.length !== 2 ||
+          typeof row[0] !== "string" || !row[0] || !Number.isFinite(row[1]) || row[1] < 0 || row[1] > time + 1e-9 ||
+          model.byId.has(row[0])))
       fail("Inconsistent town checkpoint");
     expires.clear();
     for (const [id, at] of execution.expires) expires.set(id, at);
+    expiredIssues.clear();
+    for (const [id, at] of restoredExpired) {
+      if (expiredIssues.has(id)) fail("Inconsistent town checkpoint");
+      expiredIssues.set(id, at);
+    }
     for (const { actor: { id } } of execution.residents) {
       const r = runtime.get(id);
       runtime.delete(id); runtime.set(id, r);
