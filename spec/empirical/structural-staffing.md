@@ -44,17 +44,57 @@ which also includes prerequisites, interruptions and later waits. A verdict
 need not satisfy an approval seat. Partial inspection counts as work, not
 a completion, even if the entire quote was inspected.
 
+### Queue order and reviewer differences
+
+Branch from **with preparation** without changing releases, prices,
+qualification, setup, calendar or the earliest-free assignment of work
+to lanes. Only rank requests already waiting in the same lane. Finish the
+current job first, including setup and overnight carry. Equal priorities
+keep FIFO order.
+
+* `newestReady` gives later releases priority over earlier ones.
+* `pooledExpertiseFirst` prioritizes higher mean skill for the task's
+  domain across that roster's domain-qualified reviewers. Every reviewer
+  sees the same domain ranking.
+* `expertiseFirst` replaces that mean with the assigned reviewer's seeded
+  domain skill. This isolates **who** has which strengths, not the effect
+  of skill on speed or quality. No skill-to-hours conversion is assumed.
+
+`queueAblations` compares the first two laws to prepared FIFO and the
+third to pooled skill. `baseStartsChanged` and `staffedStartsChanged`
+count revisions with a different start time or start status by cutoff
+versus that reference, averaged across towns. For each endpoint,
+`effectChange` is the change in the replayed staffing effect and
+`nativeMinusReplay` is the signed mean error (native effect minus replay).
+`maeChange` subtracts the reference's `fixedIntakeMAE`; negative is closer
+to native. Native can change intake, so this is a sensitivity check, not
+an estimate of native dispatch rules or a policy recommendation.
+
 ## Projection onto the original forecast misses
 
-`scorecard.replay.inspectionErrors` decomposes the frozen forecast's
-**inspection hours** residual twice. Use seeds 830101–2 with #644 weights
+`scorecard.replay.staffingErrors` decomposes the frozen forecast separately
+for regular and compressed intake. For **inspection hours**, use two
+accounting identities. Use seeds 830101–2 with #644 weights
 and subtract that prediction from the parity, 15-minute mean on 830103–4.
 `occupation` starts with added scheduled hours and subtracts idle, blocked,
 competing, preparation, context and overhead; the last term bridges allocated
 time to the service clock. `service` uses successive differences from fluid
 through the prepared lanes above, changed intake, then unexplained hours.
 Each decomposition must independently sum to the original signed error.
-Do not add the two together. Other endpoints retain their own errors.
+Do not add the two together.
+
+For **request waiting**, `waiting` separately reconciles the signed
+staffing residual to the ledger's primary blocker clocks when any reviewer
+was on shift and the remaining residence when none were on shift. Never
+sum all overlapping blockers, multiply by the number of seats or charge
+off-shift residence as labor. On regular F−B the forecast predicted
+−275.03 hours versus −84.70 realized. Of the **+190.33-hour** residual,
++140.77 came from off-shift residence, +38.81 from competing assignments,
++10.45 from unavailable reviewers on shift and +0.31 net from other
+blockers (rounding separately). This locates the error in elapsed time;
+it does not identify a causal effect of changing schedules. Other endpoints
+retain their own errors. The [synthetic challenge](adoption-structural.md#paired-synthetic-challenge-v2)
+tests the frozen predictions without using these explanations to revise them.
 
 `queue` reports accompanying differences in saturation, partial hours,
 interruptions, inspection runs beyond the number of distinct inspector/head
@@ -76,7 +116,20 @@ hours per town; positive values mean more under staffing.
 | Heterogeneous, fixed total | +2.00 | −53.42 | +3.07 | −2.94 |
 | Realized prices, also qualified here | +1.75 | −49.15 | +2.97 | −2.15 |
 | With preparation | +5.25 | −244.29 | +14.96 | −0.87 |
+| Prepared, newest ready first | +5.25 | −238.79 | +15.31 | −0.19 |
+| Prepared, pooled skill first | +5.25 | −239.04 | +14.96 | −0.87 |
+| Prepared, own skill first | +5.25 | −240.36 | +14.93 | −0.87 |
 | **Native, endogenous tape** | **+4.25** | **−273.32** | **+18.10** | **+3.10** |
+
+Newest-first changed 10 starts per town on the two-reviewer roster and
+none on the four-reviewer roster. Compared with prepared FIFO, inspection
+MAE fell from 7.71 to 7.30 hours and partial-inspection MAE from 5.02 to
+4.33 hours, but wait MAE rose from 71.28 to 78.13 hours. Individual
+instead of pooled skills changed three starts per town on the smaller
+roster and none on the larger. Wait MAE rose from 75.98 to 77.31 hours.
+None of these alternatives reduced verdict MAE (2.00 revisions). In
+G−C no starts changed on either roster: an unexercised priority rule
+cannot distinguish service models.
 
 The prepared-lane inspection residual is +3.14 hours **but −0.83 when
 both sides discard partial inspection**. The staffing change also consumed

@@ -57,7 +57,7 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays, struc
         targets.push(target);
         if (assetId) accepted.set(assetId, target);
       },
-      check({ failed, executed: ran, assets, evidence, firstCheck, regions, participant, checkId, revision, evaluations, cause }) {
+      check({ failed, executed: ran, assets, evidence, firstCheck, regions, participant, checkId, revision, evaluations, cause, coverage }) {
         investment.checks++;
         if (firstCheck) {
           investment.checkedChanges++;
@@ -71,7 +71,7 @@ export function prepareTesting(seed, scenario, { testingMode, horizonDays, struc
         for (const asset of assets) {
           const target = accepted.get(asset);
           if (target && detectionTrace) {
-            detectionTrace.push({ checkId, revision, assetId: asset, regions: [...regions], ran, cause,
+            detectionTrace.push({ checkId, revision, assetId: asset, regions: [...regions], ran, cause, coverage: coverage.get(asset),
               evaluations: evaluations.filter(e => e.assetId === asset).map(({ assetId, ...e }) =>
                 ({ ...e, otherHit: otherHits.has(e.defect) })) });
           }

@@ -1,10 +1,12 @@
 import { isDeepStrictEqual as same } from "node:util";
 import control from "../../spec/empirical/fixtures/agent-adoption-calibration-v1.json" with { type: "json" };
-import { compressIntake } from "../engine/adoption-treatment.js";
+import { arms, compressIntake } from "../engine/adoption-treatment.js";
 import { approximation } from "../engine/convergence-aggregate.js";
 import { reviewTreatments } from "../engine/convergence-service.js";
 import { fingerprint, reviewPanel } from "../engine/convergence-workload.js";
 import { mean } from "../engine/experiment-statistics.js";
+import { HOUR } from "../engine/playbooks/calendar.js";
+import { REVIEW_BLOCKER_CATEGORIES } from "../engine/playbooks/review-ledger.js";
 import { adoptionBreakpoints } from "./adoption-breakpoints.mjs";
 import { holdout as spent } from "./adoption-calibration.mjs";
 import { auditedPanels } from "./adoption-calibration-report.mjs";
@@ -14,7 +16,8 @@ import { queues } from "./adoption-structural.mjs";
 import { transferStudy } from "./adoption-transfer.mjs";
 import { compareConvergence } from "./convergence.mjs";
 import { sha256Hex } from "./provenance.mjs";
-import { arrivals } from "./structural-arrivals.mjs";
+import { arrivals, openingTape } from "./structural-arrivals.mjs";
+import { staffingChallenge } from "./structural-challenge.mjs";
 import { concurrency } from "./structural-concurrency.mjs";
 import { detection } from "./structural-detection.mjs";
 import { exposures } from "./structural-hazards.mjs";
@@ -67,6 +70,15 @@ function openingSupport(rows) {
   return { comparisons: pairs.length, withJointArrivalSupport: pairs.filter(p => p.burstinessAndVolume.nPairs > 0).length };
 }
 
+function timingPressure(rows) {
+  return by([...arms], arm => {
+    const towns = rows.filter(r => r.arm === arm).map(r => openingTape(r).workload);
+    const daily = by(["demand", "submissions"], k => towns[0][k].map((_, day) => mean(towns.map(t => t[k][day]))));
+    const totals = by(["sameDay", "carried", "unsubmitted", "repairs", "ciRetries"], k => mean(towns.map(t => t[k])));
+    return { towns: towns.length, ...daily, ...totals };
+  });
+}
+
 function rankings(transfer) {
   const result = transferStudy(spent, transfer);
   return by(["admissions", "size"], name => {
@@ -85,14 +97,30 @@ function rankings(transfer) {
   });
 }
 
-// Attribute the inspection endpoint of the frozen forecast, not all six
-// outcomes, to service on a fixed ready tape vs. changes in that tape.
-function inspectionErrors(rows, checks) {
+export function waitingEffect(base, staffed) {
+  function clocks(row) {
+    const { onShiftBlockerSeconds } = row.verificationDemand;
+    const waiting = row.values.reviewWaitingHours;
+    if (!Number.isFinite(waiting) || Object.entries(onShiftBlockerSeconds).some(([code, seconds]) =>
+      !REVIEW_BLOCKER_CATEGORIES.includes(code) || !Number.isFinite(seconds) || seconds < 0))
+      throw new Error("Invalid request waiting evidence");
+    const onShift = Object.values(onShiftBlockerSeconds).reduce((n, v) => n + v, 0);
+    const offShift = waiting - onShift / HOUR;
+    if (offShift < -1e-8) throw new Error("Blocker time exceeds request waiting");
+    return { offShift, ...by(REVIEW_BLOCKER_CATEGORIES, code => (onShiftBlockerSeconds[code] ?? 0) / HOUR) };
+  }
+  const a = clocks(base), b = clocks(staffed);
+  return by(Object.keys(a), k => b[k] - a[k]);
+}
+
+// Each clock reconciles independently. Queue diagnostics are not additive hours.
+function staffingErrors(rows, checks) {
   return by(Object.keys(checks), arm => {
     const values = (seed, p) => {
       const read = a => rows.find(r => r.arm === a && r.seed === seed && r.resolved.minutes === p.minutes &&
         r.resolved.agentHazard === p.agentHazard);
-      const r = staffingPair(read("ABCD"["EFGH".indexOf(arm)]), read(arm));
+      const base = read("ABCD"["EFGH".indexOf(arm)]), staffed = read(arm);
+      const r = staffingPair(base, staffed);
       const d = r.delta;
       const occupation = { scheduled: d.qualifiedReviewerHours, idle: -d.reviewerIdleHours,
         blocked: -d.reviewerBlockedHours, competing: -d.reviewerOtherHours, preparation: -d.reviewPreparationHours,
@@ -106,7 +134,7 @@ function inspectionErrors(rows, checks) {
         changedIntake: r.changedIntake.reviewInspectionHours, unexplained: r.residual.reviewInspectionHours };
       const queue = { laterReadyAssignedFirst: d.laterReadyAssignedFirst, inspectionFragments: d.inspectionFragments,
         interruptions: d.reviewInterruptions, saturation: d.reviewerSaturation, partialHours: d.partialInspectionHours };
-      return { occupation, service, queue };
+      return { occupation, service, waiting: waitingEffect(base, staffed), queue };
     };
     const observed = spent.slice(2).map(s => values(s, { minutes: 15, agentHazard: 1 }));
     const predicted = historical.synthetic.population.flatMap(p => spent.slice(0, 2).map(s => ({
@@ -116,7 +144,8 @@ function inspectionErrors(rows, checks) {
       const residual = by(Object.keys(observed[0][group]), k => mean(observed.map(o => o[group][k])) -
         predicted.reduce((n, p) => n + p.weight * p.parts[group][k], 0));
       const total = Object.values(residual).reduce((n, r) => n + r, 0);
-      if (group !== "queue" && (!Number.isFinite(total) || Math.abs(total - checks[arm].reviewInspectionHours.residual) > 1e-8))
+      const endpoint = group === "waiting" ? "reviewWaitingHours" : "reviewInspectionHours";
+      if (group !== "queue" && (!Number.isFinite(total) || Math.abs(total - checks[arm][endpoint].residual) > 1e-8))
         throw new Error("Unreconciled staffing residual");
       return residual;
     });
@@ -126,33 +155,40 @@ function inspectionErrors(rows, checks) {
 function diagnostics({ arrivals, staffing, concurrency, detection, exposures }) {
   const example = exposures.grid.find(p => p.minutes === 15 && p.agentHazard === 1);
   return {
-    arrivals: { survivors: arrivals.survivors, fullWeek: arrivals.folds.map(({ repo, windows }) => {
-      const { models } = windows[1];
-      return { repo, models: by(Object.keys(models), k => {
-        const { paths, dailyMAE, coveredDays, joint, missing } = models[k];
-        return { paths, dailyMAE, coveredDays, joint, missing };
-      }) };
-    }) },
+    arrivals: { survivors: arrivals.survivors, decision: arrivals.decision, correlations: arrivals.correlations,
+      fullWeek: arrivals.folds.map(({ repo, windows }) => {
+        const { models } = windows[1];
+        return { repo, models: by(Object.keys(models), k => {
+          const { paths, dailyMAE, coveredDays, volumePass, burstinessPass, joint, missing,
+            gapW1Hours, clockTV, weekdayTV, falsifiers } = models[k];
+          return { paths, dailyMAE, coveredDays, volumePass, burstinessPass, joint, missing,
+            gapW1Hours, clockTV, weekdayTV, falsifiers };
+        }) };
+      }) },
     staffing: by(Object.keys(staffing.effects.native.paired), k => {
-      const { fixedIntakeMAE, delta, residual } = staffing.effects.native.paired[k];
-      return { fixedIntakeMAE, realizedInspectionHours: delta.reviewInspectionHours, residual };
+      const { fixedIntakeMAE, queueAblations, delta, residual } = staffing.effects.native.paired[k];
+      return { fixedIntakeMAE, queueAblations, realizedInspectionHours: delta.reviewInspectionHours, residual };
     }),
+    opportunity: concurrency.opportunity,
     concurrency: by(["ordinary", "pressure", "supervision", "strategy"], k => {
-      const { contrast, exercisedTowns, means } = concurrency[k];
-      return { contrast, exercisedTowns, means };
+      const { contrast, exercisedTowns, zeroOverlapTowns, means, marginal } = concurrency[k];
+      return { contrast, exercisedTowns, zeroOverlapTowns, means, marginal };
     }),
     detection: { targeted: detection.targeted.totals, independent: detection.independent.totals,
+      firstLoss: by(["targeted", "independent"], k => detection[k].firstLoss),
+      coverage: by(["targeted", "independent"], k => detection[k].coverage),
       affected: detection.targeted.affected, probes: by(Object.keys(detection.probes), k => {
-        const { checks, triggered, observed, recognized, confirmations } = detection.probes[k];
-        return { checks, triggered, observed, recognized, confirmations };
+        const { checks, triggered, observed, recognized, confirmations, failedChecks, nonDefectFailures } = detection.probes[k];
+        return { checks, triggered, observed, recognized, confirmations, failedChecks, nonDefectFailures };
       }) },
-    parityAt15Minutes: example.contrasts, repairControls: exposures.repairControls,
+    parityAt15Minutes: example.contrasts, repairControls: exposures.repairControls, hazardSurfaces: exposures.surfaces,
   };
 }
 
 export function analyzeStructural({ specs, protocol }, runIds, loadRun) {
   if (sha256Hex(control) !== digest) throw new Error("Historical calibration receipt changed");
-  const { runs, transfer, decoded: panels } = auditedPanels(specs, runIds, loadRun);
+  const { runs, transfer, decoded } = auditedPanels(specs, runIds, loadRun);
+  const { "challenge-regular": regular, "challenge-compressed": compressed, ...panels } = decoded;
   const audit = qualification(panels);
   const select = prefix => Object.keys(panels).filter(k => k.startsWith(prefix)).flatMap(k => panels[k]);
   const grid = select("grid-"), pressure = select("pressure-");
@@ -164,23 +200,27 @@ export function analyzeStructural({ specs, protocol }, runIds, loadRun) {
   const mechanisms = {
     arrivals: arrivals(panels.native), staffing: staffing(panels), concurrency: concurrency(panels),
     detection: detection({ targeted: panels.targeted, independent: panels.independent }),
-    exposures: exposures(grid.filter(row => "ABEF".includes(row.arm))),
+    exposures: exposures(grid, pressure),
   };
   const scorecard = {
     historical: { canonicalSha256: digest, arrivalComparisons: historical.D3.comparisons,
       jointSupport: historical.D3.withJointArrivalSupport, misses: historical.synthetic.holdoutMisses,
       capacity: historical.D4.capacity, targeted: historical.testing["change-targeted"],
       rankings: by(Object.keys(historical.D5), k => by(Object.keys(historical.D5[k]), m => historical.D5[k][m].rankingAgreement)) },
-    replay: { support, ordering, predictions, inspectionErrors: inspectionErrors(grid, predictions.regular.checks),
+    replay: { support, ordering, predictions,
+      staffingErrors: { regular: staffingErrors(grid, predictions.regular.checks),
+        compressed: staffingErrors(pressure, predictions.compressed.checks) },
       matchedArrivalSupport: { regular: openingSupport(panels["grid-100-15"]), compressed: openingSupport(panels["pressure-100-15"]) },
+      timingPressure: { regular: timingPressure(panels["grid-100-15"]), compressed: timingPressure(panels["pressure-100-15"]) },
       changedControlTrials: [...queues, "transfer"].filter(k => runs[k].trialDigest !== control.runs[k].trialDigest),
       reproducesMisses: same(predictions.regular.misses, historical.synthetic.holdoutMisses),
       reproducesSurfaces: reproducesSurfaces(maps.regular) },
     maps, diagnostics: diagnostics(mechanisms),
+    challenge: staffingChallenge(regular, compressed),
     calibration: { status: "blocked", reason: "No independently qualified organizational, temporal or intervention evidence.",
       historyMatching: null, abcSmc: null, workplacePopulation: null },
   };
-  const analysis = { protocol, status: "abstain", scope: "Development diagnostics only; no fresh predictive coverage.",
+  const analysis = { protocol, status: "abstain", scope: "Development diagnostics and synthetic replication only; no workplace coverage.",
     scorecard, audit, ...mechanisms };
   return { ...analysis, analysisDigest: sha256Hex(analysis), runs };
 }

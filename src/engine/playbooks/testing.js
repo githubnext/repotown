@@ -657,7 +657,11 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
     if (failure) study.pendingFailure = true;
     study.check({
       failed: Boolean(failure), executed, assets: suiteAssets.map(a => a.id),
-      ...(study.traceDetection && { checkId, revision, evaluations, cause: checkExec.latent.underlyingCause }),
+      ...(study.traceDetection && { checkId, revision, evaluations, cause: checkExec.latent.underlyingCause,
+        coverage: new Map(suiteAssets.map(({ id, testRevision, codeCoverage, behavioralCoverage,
+          oracleQuality, encodesIncorrectBehavior }) => [id, {
+          testRevision, codeCoverage, behavioralCoverage, oracleQuality, encodesIncorrectBehavior,
+        }])) }),
       evidence: studyEvidence, regions: p.regions ?? [], firstCheck, participant,
     });
   }
