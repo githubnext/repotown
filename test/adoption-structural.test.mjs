@@ -3,7 +3,7 @@ import test from "node:test";
 import { compressIntake, resolveTreatment } from "../src/engine/adoption-treatment.js";
 import { createStudiesService } from "../src/studies/api.mjs";
 import { checkPressure } from "../src/studies/adoption-structural-report.mjs";
-import { structuralPanels } from "../src/studies/adoption-structural.mjs";
+import { challengeSeeds, structuralPanels } from "../src/studies/adoption-structural.mjs";
 import receipt from "../spec/empirical/fixtures/agent-adoption-structural-v1.json" with { type: "json" };
 import historical from "../spec/empirical/fixtures/agent-adoption-calibration-v1.json" with { type: "json" };
 import { sha256Hex } from "../src/studies/provenance.mjs";
@@ -11,7 +11,15 @@ import { sha256Hex } from "../src/studies/provenance.mjs";
 test("published structural replay retains the original control and all failed predictions", () => {
   const { scorecard, runs, audit } = receipt;
   assert.equal(scorecard.historical.canonicalSha256, sha256Hex(historical));
-  assert.deepEqual(Object.keys(runs), Object.keys(structuralPanels().specs));
+  const { specs } = structuralPanels();
+  assert.deepEqual(Object.keys(runs), Object.keys(specs).filter(k => !k.startsWith("challenge-")));
+  const spent = new Set(Object.keys(runs).flatMap(k => specs[k].seeds));
+  assert.ok(challengeSeeds.every(seed => !spent.has(seed)));
+  for (const [schedule, source] of [["regular", "grid"], ["compressed", "pressure"]]) {
+    const challenge = specs[`challenge-${schedule}`];
+    assert.deepEqual(challenge.seeds, challengeSeeds);
+    assert.deepEqual(challenge.arms, specs[`${source}-100-15`].arms);
+  }
   assert.deepEqual(scorecard.replay.changedControlTrials, []);
   assert.deepEqual(scorecard.replay.predictions.regular.misses, historical.scorecard.synthetic.holdoutMisses);
   for (const [i, point] of historical.scorecard.D2.entries()) {

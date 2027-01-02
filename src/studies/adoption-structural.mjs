@@ -3,6 +3,7 @@ import { calibrationPanels, holdout } from "./adoption-calibration.mjs";
 import { controls } from "./structural-concurrency.mjs";
 
 export const queues = ["native", "specialist", "shared", "cross-trained", "light", "drain", "sustained", "implementation"];
+export const challengeSeeds = [831201, 831202, 831203, 831204, 831205, 831206, 831207, 831208];
 
 export function structuralPanels() {
   const { specs: control } = calibrationPanels();
@@ -23,5 +24,7 @@ export function structuralPanels() {
   add("independent", targeted, { structuralDetection: true, independentSpecifications: true });
   for (const [name, settings] of Object.entries(controls)) add(name, control.native, settings, control.native.seeds, ["B"]);
   add("transfer", control.transfer);
-  return { protocol: "adoption-structural/v1", specs };
+  add("challenge-regular", control["grid-100-15"], {}, challengeSeeds);
+  add("challenge-compressed", control["grid-100-15"], { compressedIntake: true }, challengeSeeds);
+  return { protocol: "adoption-structural/v2", specs };
 }

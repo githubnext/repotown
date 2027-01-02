@@ -1,5 +1,38 @@
 # Phase 2G.3b — structural falsification
 
+## Prospective synthetic challenge (v2)
+
+Freeze the [v1 receipt](fixtures/agent-adoption-structural-v1.json) from
+#646 (canonical SHA-256 `1ec8c54aa5cdcd38ed1d0deff00069d3351b5c893f75851e9800a1c6179cbbc2`).
+Its **predictions and intervals only**, not its observed values, supply
+both forecasts. Before running the new panels, reserve seeds 831201–831208
+for a one-shot **synthetic** replication. Use all A–H masks at 1×, 15 minutes,
+regular and compressed; change only release times within each town. No
+replacement, selection, stopping early, conditioning on uptake or refitting.
+These are not the reserved external organization, time or intervention blocks.
+
+The original 8/24 versus 11/24 comparison changed the targets as well as
+the forecasts. Instead, on **the very same compressed outcomes**, compare
+the timing-blind regular forecast against the forecast conditioned on the
+known compressed release schedule. Score regular forecasts on regular
+outcomes separately as a replication. The prediction is lower mean absolute
+error for request waiting **and** more covered staffing checks under
+schedule conditioning. A tie fails either strict prediction. No selecting
+the better schedule after disclosure.
+
+Take E−A, F−B, G−C and H−D within seed for the six original endpoints.
+Keep four consecutive non-overlapping pairs of towns in seed order. As
+in #644, coverage requires **both** towns inside the closed interval;
+score absolute errors of the pair means, averaging over pairs and arms
+separately per endpoint. Preserve every failed check and signed residual.
+Compare rankings of the four mean clean-merge **staffing gains**, including
+ties, not policy levels. All comparisons reuse the same eight towns;
+96 checks do not provide 96 independent replications. Treat these seeds
+as spent after disclosure. Neither this challenge nor replay can authorize
+calibration or provide workplace evidence.
+
+## Historical structural audit (v1)
+
 The [#644 receipt](fixtures/agent-adoption-calibration-v1.json) at
 `9ee952b43349a63605895b5f74e81634aea0267b` is the historical control
 (file SHA-256 `fcc80509060ce5db1aeff09672eb10388699eb27612364f68c7b4a7775ffed5f`).
