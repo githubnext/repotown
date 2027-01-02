@@ -364,20 +364,23 @@ cityTest("Alt+Enter on the city canvas opens details for the selected building",
 
 cityTest("closing details opened from a HUD picker row with Alt+Enter keeps keyboard focus in the town", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
-  const result = await evaluate(async ({ document, requestAnimationFrame, KeyboardEvent, MouseEvent }) => {
+  const result = await evaluate(async ({ town, document, requestAnimationFrame, KeyboardEvent, MouseEvent }) => {
     const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     await frame();
     const where = () => { const a = document.activeElement; return a === document.body ? "body" : a.matches("canvas.ccity-gl") ? "canvas" : a.dataset?.pick ?? a.tagName; };
     const out = {};
-    for (const mode of ["direct", "related"]) {
+    for (const mode of ["direct", "related", "refreshedActions", "refreshedSync", "removedRow"]) {
+      if (mode === "refreshedActions") await town.viewer.ui.ready;
       const chip = document.querySelector('[data-pick="issues"]');
       if (chip.getAttribute("aria-expanded") !== "true") chip.click();
       await frame();
-      const row = document.querySelector(".ccity-build-item");
+      const row = document.querySelector('.ccity-build-item[data-id="bug"]') ?? document.querySelector(".ccity-build-item");
+      const rowId = row.dataset.id;
       row.focus();
       row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true }));
       await frame();
       out[`${mode}Open`] = [...document.querySelectorAll("dialog")].filter(d => d.matches(":modal")).map(d => d.querySelector("h2")?.textContent);
+      let handle = null;
       if (mode === "related") {
         const button = text => [...document.querySelector("dialog:modal").querySelectorAll("button")].find(b => (b.getAttribute("aria-label") || b.textContent).startsWith(text));
         button("PR #2").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
@@ -385,16 +388,46 @@ cityTest("closing details opened from a HUD picker row with Alt+Enter keeps keyb
         await frame();
         button("Back to issue").click();
         await frame();
+      } else if (mode === "refreshedActions") {
+        handle = town.viewer.ui.install({
+          id: "test.focus-refresh", version: 1,
+          contributes: [{ id: "note", point: "hud.widgets", widget: { type: "text", label: "Note", value: "ok" } }],
+        });
+        await handle.ready;
+        await frame();
+        out.actionsReplacedRow = !row.isConnected;
+      } else if (mode === "refreshedSync") {
+        town.viewer.world.fileIssue({ title: "Second issue filed while inspecting #1" });
+        town.viewer.sync();
+        await frame();
+        out.syncReplacedRow = !row.isConnected;
+      } else if (mode === "removedRow") {
+        town.viewer.world.editIssue(rowId, { state: "closed", closeReason: "completed" });
+        town.viewer.sync();
+        await frame();
+        out.removedRowPickerOpen = !document.querySelector(".ccity-pick").hidden;
       }
       document.querySelector("dialog:modal").close();
       await frame();
       out[mode] = where();
+      out[`${mode}Id`] = document.activeElement?.dataset?.id ?? null;
+      out[`${mode}ExpectedId`] = rowId;
+      handle?.dispose();
     }
     return out;
   });
-  assert.deepEqual([result.directOpen.length, result.relatedOpen.length], [1, 1], JSON.stringify(result));
+  assert.deepEqual([result.directOpen.length, result.relatedOpen.length, result.refreshedActionsOpen.length, result.refreshedSyncOpen.length, result.removedRowOpen.length], [1, 1, 1, 1, 1], JSON.stringify(result));
   assert.equal(result.direct, "BUTTON", "a picker row that is still there keeps focus");
+  assert.equal(result.directId, result.directExpectedId, "direct close focuses the invoking picker row");
   assert.equal(result.related, "canvas", "focus is not lost to the page after the picker row went away");
+  assert.equal(result.actionsReplacedRow, true, "replacing UI actions re-renders picker rows while details is open");
+  assert.equal(result.refreshedActions, "BUTTON", "direct close regains focus on the surviving picker row after actions refresh");
+  assert.equal(result.refreshedActionsId, result.refreshedActionsExpectedId, "actions refresh returns focus to the invoking picker row");
+  assert.equal(result.syncReplacedRow, true, "world sync re-renders picker rows while details is open");
+  assert.equal(result.refreshedSync, "BUTTON", "direct close regains focus on the surviving picker row after world sync");
+  assert.equal(result.refreshedSyncId, result.refreshedSyncExpectedId, "world sync returns focus to the invoking picker row");
+  assert.equal(result.removedRowPickerOpen, true, "picker stays open when another issue remains");
+  assert.equal(result.removedRow, "canvas", "focus returns to the town canvas when the invoking row is removed");
 });
 
 cityTest("Clover names an unknown slash command instead of answering as if it were chat", async ({ evaluate, navigate }) => {
