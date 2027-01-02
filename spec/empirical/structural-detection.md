@@ -70,8 +70,15 @@ asset and one fixed-address fault to `evaluateCheckExecution`, then pass
 evidence through `recordTestingEvidence` and `detectorAssessments`. Hold
 component, high coverage, low complexity, strong oracle, reproducibility,
 environment and requirements favorable except for the named change.
-The panel traces do not record each asset's code and behavioral coverage
-or assertion correctness. A useful execution is not evidence of all three.
+The v2 panel traces snapshot each selected asset's test revision, modeled
+code and behavioral coverage, oracle quality and `encodesIncorrectBehavior`
+flag at the check, not at the end of the run after possible maintenance.
+`coverage` averages the three modeled signals over **executions** (including
+reruns, excluding blocked selections). It also partitions affected pairs
+by the incorrect-behavior flag. An unflagged oracle is not a verified one;
+neither signal measures the fraction of actual program paths executed.
+A useful execution is not evidence of a correct assertion.
+
 The following are measured controls, **320 checks per row**, not inferred
 properties of the town assets.
 

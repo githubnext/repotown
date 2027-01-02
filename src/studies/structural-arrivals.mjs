@@ -181,10 +181,11 @@ function evaluate(paths, target, impossible) {
   const samples = paths.map(h => openingMetrics(h.slice(0, target.daily.length * 24)));
   const scores = samples.map(sample => compare(sample, target));
   const daily = target.daily.map((_, i) => summary(samples.map(s => s.daily[i])));
-  const observables = ["volume", "burstiness", "zeroDays", "peakHour", "lag1", "lag24",
-    "medianGapHours", "p90GapHours", "tiedGapShare", "weekendShare"];
-  const summaries = Object.fromEntries(observables.map(k => [k, summary(samples.map(s => s[k]))]));
-  const outsideBand = Object.fromEntries(observables.map(k => [k, outside(target[k], summaries[k])]));
+  const metric = k => summary(samples.map(s => s[k]));
+  const summaries = { volume: metric("volume"), burstiness: metric("burstiness"), zeroDays: metric("zeroDays"),
+    peakHour: metric("peakHour"), lag1: metric("lag1"), lag24: metric("lag24"), medianGapHours: metric("medianGapHours"),
+    p90GapHours: metric("p90GapHours"), tiedGapShare: metric("tiedGapShare"), weekendShare: metric("weekendShare") };
+  const outsideBand = Object.fromEntries(Object.entries(summaries).map(([k, band]) => [k, outside(target[k], band)]));
   return { paths: paths.length, daily, ...summaries, falsifiers: { impossible, outsideBand },
     coveredDays: daily.filter((d, i) => outside(target.daily[i], d) === false).length,
     dailyMAE: mean(daily.map((d, i) => Math.abs(d.mean - target.daily[i]))),

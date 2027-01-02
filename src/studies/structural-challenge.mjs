@@ -30,7 +30,8 @@ function observations(rows) {
 }
 
 // The historical check is a joint event, not coverage of the two-town mean.
-export function scoreBlocks(values, { predicted, interval: [lo, hi] }) {
+export function scoreBlocks(values, { predicted, interval }) {
+  const [lo, hi] = interval;
   if (values.length !== challengeSeeds.length || !values.every(Number.isFinite))
     throw new Error("Incomplete challenge outcomes");
   const misses = [], residuals = [];

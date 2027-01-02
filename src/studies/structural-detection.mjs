@@ -27,19 +27,19 @@ function stages(rows) {
 // Repeated checks and different assets may reach different stages on one
 // defect. Count the first gate that none passed, not the first check's result.
 function firstLoss(identities, pairs, confirmations) {
-  const evaluations = Map.groupBy(pairs, e => e.defect);
-  const hits = Map.groupBy(confirmations, c => c.defect);
+  const evaluations = group(pairs, e => e.defect, rows => rows);
+  const hits = group(confirmations, c => c.defect, rows => rows);
   const losses = { noEvaluation: 0, noAffectedComponent: 0, missedTrigger: 0, missedObservation: 0,
     missedRecognition: 0, correlated: 0, unknown: 0, mixedProvenance: 0, independent: 0 };
   for (const defect of identities) {
-    const rows = evaluations.get(defect);
-    if (!rows) losses.noEvaluation++;
+    const rows = evaluations[defect];
+    if (!Object.hasOwn(evaluations, defect)) losses.noEvaluation++;
     else if (!rows.some(e => e.affected)) losses.noAffectedComponent++;
     else if (!rows.some(e => e.triggered)) losses.missedTrigger++;
     else if (!rows.some(e => e.observed)) losses.missedObservation++;
     else if (!rows.some(e => e.recognized)) losses.missedRecognition++;
     else {
-      const sources = new Set(hits.get(defect).map(c => c.classification));
+      const sources = new Set(hits[defect].map(c => c.classification));
       if (sources.has("independent")) losses.independent++;
       else if (sources.size > 1) losses.mixedProvenance++;
       else if (sources.has("unknown")) losses.unknown++;
@@ -65,10 +65,14 @@ function measure(row, independent) {
     throw new Error(`Incomplete detection lineage: ${seed}/${arm}`);
   const selected = new Set(), executed = new Set(), pairs = [], hits = new Set(), exclusive = new Set();
   let executions = 0, overlapping = 0, useful = 0, noLiveDefect = 0, noAffectedComponent = 0;
-  for (const { assetId, checkId, ran, evaluations, regions } of f.detectionTrace) {
+  for (const { assetId, checkId, ran, evaluations, regions, coverage } of f.detectionTrace) {
     const target = assets.get(assetId);
     const key = JSON.stringify([assetId, checkId]);
-    if (!target || !checkId || selected.has(key) || typeof ran !== "boolean" || !ran && evaluations.length)
+    if (!target || !checkId || selected.has(key) || typeof ran !== "boolean" || !ran && evaluations.length ||
+        !Number.isSafeInteger(coverage?.testRevision) || coverage.testRevision < 1 ||
+        typeof coverage.encodesIncorrectBehavior !== "boolean" ||
+        ![coverage.codeCoverage, coverage.behavioralCoverage, coverage.oracleQuality]
+          .every(p => Number.isFinite(p) && p >= 0 && p <= 1))
       throw new Error("Invalid or duplicate generated asset selection");
     selected.add(key);
     if (!ran) continue;
@@ -92,7 +96,7 @@ function measure(row, independent) {
           e.observed && !e.pObserved || e.detected && !e.pDetect)
         throw new Error("Invalid generated asset–defect evaluation");
       evaluated.add(e.defect);
-      pairs.push({ ...e, affected, useful: target.useful, assetId });
+      pairs.push({ ...e, affected, useful: target.useful, assetId, coverage });
       if (e.detected) {
         hits.add(pair({ assetId, defect: e.defect }));
         if (!e.known && !e.otherHit) exclusive.add(e.defect);
@@ -122,7 +126,7 @@ function measure(row, independent) {
     affectedUniqueDefects: new Set(pairs.filter(e => e.affected).map(e => e.defect)).size,
     distinctDetectorDefectPairs: f.confirmations.length,
   };
-  return { arm, seed, totals, pairs, confirmations: f.confirmations,
+  return { arm, seed, totals, pairs, confirmations: f.confirmations, executions: f.detectionTrace.filter(d => d.ran),
     firstLoss: firstLoss(identities, pairs, f.confirmations) };
 }
 
@@ -131,8 +135,15 @@ function summarize(cells) {
   const confirmations = cells.flatMap(cell => cell.confirmations);
   const dimensions = key => group(confirmations.flatMap(c => c[key]), d => d, rows => rows.length);
   const affected = pairs.filter(e => e.affected);
+  const executions = cells.flatMap(c => c.executions);
+  const coverage = byKey(["all", "flaggedIncorrect", "notFlagged"], name => {
+    const match = d => name === "all" || d.coverage.encodesIncorrectBehavior === (name === "flaggedIncorrect");
+    const runs = executions.filter(match);
+    return { executions: runs.length, ...byKey(["codeCoverage", "behavioralCoverage", "oracleQuality"],
+      k => mean(runs.map(r => r.coverage[k]))), affected: stages(affected.filter(match)) };
+  });
   const aggregate = key => byKey(Object.keys(cells[0][key]), k => sum(cells.map(c => c[key][k])));
-  return { cells: cells.length, totals: aggregate("totals"), firstLoss: aggregate("firstLoss"),
+  return { cells: cells.length, totals: aggregate("totals"), firstLoss: aggregate("firstLoss"), coverage,
     affected: stages(affected), useful: stages(affected.filter(e => e.useful)),
     previouslyUnknown: stages(affected.filter(e => !e.known)),
     byAuthor: group(affected, e => e.agentAuthored ? "agent" : "human", stages),

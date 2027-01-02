@@ -45,6 +45,17 @@ test("first loss credits the furthest stage per introduced defect, not each reru
   assert.equal(Object.values(firstLoss).reduce((s, n) => s + n, 0), totals.introducedDefects);
 });
 
+test("coverage follows the executed asset revision, not blocked selections or the final suite", () => {
+  const trace = panels.targeted[0].testingFunnel.detectionTrace.filter(d => d.ran);
+  const { all, flaggedIncorrect, notFlagged } = result.targeted.coverage;
+  assert.equal(all.executions, result.targeted.totals.executions);
+  assert.equal(flaggedIncorrect.executions + notFlagged.executions, trace.length);
+  assert.ok(all.codeCoverage > all.behavioralCoverage);
+  assert.equal(all.behavioralCoverage, trace.reduce((s, d) => s + d.coverage.behavioralCoverage, 0) / trace.length);
+  assert.equal(flaggedIncorrect.affected.pairs + notFlagged.affected.pairs, result.targeted.affected.pairs);
+  assert.equal(flaggedIncorrect.affected.recognized + notFlagged.affected.recognized, result.targeted.affected.recognized);
+});
+
 test("fixed faults separate execution coverage, behavioral coverage and recognition", () => {
   const { shared, executionOnly, behavioralOnly, offTarget, zeroCoverage, lowObservability,
     zeroOracle, clean, brokenAssertion } = result.probes;
@@ -100,6 +111,8 @@ test("reject missing, mismatched and contradictory detection evidence", () => {
   };
   invalid(f => f.detectionTrace.pop());
   invalid(f => f.detectionTrace.push(f.detectionTrace[0]));
+  invalid(f => { delete f.detectionTrace[0].coverage; });
+  invalid(f => { f.detectionTrace[0].coverage.behavioralCoverage = 2; });
   invalid(f => { f.detectionTrace.flatMap(d => d.evaluations).find(e => e.detected).observed = false; });
   invalid(f => { f.confirmations[0].classification = "independent"; });
   const incomplete = structuredClone(panels);

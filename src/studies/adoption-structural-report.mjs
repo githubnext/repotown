@@ -148,6 +148,7 @@ function diagnostics({ arrivals, staffing, concurrency, detection, exposures }) 
     }),
     detection: { targeted: detection.targeted.totals, independent: detection.independent.totals,
       firstLoss: by(["targeted", "independent"], k => detection[k].firstLoss),
+      coverage: by(["targeted", "independent"], k => detection[k].coverage),
       affected: detection.targeted.affected, probes: by(Object.keys(detection.probes), k => {
         const { checks, triggered, observed, recognized, confirmations, failedChecks, nonDefectFailures } = detection.probes[k];
         return { checks, triggered, observed, recognized, confirmations, failedChecks, nonDefectFailures };
